@@ -23,12 +23,29 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
-import java.net.UnknownHostException;
-import java.util.Enumeration;
 
+/**
+ * Client address helpers.
+ *
+ * <p>Both methods rely on {@link HttpServletRequest#getRemoteAddr()}. Behind a reverse proxy that
+ * value is the real client only because {@code biblivre.core.network.TrustedProxyConfiguration}
+ * resolves {@code X-Forwarded-For} from trusted proxies; never read that header directly, since any
+ * client can send it.
+ */
 public class NetworkUtils {
-    public static boolean isLocalRequest(HttpServletRequest request) throws UnknownHostException {
-        InetAddress address = NetworkUtils.remoteIp(request);
+    /**
+     * Whether the request comes from the machine Biblivre runs on: a loopback address or one of its
+     * own network interfaces.
+     */
+    public static boolean isLocalRequest(HttpServletRequest request) {
+        InetAddress address;
+
+        try {
+            // Only parses IP literals; never triggers a DNS lookup.
+            address = InetAddress.ofLiteral(request.getRemoteAddr());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return false;
+        }
 
         if (address.isAnyLocalAddress() || address.isLoopbackAddress()) {
             return true;
@@ -42,30 +59,6 @@ public class NetworkUtils {
     }
 
     public static String remoteIpAddress(final HttpServletRequest request) {
-        try {
-            return remoteIp(request).getHostAddress();
-        } catch (UnknownHostException e) {
-            return request.getRemoteAddr();
-        }
-    }
-
-    private static InetAddress remoteIp(final HttpServletRequest request)
-            throws UnknownHostException {
-        final Enumeration<?> headers = request.getHeaders("X-Forwarded-for");
-
-        if (headers != null) {
-            while (headers.hasMoreElements()) {
-                String nextElement = (String) headers.nextElement();
-                final String[] ips = nextElement.split(",");
-                for (String ip : ips) {
-                    final String proxy = ip.trim();
-                    if (!"unknown".equals(proxy) && !proxy.isEmpty()) {
-                        return InetAddress.getByName(proxy);
-                    }
-                }
-            }
-        }
-
-        return InetAddress.getByName(request.getRemoteAddr());
+        return request.getRemoteAddr();
     }
 }

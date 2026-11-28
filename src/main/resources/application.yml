@@ -9,6 +9,11 @@ server:
   port: 8090
 
 biblivre:
+  proxy:
+    # Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto headers are believed (IP addresses
+    # or CIDR blocks). Each must append to X-Forwarded-For (see docs/deployment-reverse-proxy.md).
+    # Override with env BIBLIVRE_PROXY_TRUSTED (comma separated; empty = ignore forwarding headers)
+    trusted: 127.0.0.0/8,::1/128
   circulation:
     # Override with env BIBLIVRE_CIRCULATION_RETURN_UNDO_WINDOW_SECONDS
     return-undo-window-seconds: 120

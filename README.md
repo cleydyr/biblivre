@@ -68,6 +68,10 @@ The following variables are used in Biblivre and can be set on the .env file:
 * `DATABASE_HOST_PORT` (database host port; default: 5432)
 * `DATABASE_HOST_NAME` (database hostname; default: "database", which is also the hostname of the container that hosts PostgreSQL)
 
+### Reverse proxies
+
+Biblivre trusts `X-Forwarded-For` only from the proxies listed in `BIBLIVRE_PROXY_TRUSTED` (loopback by default), and every proxy in front of it must append the client address to that header. See [docs/deployment-reverse-proxy.md](docs/deployment-reverse-proxy.md).
+
 ### Intelligent search (pgvector)
 
 Intelligent (hybrid lexical + vector) search requires the PostgreSQL `vector` extension. Biblivre creates the extension and schema objects on startup once pgvector is installed on the database server.
