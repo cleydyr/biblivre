@@ -1,4 +1,10 @@
-import type { Breadcrumb, BrowserOptions, ErrorEvent } from '@sentry/browser'
+import type {
+  Breadcrumb,
+  BrowserOptions,
+  ErrorEvent,
+  setTag,
+  setUser,
+} from '@sentry/browser'
 
 import type { MonitoringConfig } from './config'
 
@@ -100,8 +106,8 @@ export function buildSentryOptions(
 /** Tags every event with the library (schema) and the logged-in user id. */
 export function applyScope(
   sentry: {
-    setTag: (key: string, value: string) => void
-    setUser: (user: { id: string } | null) => void
+    setTag: typeof setTag
+    setUser: typeof setUser
   },
   config: MonitoringConfig,
   app: 'legacy' | 'spa',
