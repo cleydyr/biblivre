@@ -1451,16 +1451,16 @@ PageHelp.show = function () {
 			return undefined;
 		}
 
-		if (typeof data == 'string') {
-			var value = new URLSearchParams(data).get(name);
+		if (typeof data === 'string') {
+			const value = new URLSearchParams(data).get(name);
 			return value === null ? undefined : value;
 		}
 
-		return typeof data[name] == 'string' ? data[name] : undefined;
+		return typeof data[name] === 'string' ? data[name] : undefined;
 	};
 
 	$(document).ajaxError(function (event, xhr, settings, thrownError) {
-		if (!window.BiblivreMonitoring || !xhr || xhr.statusText == 'abort') {
+		if (!window.BiblivreMonitoring || !xhr || xhr.statusText === 'abort') {
 			return;
 		}
 
