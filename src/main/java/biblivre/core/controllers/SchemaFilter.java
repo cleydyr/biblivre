@@ -74,7 +74,12 @@ public class SchemaFilter implements Filter {
 
         request.setAttribute("flagsProvider", flagsProvider);
 
-        request.setAttribute("clientMonitoring", clientMonitoringService);
+        boolean clientMonitoringEnabled = clientMonitoringService.isEnabled();
+        request.setAttribute("clientMonitoringEnabled", clientMonitoringEnabled);
+        if (clientMonitoringEnabled) {
+            request.setAttribute(
+                    "monitoringConfigJson", clientMonitoringService.clientConfigJson(httpRequest));
+        }
 
         request.setAttribute(
                 "spaHref", SchemaUtil.buildSpaSearchHref(httpRequest.getContextPath(), schema));
