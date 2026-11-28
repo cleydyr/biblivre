@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import biblivre.core.SchemaThreadLocal;
+import biblivre.login.LoggedUser;
 import biblivre.login.LoginDTO;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -60,7 +61,7 @@ class ClientMonitoringServiceTest {
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setContextPath("/Biblivre6");
-        request.getSession().setAttribute("bib1.logged_user", login);
+        request.getSession().setAttribute(LoggedUser.attributeName("bib1"), login);
 
         JSONObject config = new JSONObject(service(DSN).clientConfigJson(request));
 

@@ -2,9 +2,9 @@ package biblivre.core.monitoring;
 
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.utils.HtmlSafeJson;
+import biblivre.login.LoggedUser;
 import biblivre.login.LoginDTO;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -98,11 +98,10 @@ public class ClientMonitoringService {
             config.put("schema", schema);
         }
 
-        int userId = loggedUserId(request, schema);
-
-        if (userId > 0) {
-            config.put("userId", String.valueOf(userId));
-        }
+        LoggedUser.find(request)
+                .map(LoginDTO::getId)
+                .filter(id -> id > 0)
+                .ifPresent(id -> config.put("userId", String.valueOf(id)));
 
         return HtmlSafeJson.stringify(config);
     }
@@ -148,18 +147,6 @@ public class ClientMonitoringService {
                     message,
                     argument instanceof Throwable t ? String.valueOf(t.getMessage()) : argument);
         }
-    }
-
-    private static int loggedUserId(HttpServletRequest request, String schema) {
-        HttpSession session = request.getSession(false);
-
-        if (session == null || schema == null) {
-            return 0;
-        }
-
-        return session.getAttribute(schema + ".logged_user") instanceof LoginDTO login
-                ? login.getId()
-                : 0;
     }
 
     private static SentryDsn parseDsn(String value) {
