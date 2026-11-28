@@ -24,6 +24,8 @@ import java.util.Map;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class BackupBOTest {
 
@@ -136,6 +138,24 @@ class BackupBOTest {
                         () -> backupBO.exportDigitalMedia("single", tempDir.toFile()));
 
         assertTrue(exception.getMessage().contains("gone.pdf"));
+    }
+
+    @Test
+    void schemaBackupDirectory_whenSchemaIsValid_resolvesInsideTempDir() throws Exception {
+        File directory = BackupBO.schemaBackupDirectory(tempDir.toFile(), "single");
+
+        assertEquals(tempDir.toAbsolutePath().normalize().resolve("single").toFile(), directory);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"..", "../escape", "single/../../escape", ".", "/etc"})
+    void schemaBackupDirectory_whenSchemaEscapesTempDir_fails(String schema) {
+        BackupException exception =
+                assertThrows(
+                        BackupException.class,
+                        () -> BackupBO.schemaBackupDirectory(tempDir.toFile(), schema));
+
+        assertEquals("invalid schema name for backup: " + schema, exception.getMessage());
     }
 
     @Test

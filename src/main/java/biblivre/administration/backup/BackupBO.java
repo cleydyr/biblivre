@@ -31,6 +31,7 @@ import biblivre.digitalmedia.DigitalMediaDTO;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
@@ -421,7 +422,7 @@ public class BackupBO extends AbstractBO {
 
         dump(dto, schema, mediaBackup, isSchemaOnly, isDataOnly, null, includeTablePattern);
 
-        File schemaBackup = new File(tmpDir, schema);
+        File schemaBackup = schemaBackupDirectory(tmpDir, schema);
 
         if (!schemaBackup.mkdir()) {
             throw new BackupException("can't create schema backup directory " + schemaBackup);
@@ -429,6 +430,17 @@ public class BackupBO extends AbstractBO {
 
         this.exportDigitalMedia(schema, schemaBackup);
         this.save(dto);
+    }
+
+    static File schemaBackupDirectory(File tmpDir, String schema) throws BackupException {
+        Path base = tmpDir.toPath().toAbsolutePath().normalize();
+        Path schemaDirectory = base.resolve(schema).normalize();
+
+        if (!schemaDirectory.startsWith(base) || schemaDirectory.equals(base)) {
+            throw new BackupException("invalid schema name for backup: " + schema);
+        }
+
+        return schemaDirectory.toFile();
     }
 
     private static boolean createBiblivreDirectoryIfNeeded(File biblivre, File home) {
