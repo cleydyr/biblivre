@@ -23,6 +23,7 @@ import biblivre.core.SchemaThreadLocal;
 import biblivre.core.translations.LanguageBO;
 import biblivre.core.translations.TranslationsMap;
 import biblivre.core.utils.Constants;
+import biblivre.login.LoggedUser;
 import biblivre.login.LoginDTO;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -49,22 +50,13 @@ public class LayoutBody extends TagSupport {
     }
 
     private boolean isLogged() {
-        return (this.pageContext.getSession().getAttribute(this.getSchema() + ".logged_user")
-                != null);
+        return LoggedUser.find(this.pageContext.getSession(), this.getSchema()).isPresent();
     }
 
     private boolean isEmployee() {
-        LoginDTO dto =
-                (LoginDTO)
-                        this.pageContext
-                                .getSession()
-                                .getAttribute(this.getSchema() + ".logged_user");
-
-        if (dto != null) {
-            return dto.isEmployee();
-        }
-
-        return false;
+        return LoggedUser.find(this.pageContext.getSession(), this.getSchema())
+                .map(LoginDTO::isEmployee)
+                .orElse(false);
     }
 
     private String getSchema() {

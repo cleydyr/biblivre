@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.configurations.FlagsProvider;
+import biblivre.core.monitoring.ClientMonitoringService;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.schemas.SchemaDTO;
 import jakarta.servlet.FilterChain;
@@ -103,6 +104,34 @@ class SchemaFilterTest {
         assertEquals(HttpServletResponse.SC_OK, response.getStatus());
     }
 
+    @Test
+    void exposesMonitoringConfigWhenEnabled() throws Exception {
+        SchemaFilter filter = boundFilter("temp", true);
+        ClientMonitoringService monitoring = mock(ClientMonitoringService.class);
+        when(monitoring.isEnabled()).thenReturn(true);
+        when(monitoring.clientConfigJson(any())).thenReturn("{\"dsn\":\"x\"}");
+        filter.setClientMonitoringService(monitoring);
+        MockHttpServletRequest request = requestAt("/Biblivre6/temp/");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {});
+
+        assertEquals(Boolean.TRUE, request.getAttribute("clientMonitoringEnabled"));
+        assertEquals("{\"dsn\":\"x\"}", request.getAttribute("monitoringConfigJson"));
+    }
+
+    @Test
+    void omitsMonitoringConfigWhenDisabled() throws Exception {
+        SchemaFilter filter = boundFilter("temp", true);
+        MockHttpServletRequest request = requestAt("/Biblivre6/temp/");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {});
+
+        assertEquals(Boolean.FALSE, request.getAttribute("clientMonitoringEnabled"));
+        assertNull(request.getAttribute("monitoringConfigJson"));
+    }
+
     private static SchemaFilter boundFilter(String boundSchema, boolean loaded) {
         return boundFilter(boundSchema, loaded, Set.of());
     }
@@ -116,6 +145,7 @@ class SchemaFilterTest {
         filter.setSchemaBO(schemaBO);
         filter.setConfigurationBO(mock(ConfigurationBO.class));
         filter.setFlagsProvider(mock(FlagsProvider.class));
+        filter.setClientMonitoringService(mock(ClientMonitoringService.class));
         return filter;
     }
 

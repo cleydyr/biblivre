@@ -29,7 +29,7 @@ ConfigurationBO configurationBO = (ConfigurationBO) request.getAttribute("config
 	%>
 		<div class="text">
 			<%
-				LoginDTO login = (LoginDTO) session.getAttribute(request.getAttribute("schema") + ".logged_user");
+				LoginDTO login = req.getLoggedUser().orElse(null);
 				pageContext.setAttribute("login", login);
 
 				if (login != null) {
