@@ -8,10 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import biblivre.core.SchemaThreadLocal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -40,6 +42,11 @@ class ClientErrorTunnelControllerTest {
 
         Clock clock = Clock.fixed(Instant.parse("2026-11-25T10:00:00Z"), ZoneOffset.UTC);
         controller = new ClientErrorTunnelController(service, clock);
+    }
+
+    @AfterEach
+    void clearSchema() {
+        SchemaThreadLocal.remove();
     }
 
     static MockHttpServletRequest post(String body, String ip) {
@@ -131,6 +138,49 @@ class ClientErrorTunnelControllerTest {
 
         assertEquals(200, controller.tunnel(post(body, "10.0.0.1")).getStatusCode().value());
         verify(service, never()).forward(any(), any());
+    }
+
+    ClientErrorTunnelController controllerWith(String... keysAndValues) {
+        when(service.getProperties())
+                .thenReturn(ClientMonitoringPropertiesTest.bind(keysAndValues));
+        Clock clock = Clock.fixed(Instant.parse("2026-11-25T10:00:00Z"), ZoneOffset.UTC);
+        return new ClientErrorTunnelController(service, clock);
+    }
+
+    int postFrom(ClientErrorTunnelController tunnel, String schema, String ip) throws Exception {
+        SchemaThreadLocal.setSchema(schema);
+        return tunnel.tunnel(post(eventEnvelope(DSN), ip)).getStatusCode().value();
+    }
+
+    @Test
+    void rateLimitsPerLibraryAcrossClients() throws Exception {
+        ClientErrorTunnelController tunnel =
+                controllerWith(
+                        "dsn", DSN,
+                        "client-envelopes-per-minute", "100",
+                        "library-envelopes-per-minute", "2");
+
+        assertEquals(200, postFrom(tunnel, "bib1", "10.0.0.1"));
+        assertEquals(200, postFrom(tunnel, "bib1", "10.0.0.2"));
+        assertEquals(429, postFrom(tunnel, "bib1", "10.0.0.3"));
+        assertEquals(200, postFrom(tunnel, "bib2", "10.0.0.3"));
+    }
+
+    @Test
+    void floodRejectedForOneLibraryDoesNotUseUpTheGlobalBudget() throws Exception {
+        ClientErrorTunnelController tunnel =
+                controllerWith(
+                        "dsn", DSN,
+                        "client-envelopes-per-minute", "100",
+                        "library-envelopes-per-minute", "2",
+                        "global-envelopes-per-minute", "4");
+
+        for (int i = 0; i < 10; i++) {
+            postFrom(tunnel, "bib1", "203.0.113." + i);
+        }
+
+        assertEquals(200, postFrom(tunnel, "bib2", "10.0.0.1"));
+        assertEquals(200, postFrom(tunnel, "bib2", "10.0.0.2"));
     }
 
     @Test

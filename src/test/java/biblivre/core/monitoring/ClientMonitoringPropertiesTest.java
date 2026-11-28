@@ -35,6 +35,7 @@ class ClientMonitoringPropertiesTest {
         assertEquals(1.0, properties.sampleRate());
         assertEquals(1024 * 1024, properties.maxEnvelopeBytes());
         assertEquals(60, properties.clientEnvelopesPerMinute());
+        assertEquals(300, properties.libraryEnvelopesPerMinute());
         assertEquals(1200, properties.globalEnvelopesPerMinute());
         assertEquals(Duration.ofSeconds(2), properties.connectTimeout());
         assertEquals(Duration.ofSeconds(10), properties.forwardTimeout());

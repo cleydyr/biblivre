@@ -23,8 +23,12 @@ The browser never talks to GlitchTip. `ClientErrorTunnelController` accepts enve
 
 - forwards only envelopes addressed to the configured DSN (403 otherwise), so it is not an open proxy;
 - rejects bodies over 1 MB (413);
-- limits each client IP to 60 envelopes per minute and all clients together to 1200 (429);
+- limits each client IP to 60 envelopes per minute, each library to 300 and all clients together to 1200 (429), checking the narrowest limit first so rejected requests do not use up the wider budgets;
 - drops session replay items.
+
+The library is the request's schema. Behind a hosted proxy that sets `X-Biblivre-Bound-Schema`, each library therefore has its own budget, and a flood sent through one library's host cannot silence the others. Without a bound schema, tunnel requests share one library budget under the global cap.
+
+The client IP comes from `X-Forwarded-For`, which a client can forge unless the proxy appends the real address and Biblivre only trusts it from known proxies. A forged IP can use up another client's per-IP budget or dodge its own; the library and global budgets still bound the damage, and the IP tracking table lets new clients through rather than locking them out when it fills up.
 
 Only the Biblivre server needs to reach GlitchTip, so the DSN may use an internal host name.
 

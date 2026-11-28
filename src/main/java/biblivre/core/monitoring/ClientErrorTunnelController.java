@@ -1,5 +1,6 @@
 package biblivre.core.monitoring;
 
+import biblivre.core.SchemaThreadLocal;
 import biblivre.core.utils.NetworkUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -7,6 +8,7 @@ import java.io.InputStream;
 import java.time.Clock;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +34,7 @@ public class ClientErrorTunnelController {
 
     private final ClientMonitoringService monitoringService;
     private final FixedWindowRateLimiter clientLimiter;
+    private final FixedWindowRateLimiter libraryLimiter;
     private final FixedWindowRateLimiter globalLimiter;
 
     @Autowired
@@ -42,6 +45,7 @@ public class ClientErrorTunnelController {
     ClientErrorTunnelController(ClientMonitoringService monitoringService, Clock clock) {
         this.monitoringService = monitoringService;
         this.clientLimiter = new FixedWindowRateLimiter(clock);
+        this.libraryLimiter = new FixedWindowRateLimiter(clock);
         this.globalLimiter = new FixedWindowRateLimiter(clock);
     }
 
@@ -60,8 +64,7 @@ public class ClientErrorTunnelController {
 
         String clientIp = NetworkUtils.remoteIpAddress(request);
 
-        if (!clientLimiter.tryAcquire(clientIp, properties.clientEnvelopesPerMinute())
-                || !globalLimiter.tryAcquire(GLOBAL_KEY, properties.globalEnvelopesPerMinute())) {
+        if (!withinRateLimits(clientIp, properties)) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
 
@@ -94,5 +97,20 @@ public class ClientErrorTunnelController {
         }
 
         return ResponseEntity.ok().build();
+    }
+
+    /**
+     * Checks the narrowest budget first, so a request rejected for its client or library does not
+     * use up the global budget. The library is the request's schema: in hosted deployments it comes
+     * from the proxy's bound-schema header, so a flood sent through one library's host only uses
+     * that library's budget. Without a bound schema, requests here resolve to the default schema
+     * and share one library budget under the global cap.
+     */
+    private boolean withinRateLimits(String clientIp, ClientMonitoringProperties properties) {
+        String library = StringUtils.defaultIfBlank(SchemaThreadLocal.get(), GLOBAL_KEY);
+
+        return clientLimiter.tryAcquire(clientIp, properties.clientEnvelopesPerMinute())
+                && libraryLimiter.tryAcquire(library, properties.libraryEnvelopesPerMinute())
+                && globalLimiter.tryAcquire(GLOBAL_KEY, properties.globalEnvelopesPerMinute());
     }
 }
