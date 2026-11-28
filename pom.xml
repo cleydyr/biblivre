@@ -36,7 +36,7 @@
 		<debug>false</debug>
 		<dockerfile.version>1.4.13</dockerfile.version>
 		<docker.image.prefix>cleydyr</docker.image.prefix>
-		<aws.java.sdk.version>2.59.1</aws.java.sdk.version>
+		<aws.java.sdk.version>2.59.3</aws.java.sdk.version>
 		<spotless.version>3.11.0</spotless.version>
 		<webapp.dir>${basedir}/src/main/webapp</webapp.dir>
 		<error-prone.version>2.52.0</error-prone.version>
@@ -201,7 +201,7 @@
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
-			<version>42.7.14</version>
+			<version>42.7.15</version>
 		</dependency>
 		<dependency>
 			<groupId>org.marc4j</groupId>
@@ -475,6 +475,14 @@
 				<configuration>
 					<excludeDevtools>true</excludeDevtools>
 				</configuration>
+				<executions>
+					<execution>
+						<!-- Exposes BuildProperties; its version tags browser errors with a release -->
+						<goals>
+							<goal>build-info</goal>
+						</goals>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<groupId>com.github.spotbugs</groupId>
@@ -607,6 +615,10 @@
 						<configuration>
 							<arguments>yarn build</arguments>
 							<workingDirectory>${project.basedir}/src/main/spa-frontend</workingDirectory>
+							<environmentVariables>
+								<!-- Release name for source map uploads; matches ClientMonitoringService -->
+								<BIBLIVRE_RELEASE>biblivre@${project.version}</BIBLIVRE_RELEASE>
+							</environmentVariables>
 						</configuration>
 					</execution>
 				</executions>

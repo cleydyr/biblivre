@@ -40,6 +40,7 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -102,14 +103,9 @@ public class Handler extends AbstractHandler {
 
     public void session(ExtendedRequest request, ExtendedResponse response) {
         JSONObject json = getJson();
-        boolean logged = request.getLoggedUserId() > 0;
-        json.put("logged", logged);
-        if (logged) {
-            Object userObj = request.getScopedSessionAttribute("logged_user");
-            if (userObj instanceof LoginDTO login) {
-                json.put("username", login.getLogin());
-            }
-        }
+        Optional<LoginDTO> user = request.getLoggedUser().filter(login -> login.getId() > 0);
+        json.put("logged", user.isPresent());
+        user.ifPresent(login -> json.put("username", login.getLogin()));
         setMessage(ActionResult.NORMAL);
     }
 
@@ -197,7 +193,7 @@ public class Handler extends AbstractHandler {
     private void _populateSessionAttributes(
             ExtendedRequest request, LoginDTO user, AuthorizationPoints atps) {
 
-        request.setScopedSessionAttribute("logged_user", user);
+        request.setScopedSessionAttribute(LoggedUser.SESSION_ATTRIBUTE, user);
         request.setScopedSessionAttribute("logged_user_atps", atps);
 
         try {
