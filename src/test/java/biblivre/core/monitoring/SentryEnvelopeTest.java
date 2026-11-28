@@ -1,6 +1,5 @@
 package biblivre.core.monitoring;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,38 +16,38 @@ class SentryEnvelopeTest {
         return value.getBytes(StandardCharsets.UTF_8);
     }
 
+    static String text(SentryEnvelope envelope) {
+        return new String(envelope.toBytes(), StandardCharsets.UTF_8);
+    }
+
     @Test
     void parse_readsHeaderAndNewlineDelimitedItems() {
-        SentryEnvelope envelope =
-                SentryEnvelope.parse(
-                        bytes(
-                                "{\"dsn\":\""
-                                        + DSN
-                                        + "\"}\n{\"type\":\"event\"}\n{\"message\":\"boom\"}\n"));
+        String body = "{\"dsn\":\"" + DSN + "\"}\n{\"type\":\"event\"}\n{\"message\":\"boom\"}\n";
+
+        SentryEnvelope envelope = SentryEnvelope.parse(bytes(body));
 
         assertEquals(DSN, envelope.dsn());
-        assertEquals(1, envelope.items().size());
-        assertEquals("event", envelope.items().get(0).type());
-        assertArrayEquals(bytes("{\"message\":\"boom\"}"), envelope.items().get(0).payload());
+        assertEquals(body, text(envelope));
+        assertTrue(envelope.withoutItemTypes(Set.of("event")).isEmpty());
     }
 
     @Test
     void parse_readsLengthPrefixedPayloadContainingNewlines() {
         String payload = "line1\nline2";
-        String body =
-                "{\"dsn\":\""
-                        + DSN
-                        + "\"}\n{\"type\":\"attachment\",\"length\":"
-                        + payload.length()
-                        + "}\n"
-                        + payload
-                        + "\n{\"type\":\"event\"}\n{}";
+        String attachment =
+                "{\"type\":\"attachment\",\"length\":" + payload.length() + "}\n" + payload + "\n";
+        String event = "{\"type\":\"event\"}\n{}\n";
+        String header = "{\"dsn\":\"" + DSN + "\"}\n";
 
-        SentryEnvelope envelope = SentryEnvelope.parse(bytes(body));
+        // The last item has no trailing newline; toBytes() adds one.
+        SentryEnvelope envelope =
+                SentryEnvelope.parse(bytes(header + attachment + event.stripTrailing()));
 
-        assertEquals(2, envelope.items().size());
-        assertArrayEquals(bytes(payload), envelope.items().get(0).payload());
-        assertEquals("event", envelope.items().get(1).type());
+        assertEquals(header + attachment + event, text(envelope));
+        // Reading "line2" as an item header would have failed to parse, so the
+        // attachment payload was consumed by its length.
+        assertEquals(header + event, text(envelope.withoutItemTypes(Set.of("attachment"))));
+        assertEquals(header + attachment, text(envelope.withoutItemTypes(Set.of("event"))));
     }
 
     @Test

@@ -31,7 +31,7 @@ public final class SentryEnvelope {
         this.items = items;
     }
 
-    public record Item(byte[] headerLine, String type, byte[] payload) {}
+    private record Item(byte[] headerLine, String type, byte[] payload) {}
 
     public static SentryEnvelope parse(byte[] body) {
         Cursor cursor = new Cursor(body);
@@ -69,10 +69,6 @@ public final class SentryEnvelope {
 
     public String dsn() {
         return header.optString("dsn", "");
-    }
-
-    public List<Item> items() {
-        return items;
     }
 
     public boolean isEmpty() {
