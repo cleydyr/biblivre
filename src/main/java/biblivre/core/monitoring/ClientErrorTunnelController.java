@@ -52,7 +52,7 @@ public class ClientErrorTunnelController {
         }
 
         ClientMonitoringProperties properties = monitoringService.getProperties();
-        int maxBytes = properties.getMaxEnvelopeBytes();
+        int maxBytes = properties.maxEnvelopeBytes();
 
         if (request.getContentLengthLong() > maxBytes) {
             return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).build();
@@ -60,9 +60,8 @@ public class ClientErrorTunnelController {
 
         String clientIp = NetworkUtils.remoteIpAddress(request);
 
-        if (!clientLimiter.tryAcquire(clientIp, properties.getClientEnvelopesPerMinute())
-                || !globalLimiter.tryAcquire(
-                        GLOBAL_KEY, properties.getGlobalEnvelopesPerMinute())) {
+        if (!clientLimiter.tryAcquire(clientIp, properties.clientEnvelopesPerMinute())
+                || !globalLimiter.tryAcquire(GLOBAL_KEY, properties.globalEnvelopesPerMinute())) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
 

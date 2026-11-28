@@ -44,7 +44,7 @@ public class ClientMonitoringService {
         this(
                 properties,
                 buildProperties.getIfAvailable(),
-                HttpClient.newBuilder().connectTimeout(properties.getConnectTimeout()).build(),
+                HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build(),
                 Clock.systemUTC());
     }
 
@@ -54,7 +54,7 @@ public class ClientMonitoringService {
             HttpClient httpClient,
             Clock clock) {
         this.properties = properties;
-        this.dsn = parseDsn(properties.getDsn());
+        this.dsn = parseDsn(properties.dsn());
         this.release = buildProperties != null ? "biblivre@" + buildProperties.getVersion() : null;
         this.httpClient = httpClient;
         this.clock = clock;
@@ -87,8 +87,8 @@ public class ClientMonitoringService {
 
         config.put("dsn", dsn.raw());
         config.put("tunnel", request.getContextPath() + TUNNEL_PATH);
-        config.put("environment", properties.getEnvironment());
-        config.put("sampleRate", properties.getSampleRate());
+        config.put("environment", properties.environment());
+        config.put("sampleRate", properties.sampleRate());
 
         if (release != null) {
             config.put("release", release);
@@ -111,7 +111,7 @@ public class ClientMonitoringService {
     public void forward(byte[] envelope, String clientIp) {
         HttpRequest.Builder request =
                 HttpRequest.newBuilder(dsn.envelopeUri())
-                        .timeout(properties.getForwardTimeout())
+                        .timeout(properties.forwardTimeout())
                         .header("Content-Type", "application/x-sentry-envelope")
                         .header(
                                 "X-Sentry-Auth",

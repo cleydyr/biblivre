@@ -29,9 +29,8 @@ class ClientMonitoringServiceTest {
     HttpClient httpClient = mock(HttpClient.class);
 
     ClientMonitoringService service(String dsn) {
-        ClientMonitoringProperties properties = new ClientMonitoringProperties();
-        properties.setDsn(dsn);
-        properties.setEnvironment("staging");
+        ClientMonitoringProperties properties =
+                ClientMonitoringPropertiesTest.bind("dsn", dsn, "environment", "staging");
 
         Properties build = new Properties();
         build.setProperty("version", "6.0.0");

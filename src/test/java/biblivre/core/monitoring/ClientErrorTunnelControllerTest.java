@@ -27,10 +27,11 @@ class ClientErrorTunnelControllerTest {
 
     @BeforeEach
     void setUp() {
-        properties = new ClientMonitoringProperties();
-        properties.setDsn(DSN);
-        properties.setMaxEnvelopeBytes(1024);
-        properties.setClientEnvelopesPerMinute(2);
+        properties =
+                ClientMonitoringPropertiesTest.bind(
+                        "dsn", DSN,
+                        "max-envelope-bytes", "1024",
+                        "client-envelopes-per-minute", "2");
 
         service = mock(ClientMonitoringService.class);
         when(service.isEnabled()).thenReturn(true);
