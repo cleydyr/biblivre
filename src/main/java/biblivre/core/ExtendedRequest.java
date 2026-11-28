@@ -24,6 +24,7 @@ import biblivre.core.file.MemoryFile;
 import biblivre.core.translations.LanguageBO;
 import biblivre.core.translations.TranslationBO;
 import biblivre.core.translations.TranslationsMap;
+import biblivre.login.LoggedUser;
 import biblivre.login.LoginDTO;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -241,14 +242,12 @@ public class ExtendedRequest extends HttpServletRequestWrapper {
         this.setAttribute("translationsMap", translationsMap);
     }
 
+    public Optional<LoginDTO> getLoggedUser() {
+        return LoggedUser.find(this.getSession(), SchemaThreadLocal.get());
+    }
+
     public int getLoggedUserId() {
-        Object user = this.getScopedSessionAttribute("logged_user");
-
-        if (user instanceof LoginDTO login) {
-            return login.getId();
-        }
-
-        return 0;
+        return getLoggedUser().map(LoginDTO::getId).orElse(0);
     }
 
     private final void loadMultiPart(HttpServletRequest httpServletRequest)
