@@ -12,7 +12,6 @@ export default defineConfig({
   build: {
     outDir: '../resources/META-INF/resources/static/scripts',
     emptyOutDir: false,
-    target: 'es2018',
     minify: true,
     lib: {
       entry: 'src/monitoring/legacy-entry.ts',
