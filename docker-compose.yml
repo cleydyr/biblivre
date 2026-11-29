@@ -19,6 +19,8 @@ services:
       - "SPRING_MAIL_PASSWORD=$SPRING_MAIL_PASSWORD"
       - "BIBLIVRE_CLIENT_MONITORING_DSN=$BIBLIVRE_CLIENT_MONITORING_DSN"
       - "BIBLIVRE_CLIENT_MONITORING_ENVIRONMENT=$BIBLIVRE_CLIENT_MONITORING_ENVIRONMENT"
+      # Believe X-Forwarded-For only from the nginx container below (docs/deployment-reverse-proxy.md).
+      - "BIBLIVRE_PROXY_TRUSTED=127.0.0.0/8,::1/128,172.30.57.10"
     depends_on:
       - database
   database:
@@ -37,6 +39,11 @@ services:
       - "$WEB_HTTP_HOST_PORT:80"
     volumes:
       - "./nginx/conf.d/:/etc/nginx/conf.d/"
+    networks:
+      default:
+        # Fixed so the app can trust this proxy and nothing else on the network
+        # (published ports reach the app from the network's gateway address).
+        ipv4_address: 172.30.57.10
     depends_on:
       - app
 
@@ -75,3 +82,9 @@ services:
 volumes:
   glitchtip-pg-data:
   glitchtip-uploads:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.57.0/24

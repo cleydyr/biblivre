@@ -14,7 +14,7 @@ Browser errors in the legacy pages and the SPA went unnoticed until a library re
 
 - Monitoring is off until `BIBLIVRE_CLIENT_MONITORING_DSN` is set; only the Biblivre server needs to reach GlitchTip
 - The tunnel is unauthenticated (errors on the login page matter too), so it validates the DSN, caps size and rate-limits per IP, per library and globally
-- Anyone can send envelopes with the public DSN, so a determined flood can still exhaust the global budget and hide real errors for that minute. Per-library budgets keep a flood through one library's host from silencing the others, and the per-IP limit is only as trustworthy as the client IP (`X-Forwarded-For`)
+- Anyone can send envelopes with the public DSN, so a determined flood can still exhaust the global budget and hide real errors for that minute. Per-library budgets keep a flood through one library's host from silencing the others, and the per-IP limit is only as trustworthy as the client IP (`X-Forwarded-For` from trusted proxies, see [deployment-reverse-proxy.md](../deployment-reverse-proxy.md))
 - No session replay: GlitchTip does not ingest it and the tunnel drops it. Moving to Sentry later only changes the DSN
 - The legacy pages load a ~33 kB (gzip) `biblivre.monitoring.js` before jQuery, built from the SPA's npm dependencies so SDK versions stay in one place
 - Tenant (`schema`) and user id are rendered into the page by the server, not reported by the browser

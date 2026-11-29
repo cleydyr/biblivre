@@ -28,7 +28,7 @@ The browser never talks to GlitchTip. `ClientErrorTunnelController` accepts enve
 
 The library is the request's schema. Behind a hosted proxy that sets `X-Biblivre-Bound-Schema`, each library therefore has its own budget, and a flood sent through one library's host cannot silence the others. Without a bound schema, tunnel requests share one library budget under the global cap.
 
-The client IP comes from `X-Forwarded-For`, which a client can forge unless the proxy appends the real address and Biblivre only trusts it from known proxies. A forged IP can use up another client's per-IP budget or dodge its own; the library and global budgets still bound the damage, and the IP tracking table lets new clients through rather than locking them out when it fills up.
+The client IP is the address Biblivre resolves from `X-Forwarded-For`. It believes that header only from trusted proxies, which must append the real address (see [deployment-reverse-proxy.md](deployment-reverse-proxy.md)). If a proxy passes the client's own header through unchanged, the client can forge its IP. A forged IP can use up another client's per-IP budget or dodge its own; the library and global budgets still bound the damage, and the IP tracking table lets new clients through rather than locking them out when it fills up.
 
 Only the Biblivre server needs to reach GlitchTip, so the DSN may use an internal host name.
 
