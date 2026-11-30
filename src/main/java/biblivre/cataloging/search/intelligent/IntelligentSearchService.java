@@ -24,7 +24,12 @@ public interface IntelligentSearchService {
     void reindexRecords(List<RecordDTO> records);
 }
 
+/**
+ * Registered only when intelligent search is enabled, matching the schema updates that create
+ * {@code biblio_record_search}. Callers inject this optionally and treat {@code null} as disabled.
+ */
 @Service
+@ConditionalOnIntelligentSearchEnabled
 @RequiredArgsConstructor
 @Slf4j
 class IntelligentSearchServiceImpl implements IntelligentSearchService {
