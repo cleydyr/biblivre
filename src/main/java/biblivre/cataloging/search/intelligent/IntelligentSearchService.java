@@ -24,7 +24,12 @@ public interface IntelligentSearchService {
     void reindexRecords(List<RecordDTO> records);
 }
 
+/**
+ * Registered only when intelligent search is enabled, matching the schema updates that create
+ * {@code biblio_record_search}. Callers inject this optionally and treat {@code null} as disabled.
+ */
 @Service
+@ConditionalOnIntelligentSearchEnabled
 @RequiredArgsConstructor
 @Slf4j
 class IntelligentSearchServiceImpl implements IntelligentSearchService {
@@ -35,11 +40,6 @@ class IntelligentSearchServiceImpl implements IntelligentSearchService {
 
     @Override
     public boolean populateSearch(SearchDTO search, boolean deleteOldResults) {
-        if (!properties.isEnabled()) {
-            log.warn("Intelligent search requested but biblivre.search.intelligent.enabled=false");
-            return false;
-        }
-
         SearchQueryDTO query = search.getQuery();
         String queryText = extractQueryText(query);
         if (StringUtils.isBlank(queryText)) {
@@ -61,7 +61,7 @@ class IntelligentSearchServiceImpl implements IntelligentSearchService {
 
     @Override
     public void indexRecord(RecordDTO dto) {
-        if (!properties.isEnabled() || dto == null) {
+        if (dto == null) {
             return;
         }
 
@@ -105,7 +105,7 @@ class IntelligentSearchServiceImpl implements IntelligentSearchService {
 
     @Override
     public void reindexRecords(List<RecordDTO> records) {
-        if (!properties.isEnabled() || records == null || records.isEmpty()) {
+        if (records == null || records.isEmpty()) {
             return;
         }
 
