@@ -30,8 +30,11 @@ import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaDTO;
 import java.io.*;
 import java.net.InetSocketAddress;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
@@ -48,6 +51,14 @@ public class BackupBO extends AbstractBO {
     private DigitalMediaBO digitalMediaBO;
     private SchemaBO schemaBO;
     private ConfigurationBO configurationBO;
+
+    private static final String BACKUP_EXTENSION = ".b5bz";
+
+    // Hidden, and not a .b5bz, so the restore list skips backups still being written.
+    private static final String PARTIAL_BACKUP_PREFIX = ".biblivre-backup-";
+    private static final String PARTIAL_BACKUP_SUFFIX = ".partial";
+
+    private static final Object PUBLISH_LOCK = new Object();
 
     public void simpleBackup() throws BackupException {
         BackupType backupType = BackupType.FULL;
@@ -121,57 +132,141 @@ public class BackupBO extends AbstractBO {
         }
     }
 
+    /**
+     * Creates the backup file in the backup folder.
+     *
+     * <p>The dumps are written to a temp folder, but the zip is written straight into the backup
+     * folder under a hidden {@code .partial} name that the restore list ignores, then renamed to
+     * its final name. The rename stays inside one folder, so it is atomic: the backup folder never
+     * holds a half-written {@code .b5bz}, and the backup only counts as complete once the file is
+     * in place.
+     */
     public void backup(BackupDTO dto) throws BackupException {
-        this.createBackup(dto);
-
-        if (dto.getBackup() != null) {
-            this.move(dto);
-        }
-    }
-
-    public void createBackup(BackupDTO dto) throws BackupException {
         if (pgDumpExecutable() == null) {
             throw new BackupException("pg_dump not found");
         }
 
-        File tmpDir = null;
+        Path destination = this.backupDestination();
+        Path tmpDir = createTempDirectory();
+        Path partial = null;
 
         try {
-            tmpDir = Files.createTempDirectory("biblivre_backup").toFile();
+            this.writeBackupContents(dto, tmpDir.toFile());
 
-            Map<String, Pair<String, String>> schemas = dto.getSchemas();
-            BackupType type = dto.getType();
+            partial =
+                    Files.createTempFile(destination, PARTIAL_BACKUP_PREFIX, PARTIAL_BACKUP_SUFFIX);
 
-            // Writing metadata
-            writeBackupMetadata(dto, tmpDir);
+            FileIOUtils.zipFolder(tmpDir.toFile(), partial.toFile());
 
-            for (String schema : schemas.keySet()) {
-                if (type != BackupType.DIGITAL_MEDIA_ONLY) {
-                    dumpSchema(dto, tmpDir, schema);
+            Path backup = publish(partial, destination, backupFileName(dto.getType(), new Date()));
 
-                    dumpData(dto, tmpDir, schema);
-                }
+            partial = null;
 
-                if (shouldDumpMedia(schema, type)) {
-                    dumpMedia(dto, tmpDir, schema);
-                }
-            }
-
-            File tmpZip = new File(tmpDir.getAbsolutePath() + ".b5bz");
-
-            FileIOUtils.zipFolder(tmpDir, tmpZip);
-
+            dto.setBackup(backup.toFile());
             dto.increaseCurrentStep();
             this.save(dto);
-
-            dto.setBackup(tmpZip);
         } catch (IOException e) {
-            throw new BackupException("can't create temp dir", e);
+            throw new BackupException("can't write backup to " + destination, e);
         } finally {
-            if (tmpDir != null) {
-                FileUtils.deleteQuietly(tmpDir);
+            FileUtils.deleteQuietly(tmpDir.toFile());
+
+            if (partial != null) {
+                FileUtils.deleteQuietly(partial.toFile());
             }
         }
+    }
+
+    void writeBackupContents(BackupDTO dto, File tmpDir) throws BackupException, IOException {
+        BackupType type = dto.getType();
+
+        writeBackupMetadata(dto, tmpDir);
+
+        for (String schema : dto.getSchemas().keySet()) {
+            if (type != BackupType.DIGITAL_MEDIA_ONLY) {
+                dumpSchema(dto, tmpDir, schema);
+
+                dumpData(dto, tmpDir, schema);
+            }
+
+            if (shouldDumpMedia(schema, type)) {
+                dumpMedia(dto, tmpDir, schema);
+            }
+        }
+    }
+
+    private static Path createTempDirectory() throws BackupException {
+        try {
+            return Files.createTempDirectory("biblivre_backup");
+        } catch (IOException e) {
+            throw new BackupException("can't create temp dir", e);
+        }
+    }
+
+    /**
+     * The folder new backups go to: the configured backup folder, else {@code ~/Biblivre}, else the
+     * temp folder, which is also where {@link RestoreBO} looks when there is no usable backup
+     * folder.
+     */
+    Path backupDestination() {
+        File destination = this.getServerBackupDestination();
+
+        if (destination == null) {
+            File tempDirectory = FileUtils.getTempDirectory();
+
+            log.warn(
+                    "no writable backup folder; saving backups to the temp folder {}, which may be"
+                            + " cleaned up",
+                    tempDirectory);
+
+            return tempDirectory.toPath();
+        }
+
+        String configuredPath = configurationBO.getString(Constants.CONFIG_BACKUP_PATH);
+
+        if (StringUtils.isNotBlank(configuredPath)
+                && !destination.equals(new File(configuredPath))) {
+            log.warn(
+                    "configured backup folder {} doesn't exist; saving backups to {} instead",
+                    configuredPath,
+                    destination);
+        }
+
+        return destination.toPath();
+    }
+
+    // Format: Biblivre Backup 2012-09-08 12h01m22s Full.b5bz
+    static String backupFileName(BackupType type, Date date) {
+        return String.format(
+                "Biblivre Backup %1$tY-%1$tm-%1$td %1$tHh%1$tMm%1$tSs %2$s%3$s",
+                date, StringUtils.capitalize(type.toString()), BACKUP_EXTENSION);
+    }
+
+    /**
+     * Renames the finished {@code partial} file to {@code fileName} in {@code destination}, adding
+     * " (2)", " (3)"... when that name is taken, so a backup never overwrites another one.
+     */
+    static Path publish(Path partial, Path destination, String fileName) throws IOException {
+        synchronized (PUBLISH_LOCK) {
+            Path target = availableName(destination, fileName);
+
+            try {
+                return Files.move(partial, target, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                // Without REPLACE_EXISTING this fails rather than overwrite an existing backup.
+                return Files.move(partial, target);
+            }
+        }
+    }
+
+    private static Path availableName(Path destination, String fileName) {
+        String baseName = StringUtils.removeEnd(fileName, BACKUP_EXTENSION);
+        Path candidate = destination.resolve(fileName);
+
+        for (int i = 2; Files.exists(candidate, LinkOption.NOFOLLOW_LINKS); i++) {
+            candidate = destination.resolve(baseName + " (" + i + ")" + BACKUP_EXTENSION);
+        }
+
+        return candidate;
     }
 
     File pgDumpExecutable() {
@@ -216,33 +311,6 @@ public class BackupBO extends AbstractBO {
 
     public boolean save(BackupDTO dto) {
         return this.backupDAO.save(dto);
-    }
-
-    public void move(BackupDTO dto) throws BackupException {
-        File destination = this.getServerBackupDestination();
-        File backup = dto.getBackup();
-
-        if (destination == null) {
-            destination = backup.getParentFile();
-        }
-
-        StringBuilder sb = new StringBuilder();
-
-        // Format: Biblivre Backup 2012-09-08 12h01m22s Full.b5bz
-        Formatter formatter = new Formatter(sb);
-        formatter.format(
-                "Biblivre Backup %1$tY-%1$tm-%1$td %1$tHh%1$tMm%1$tSs %2$s.b5bz",
-                new Date(), StringUtils.capitalize(dto.getType().toString()));
-        formatter.close();
-
-        File movedBackup = new File(destination, sb.toString());
-
-        if (!backup.renameTo(movedBackup)) {
-            throw new BackupException("can't move backup to " + movedBackup.getAbsolutePath());
-        }
-
-        dto.setBackup(movedBackup);
-        this.save(dto);
     }
 
     public String getBackupPath() {
