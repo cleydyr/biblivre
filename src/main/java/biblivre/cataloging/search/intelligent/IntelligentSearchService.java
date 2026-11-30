@@ -95,11 +95,21 @@ class IntelligentSearchServiceImpl implements IntelligentSearchService {
 
     @Override
     public void deleteRecord(int recordId) {
+        // biblio_record_search only exists when the feature is enabled (see
+        // ConditionalOnIntelligentSearchEnabled), so touching it otherwise fails.
+        if (!properties.isEnabled()) {
+            return;
+        }
+
         intelligentSearchDAO.delete(recordId);
     }
 
     @Override
     public void clearAll() {
+        if (!properties.isEnabled()) {
+            return;
+        }
+
         intelligentSearchDAO.clearAll();
     }
 
