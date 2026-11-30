@@ -1,7 +1,10 @@
 package biblivre.administration.backup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,9 +21,15 @@ import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaDTO;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import java.util.zip.ZipFile;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,23 +41,7 @@ class BackupBOTest {
     @TempDir Path tempDir;
 
     @Test
-    void backup_whenCreateBackupFails_propagatesTheException() {
-        BackupBO backupBO =
-                new BackupBO() {
-                    @Override
-                    public void createBackup(BackupDTO dto) throws BackupException {
-                        throw new BackupException("boom");
-                    }
-                };
-
-        BackupException exception =
-                assertThrows(BackupException.class, () -> backupBO.backup(backupDto()));
-
-        assertEquals("boom", exception.getMessage());
-    }
-
-    @Test
-    void createBackup_whenPgDumpIsMissing_fails() {
+    void backup_whenPgDumpIsMissing_fails() {
         BackupBO backupBO =
                 new BackupBO() {
                     @Override
@@ -58,7 +51,7 @@ class BackupBOTest {
                 };
 
         BackupException exception =
-                assertThrows(BackupException.class, () -> backupBO.createBackup(backupDto()));
+                assertThrows(BackupException.class, () -> backupBO.backup(backupDto()));
 
         assertEquals("pg_dump not found", exception.getMessage());
     }
@@ -159,20 +152,118 @@ class BackupBOTest {
     }
 
     @Test
-    void move_whenRenameFails_failsBeforeSaving() {
+    void backup_writesTheFinishedBackupIntoTheBackupFolder() throws Exception {
+        BackupDAO backupDAO = mock(BackupDAO.class);
+        BackupBO backupBO = backupBOWritingTo(tempDir, backupDAO, null);
+        BackupDTO dto = backupDto();
+        dto.setCurrentStep(0);
+
+        backupBO.backup(dto);
+
+        File backup = dto.getBackup();
+        assertEquals(tempDir.toFile(), backup.getParentFile());
+        assertTrue(backup.getName().matches("Biblivre Backup .* Full\\.b5bz"), backup.getName());
+        assertEquals(List.of(backup.getName()), filesIn(tempDir));
+        assertEquals(1, dto.getCurrentStep());
+        verify(backupDAO).save(dto);
+
+        try (ZipFile zip = new ZipFile(backup)) {
+            assertNotNull(zip.getEntry("backup.meta"));
+        }
+    }
+
+    @Test
+    void backup_whenWritingFails_leavesNothingInTheBackupFolder() throws Exception {
+        BackupDAO backupDAO = mock(BackupDAO.class);
+        BackupBO backupBO =
+                backupBOWritingTo(tempDir, backupDAO, new BackupException("pg_dump failed"));
+        BackupDTO dto = backupDto();
+        dto.setCurrentStep(0);
+
+        BackupException exception = assertThrows(BackupException.class, () -> backupBO.backup(dto));
+
+        assertEquals("pg_dump failed", exception.getMessage());
+        assertEquals(List.of(), filesIn(tempDir));
+        assertNull(dto.getBackup());
+        assertEquals(0, dto.getCurrentStep());
+        verify(backupDAO, never()).save(any());
+    }
+
+    @Test
+    void publish_movesThePartialFileToItsFinalName() throws Exception {
+        Path partial = Files.writeString(tempDir.resolve(".biblivre-backup-1.partial"), "new");
+
+        Path published = BackupBO.publish(partial, tempDir, "Backup.b5bz");
+
+        assertEquals(tempDir.resolve("Backup.b5bz"), published);
+        assertEquals("new", Files.readString(published));
+        assertFalse(Files.exists(partial));
+    }
+
+    @Test
+    void publish_whenNameIsTaken_keepsTheExistingBackups() throws Exception {
+        Files.writeString(tempDir.resolve("Backup.b5bz"), "first");
+        Files.writeString(tempDir.resolve("Backup (2).b5bz"), "second");
+        Path partial = Files.writeString(tempDir.resolve(".biblivre-backup-1.partial"), "third");
+
+        Path published = BackupBO.publish(partial, tempDir, "Backup.b5bz");
+
+        assertEquals(tempDir.resolve("Backup (3).b5bz"), published);
+        assertEquals("first", Files.readString(tempDir.resolve("Backup.b5bz")));
+        assertEquals("second", Files.readString(tempDir.resolve("Backup (2).b5bz")));
+        assertEquals("third", Files.readString(published));
+    }
+
+    @Test
+    void backupFileName_usesTheDateAndType() {
+        Date date =
+                Date.from(
+                        LocalDateTime.of(2026, 11, 30, 14, 14, 14)
+                                .atZone(ZoneId.systemDefault())
+                                .toInstant());
+
+        assertEquals(
+                "Biblivre Backup 2026-11-30 14h14m14s Full.b5bz",
+                BackupBO.backupFileName(BackupType.FULL, date));
+        assertEquals(
+                "Biblivre Backup 2026-11-30 14h14m14s Digital_media_only.b5bz",
+                BackupBO.backupFileName(BackupType.DIGITAL_MEDIA_ONLY, date));
+    }
+
+    private static BackupBO backupBOWritingTo(
+            Path destination, BackupDAO backupDAO, BackupException failure) {
         ConfigurationBO configurationBO = mock(ConfigurationBO.class);
         when(configurationBO.getString(Constants.CONFIG_BACKUP_PATH))
-                .thenReturn(tempDir.toString());
+                .thenReturn(destination.toString());
 
-        BackupDTO dto = backupDto();
-        dto.setBackup(tempDir.resolve("missing.b5bz").toFile());
+        BackupBO backupBO =
+                new BackupBO() {
+                    @Override
+                    File pgDumpExecutable() {
+                        return new File("pg_dump");
+                    }
 
-        BackupBO backupBO = new BackupBO();
+                    @Override
+                    void writeBackupContents(BackupDTO dto, File tmpDir)
+                            throws BackupException, IOException {
+                        if (failure != null) {
+                            throw failure;
+                        }
+
+                        Files.writeString(tmpDir.toPath().resolve("backup.meta"), "{}");
+                    }
+                };
+
         backupBO.setConfigurationBO(configurationBO);
+        backupBO.setBackupDAO(backupDAO);
 
-        BackupException exception = assertThrows(BackupException.class, () -> backupBO.move(dto));
+        return backupBO;
+    }
 
-        assertTrue(exception.getMessage().startsWith("can't move backup to "));
+    private static List<String> filesIn(Path directory) throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.map(path -> path.getFileName().toString()).sorted().toList();
+        }
     }
 
     private static BackupDTO backupDto() {
