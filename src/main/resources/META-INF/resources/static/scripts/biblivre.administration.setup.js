@@ -49,7 +49,7 @@ Administration.setup.list = function(id) {
 			action: 'list_restores'
 		},
 		success: function(response) {
-			var arr = response.restores;
+			var arr = response.restores || [];
 
 			$.each(arr, function(item) {
 				arr[item].schemas_list = $.map(arr[item].schemas, function(i, key) {

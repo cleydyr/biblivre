@@ -99,10 +99,9 @@ public class Handler extends AbstractHandler {
 
             put("success", true);
 
-            restoreOperations.forEach(
-                    restoreOperation -> {
-                        put("restores", restoreOperation.toJSONObject());
-                    });
+            for (RestoreOperation restoreOperation : restoreOperations) {
+                append("restores", restoreOperation.toJSONObject());
+            }
         } catch (RestoreException e) {
             put("success", false);
 
