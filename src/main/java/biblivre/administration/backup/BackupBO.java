@@ -344,19 +344,19 @@ public class BackupBO extends AbstractBO {
      * schema: {@code global} when the backup is started from the multi-library administration. The
      * library being exported is bound for the duration of the export, then the request's schema is
      * restored.
+     *
+     * <p>{@link SchemaThreadLocal#withSchema} wraps every failure in a {@link RuntimeException};
+     * the original is rethrown so callers still see a {@link BackupException} or the DAO's own
+     * exception.
      */
     void exportDigitalMedia(String schema, File path) throws BackupException {
-        String requestSchema = SchemaThreadLocal.remove();
-
-        SchemaThreadLocal.setSchema(schema);
-
         try {
-            exportBoundDigitalMedia(schema, path);
-        } finally {
-            SchemaThreadLocal.remove();
-
-            if (requestSchema != null) {
-                SchemaThreadLocal.setSchema(requestSchema);
+            SchemaThreadLocal.withSchema(schema, () -> exportBoundDigitalMedia(schema, path));
+        } catch (RuntimeException wrapper) {
+            switch (wrapper.getCause()) {
+                case BackupException backupException -> throw backupException;
+                case RuntimeException runtimeException -> throw runtimeException;
+                case null, default -> throw wrapper;
             }
         }
     }
