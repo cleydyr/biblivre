@@ -19,7 +19,12 @@ public class Update extends TranslationCreatorUpdate {
 
     static final Collection<TranslationModel> ADDITIONAL_TRANSLATIONS =
             List.of(
-                    new TranslationModel(KEY, "pt-BR", "Não foi possível criar o backup"),
+                    new TranslationModel(
+                            KEY,
+                            "pt-BR",
+                            "Não foi possível criar a cópia de segurança. Seus dados não foram"
+                                    + " alterados. Tente de novo em alguns minutos. Se o erro"
+                                    + " continuar, avise quem cuida do sistema."),
                     new TranslationModel(KEY, "en-US", "The backup could not be created"),
                     new TranslationModel(KEY, "es", "No fue posible crear el backup"));
 }
