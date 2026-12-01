@@ -112,14 +112,14 @@ public class BackupBO extends AbstractBO {
         steps =
                 switch (dto.getType()) {
                     case FULL ->
-                            // schema, data and media for each schema (except media for public) +
+                            // schema, data and media for each schema (except media for global) +
                             // zip
                             schemasCount * 3;
                     case EXCLUDE_DIGITAL_MEDIA ->
                             // schema and data for each schema + zip
                             (schemasCount * 2) + 1;
                     case DIGITAL_MEDIA_ONLY ->
-                            // media for each schema (except for public) + zip
+                            // media for each schema (except for global) + zip
                             schemasCount;
                 };
 
@@ -273,9 +273,10 @@ public class BackupBO extends AbstractBO {
         return DatabaseUtils.getPgDump();
     }
 
-    private static boolean shouldDumpMedia(String schema, BackupType type) {
-        return !Constants.GLOBAL_SCHEMA.equals(schema) && type == BackupType.FULL
-                || type == BackupType.DIGITAL_MEDIA_ONLY;
+    /** Only library schemas have digital media; {@code global} never does. */
+    static boolean shouldDumpMedia(String schema, BackupType type) {
+        return !Constants.GLOBAL_SCHEMA.equals(schema)
+                && (type == BackupType.FULL || type == BackupType.DIGITAL_MEDIA_ONLY);
     }
 
     private static void writeBackupMetadata(BackupDTO dto, File tmpDir) throws IOException {
@@ -336,7 +337,31 @@ public class BackupBO extends AbstractBO {
         return FileIOUtils.getWritablePath(path);
     }
 
+    /**
+     * Copies the digital media of library {@code schema} into {@code path}.
+     *
+     * <p>The digital media DAO reads the library bound to the thread, which is the request's
+     * schema: {@code global} when the backup is started from the multi-library administration. The
+     * library being exported is bound for the duration of the export, then the request's schema is
+     * restored.
+     *
+     * <p>{@link SchemaThreadLocal#withSchema} wraps every failure in a {@link RuntimeException};
+     * the original is rethrown so callers still see a {@link BackupException} or the DAO's own
+     * exception.
+     */
     void exportDigitalMedia(String schema, File path) throws BackupException {
+        try {
+            SchemaThreadLocal.withSchema(schema, () -> exportBoundDigitalMedia(schema, path));
+        } catch (RuntimeException wrapper) {
+            switch (wrapper.getCause()) {
+                case BackupException backupException -> throw backupException;
+                case RuntimeException runtimeException -> throw runtimeException;
+                case null, default -> throw wrapper;
+            }
+        }
+    }
+
+    private void exportBoundDigitalMedia(String schema, File path) throws BackupException {
         List<DigitalMediaDTO> list = digitalMediaBO.list();
 
         for (DigitalMediaDTO dto : list) {

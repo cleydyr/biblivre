@@ -14,7 +14,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
+import biblivre.core.exceptions.DAOException;
 import biblivre.core.file.BiblivreFile;
 import biblivre.core.utils.Constants;
 import biblivre.digitalmedia.DigitalMediaBO;
@@ -23,8 +25,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +38,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class BackupBOTest {
@@ -131,6 +136,77 @@ class BackupBOTest {
                         () -> backupBO.exportDigitalMedia("single", tempDir.toFile()));
 
         assertTrue(exception.getMessage().contains("gone.pdf"));
+    }
+
+    @Test
+    void exportDigitalMedia_readsTheExportedLibraryNotTheRequestSchema() throws Exception {
+        DigitalMediaDTO media = media(7, "cover.png");
+        BiblivreFile file = mock(BiblivreFile.class);
+        List<String> listSchemas = new ArrayList<>();
+        List<String> loadSchemas = new ArrayList<>();
+
+        DigitalMediaBO digitalMediaBO = mock(DigitalMediaBO.class);
+        when(digitalMediaBO.list())
+                .thenAnswer(
+                        invocation -> {
+                            listSchemas.add(SchemaThreadLocal.get());
+                            return List.of(media);
+                        });
+        when(digitalMediaBO.load(7, "cover.png"))
+                .thenAnswer(
+                        invocation -> {
+                            loadSchemas.add(SchemaThreadLocal.get());
+                            return file;
+                        });
+
+        BackupBO backupBO = new BackupBO();
+        backupBO.setDigitalMediaBO(digitalMediaBO);
+
+        SchemaThreadLocal.setSchema(Constants.GLOBAL_SCHEMA);
+
+        try {
+            backupBO.exportDigitalMedia("gba", tempDir.toFile());
+
+            assertEquals(List.of("gba"), listSchemas);
+            assertEquals(List.of("gba"), loadSchemas);
+            assertEquals(Constants.GLOBAL_SCHEMA, SchemaThreadLocal.get());
+        } finally {
+            SchemaThreadLocal.remove();
+        }
+    }
+
+    @Test
+    void exportDigitalMedia_whenExportFails_restoresTheRequestSchema() {
+        DigitalMediaBO digitalMediaBO = mock(DigitalMediaBO.class);
+        when(digitalMediaBO.list()).thenThrow(new DAOException(new SQLException("boom")));
+
+        BackupBO backupBO = new BackupBO();
+        backupBO.setDigitalMediaBO(digitalMediaBO);
+
+        SchemaThreadLocal.setSchema(Constants.GLOBAL_SCHEMA);
+
+        try {
+            assertThrows(
+                    DAOException.class, () -> backupBO.exportDigitalMedia("gba", tempDir.toFile()));
+
+            assertEquals(Constants.GLOBAL_SCHEMA, SchemaThreadLocal.get());
+        } finally {
+            SchemaThreadLocal.remove();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "global, FULL, false",
+        "gba, FULL, true",
+        "global, EXCLUDE_DIGITAL_MEDIA, false",
+        "gba, EXCLUDE_DIGITAL_MEDIA, false",
+        "global, DIGITAL_MEDIA_ONLY, false",
+        "gba, DIGITAL_MEDIA_ONLY, true"
+    })
+    void shouldDumpMedia_onlyForLibrarySchemasOfMediaBackups(
+            String schema, BackupType type, boolean expected) {
+        assertEquals(expected, BackupBO.shouldDumpMedia(schema, type));
     }
 
     @Test
