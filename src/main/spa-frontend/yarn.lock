@@ -363,11 +363,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@elastic/eui@npm:123.3.0":
-  version: 123.3.0
-  resolution: "@elastic/eui@npm:123.3.0"
+"@elastic/eui-theme-common@npm:10.2.0":
+  version: 10.2.0
+  resolution: "@elastic/eui-theme-common@npm:10.2.0"
   dependencies:
-    "@elastic/eui-theme-common": "npm:10.1.0"
+    "@types/lodash": "npm:^4.14.202"
+    chroma-js: "npm:^2.4.2"
+    lodash: "npm:^4.18.1"
+  peerDependencies:
+    "@emotion/react": 11.x
+    react: ^17.0 || ^18.0
+    react-dom: ^17.0 || ^18.0
+  checksum: 10c0/5f25ec0dfb68f5eeac39e34122d9af999a73f43a69aace3020b9c607a0c081a7860c6089b45277d143f37fb8650c8a7cb26001fd0bdbace76415933cb6eab591
+  languageName: node
+  linkType: hard
+
+"@elastic/eui@npm:123.6.0":
+  version: 123.6.0
+  resolution: "@elastic/eui@npm:123.6.0"
+  dependencies:
+    "@elastic/eui-theme-common": "npm:10.2.0"
     "@elastic/prismjs-esql": "npm:^4.13.0"
     "@hello-pangea/dnd": "npm:^16.6.0"
     "@types/lodash": "npm:^4.14.202"
@@ -377,7 +392,7 @@ __metadata:
     chroma-js: "npm:^2.4.2"
     classnames: "npm:^2.5.1"
     diff-match-patch: "npm:^1.0.5"
-    lodash: "npm:^4.17.21"
+    lodash: "npm:^4.18.1"
     mdast-util-to-hast: "npm:^10.2.0"
     numeral: "npm:^2.0.6"
     prop-types: "npm:^15.8.1"
@@ -405,7 +420,7 @@ __metadata:
     vfile: "npm:^4.2.1"
   peerDependencies:
     "@elastic/datemath": ^5.0.2
-    "@elastic/eui-theme-borealis": 8.1.0
+    "@elastic/eui-theme-borealis": 8.3.0
     "@emotion/css": 11.x
     "@emotion/react": 11.x
     "@types/react": ^17.0 || ^18.0
@@ -414,7 +429,7 @@ __metadata:
     react: ^17.0 || ^18.0
     react-dom: ^17.0 || ^18.0
     typescript: ~4.5.3 || ^5
-  checksum: 10c0/8e3364b8f23f079bfcc8299cbcad9e48852ddd3402a59b284344d78d3004a1e4afba39fc57c4945c222f67500d7506d09f7f2cb0c28a7b0acd23574978a1268a
+  checksum: 10c0/e515d888d0fc9b70f47b763730ef1beb52a00f446c26197e045ee08c04ca28a8092c9950dea590dfad9bc43120dd14791eba59c3865539f57c48095960fafd33
   languageName: node
   linkType: hard
 
@@ -5495,7 +5510,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lodash@npm:^4.17.21":
+"lodash@npm:^4.17.21, lodash@npm:^4.18.1":
   version: 4.18.1
   resolution: "lodash@npm:4.18.1"
   checksum: 10c0/757228fc68805c59789e82185135cf85f05d0b2d3d54631d680ca79ec21944ec8314d4533639a14b8bcfbd97a517e78960933041a5af17ecb693ec6eecb99a27
@@ -7155,7 +7170,7 @@ __metadata:
   dependencies:
     "@elastic/datemath": "npm:^5.0.3"
     "@elastic/eslint-plugin-eui": "npm:^3.0.0"
-    "@elastic/eui": "npm:123.3.0"
+    "@elastic/eui": "npm:123.6.0"
     "@elastic/eui-theme-borealis": "npm:8.1.0"
     "@emotion/css": "npm:^11.13.5"
     "@emotion/react": "npm:^11.14.0"
