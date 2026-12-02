@@ -1,5 +1,7 @@
 import * as Sentry from '@sentry/react'
 
+import { LegacyRejectionError } from '../api-helpers'
+
 import { getMonitoringConfig } from './config'
 import { applyScope, buildSentryOptions } from './sentry-options'
 
@@ -31,10 +33,15 @@ function httpStatusOf(error: unknown): number | undefined {
 }
 
 /**
- * Reports a failed query or mutation. Client errors (HTTP 4xx) are expected
- * outcomes such as validation or permission failures and are skipped.
+ * Reports a failed query or mutation. Client errors (HTTP 4xx) and legacy
+ * refusals (HTTP 200 with success:false, such as a rejected login) are
+ * expected outcomes and are skipped.
  */
 export function reportQueryError(error: unknown, kind: 'query' | 'mutation') {
+  if (error instanceof LegacyRejectionError) {
+    return
+  }
+
   const status = httpStatusOf(error)
 
   if (status !== undefined && status >= 400 && status < 500) {

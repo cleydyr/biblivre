@@ -1,6 +1,8 @@
 import { captureException } from '@sentry/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { LegacyRejectionError } from '../api-helpers'
+
 import { reportQueryError } from './spa'
 
 vi.mock('@sentry/react', () => ({
@@ -32,6 +34,15 @@ describe('reportQueryError', () => {
   it('skips client errors such as validation or permission failures', () => {
     reportQueryError({ response: { status: 403 } }, 'mutation')
     reportQueryError({ status: 422 }, 'query')
+
+    expect(captureException).not.toHaveBeenCalled()
+  })
+
+  it('skips an expected legacy refusal such as a rejected login', () => {
+    reportQueryError(
+      new LegacyRejectionError('Access denied. Invalid user or password'),
+      'mutation',
+    )
 
     expect(captureException).not.toHaveBeenCalled()
   })
