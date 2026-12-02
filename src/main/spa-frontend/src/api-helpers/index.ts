@@ -60,6 +60,17 @@ export class LegacyEndpointError extends Error {
   }
 }
 
+/**
+ * The legacy API refused the request with HTTP 200 and `success: false`.
+ * The UI shows `message`. This is an expected outcome, not a defect.
+ */
+export class LegacyRejectionError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'LegacyRejectionError'
+  }
+}
+
 export async function downloadFromLegacyEndpoint({
   module,
   action,

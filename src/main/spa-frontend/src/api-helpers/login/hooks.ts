@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { LegacyRejectionError } from '..'
+
 import {
   fetchLoginSession,
   loginWithLegacyEndpoint,
@@ -69,7 +71,7 @@ export function useLegacyLogin(
       const data = await loginWithLegacyEndpoint({ username, password })
 
       if (!data.success) {
-        throw new Error(data.message)
+        throw new LegacyRejectionError(data.message)
       }
 
       return data
