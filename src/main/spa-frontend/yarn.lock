@@ -733,9 +733,9 @@ __metadata:
   linkType: hard
 
 "@flagsmith/flagsmith@npm:^12.0.0":
-  version: 12.5.0
-  resolution: "@flagsmith/flagsmith@npm:12.5.0"
-  checksum: 10c0/4bb6a6d9bc3cdea9feeacbe174375f9db3fc24b788a9247c15fe486be986aecd15ac9815f9e39a9f89722619310fdd4e840a15fe9d01dc1fd5792256b04c12a0
+  version: 12.6.1
+  resolution: "@flagsmith/flagsmith@npm:12.6.1"
+  checksum: 10c0/770778bb16a1867b95fad1a808798b771a65e8aeddb793c3f76e2aea4696974b25004554e087d8fbcd4a410b5b7644f447634d07756345779fb31f706086cc9c
   languageName: node
   linkType: hard
 
