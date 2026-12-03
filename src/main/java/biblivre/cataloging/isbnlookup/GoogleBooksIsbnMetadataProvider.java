@@ -4,10 +4,15 @@ import biblivre.cataloging.isbnlookup.IsbnLookupException.Reason;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.marc4j.marc.Record;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -24,6 +29,22 @@ public class GoogleBooksIsbnMetadataProvider implements IsbnMetadataProvider {
     static final String DEFAULT_BASE_URL = "https://www.googleapis.com";
 
     private static final String VOLUMES_PATH = "/books/v1/volumes?q=isbn:{isbn}&maxResults=1";
+
+    /** Matches the {@code reason} values in a Google API error body. */
+    private static final Pattern ERROR_REASON = Pattern.compile("\"reason\"\\s*:\\s*\"([^\"]+)\"");
+
+    /** Error reasons that mean "try again later" even when Google answers 403. */
+    private static final Set<String> QUOTA_REASONS =
+            Set.of(
+                    "rateLimitExceeded",
+                    "userRateLimitExceeded",
+                    "dailyLimitExceeded",
+                    "quotaExceeded",
+                    "RATE_LIMIT_EXCEEDED",
+                    "RESOURCE_EXHAUSTED");
+
+    /** Error reasons that mean the API key itself is not accepted, whatever the status. */
+    private static final Set<String> KEY_REASONS = Set.of("keyInvalid", "API_KEY_INVALID");
 
     private final IsbnLookupProperties properties;
     private final RestClient restClient;
@@ -53,6 +74,8 @@ public class GoogleBooksIsbnMetadataProvider implements IsbnMetadataProvider {
 
         try {
             response = request.retrieve().body(VolumesResponse.class);
+        } catch (HttpClientErrorException e) {
+            throw clientError(e);
         } catch (RestClientException e) {
             // Spring puts the request URL, key included, in I/O error messages; drop the cause.
             throw new IsbnLookupException(
@@ -93,6 +116,47 @@ public class GoogleBooksIsbnMetadataProvider implements IsbnMetadataProvider {
                 BookMetadataMarcMapper.toMarcLanguage(info.language()),
                 info.description(),
                 info.categories());
+    }
+
+    /**
+     * Classifies a 4xx answer. Google answers 403 both when the key is refused (wrong IP, referrer
+     * or API restrictions) and for some quota errors, so the error reasons in the body decide.
+     */
+    private IsbnLookupException clientError(HttpClientErrorException e) {
+        int status = e.getStatusCode().value();
+        Set<String> reasons = errorReasons(e.getResponseBodyAsString());
+
+        boolean quota = reasons.stream().anyMatch(QUOTA_REASONS::contains);
+        boolean rejected =
+                !quota
+                        && (status == 401
+                                || status == 403
+                                || reasons.stream().anyMatch(KEY_REASONS::contains));
+
+        String message =
+                "Google Books answered HTTP "
+                        + status
+                        + (reasons.isEmpty() ? "" : " " + reasons)
+                        + (rejected && !properties.hasApiKey() ? " (no API key configured)" : "");
+
+        return new IsbnLookupException(
+                rejected ? Reason.PROVIDER_REJECTED : Reason.UPSTREAM_ERROR, redactApiKey(message));
+    }
+
+    static Set<String> errorReasons(String body) {
+        Set<String> reasons = new LinkedHashSet<>();
+
+        if (body == null) {
+            return reasons;
+        }
+
+        Matcher matcher = ERROR_REASON.matcher(body);
+
+        while (matcher.find()) {
+            reasons.add(matcher.group(1));
+        }
+
+        return reasons;
     }
 
     private String redactApiKey(String message) {

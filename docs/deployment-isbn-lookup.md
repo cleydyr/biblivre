@@ -15,9 +15,9 @@ A funcionalidade vem **desabilitada**. Ela é configurada por servidor, em `appl
 
 | Propriedade | Variável de ambiente | Padrão | Descrição |
 |---|---|---|---|
-| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, `google-books` ou `open-library` |
+| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, ou um ou mais provedores separados por vírgula, consultados em ordem (ex.: `google-books,open-library`) |
 | `biblivre.cataloging.isbn-lookup.api-key` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY` | vazio | Chave opcional enviada ao provedor |
-| `biblivre.cataloging.isbn-lookup.base-url` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_BASE_URL` | URL do provedor | Substitui a URL do provedor (proxy, testes) |
+| `biblivre.cataloging.isbn-lookup.base-url` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_BASE_URL` | URL do provedor | Substitui a URL do provedor (proxy, testes). Só pode ser usada com um único provedor |
 | `biblivre.cataloging.isbn-lookup.connect-timeout` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_CONNECT_TIMEOUT` | `2s` | Tempo máximo para conectar |
 | `biblivre.cataloging.isbn-lookup.read-timeout` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_READ_TIMEOUT` | `5s` | Tempo máximo para a resposta |
 
@@ -27,9 +27,20 @@ Exemplo com Docker Compose:
 
 ```yaml
 environment:
-  BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER: google-books
+  BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER: google-books,open-library
   BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY: ${GOOGLE_BOOKS_API_KEY}
 ```
+
+### Vários provedores
+
+Com mais de um provedor, o Biblivre consulta o primeiro e passa ao seguinte quando ele falha (indisponível, tempo esgotado, chave recusada) ou não conhece o ISBN. A resposta informa qual provedor encontrou o livro. A consulta só responde "não encontrado" quando algum provedor respondeu sem o livro; se todos falharam, responde HTTP 503.
+
+Cada falha de provedor fica no log, mesmo quando o seguinte resolve a consulta:
+
+- `WARN ISBN provider … failed`: o provedor está indisponível, demorou demais ou excedeu a cota. Costuma ser passageiro.
+- `ERROR ISBN provider … rejected the request; check its API key and the key's restrictions`: o provedor recusou a chave (por exemplo `API_KEY_IP_ADDRESS_BLOCKED`, `API_KEY_HTTP_REFERRER_BLOCKED` ou `API_KEY_INVALID`). Não se resolve sozinho: corrija a chave ou as restrições dela.
+
+Recomendação: `google-books,open-library`. O Open Library não usa chave, então continua respondendo se a chave do Google parar de valer.
 
 ## Provedores
 
@@ -43,7 +54,9 @@ Sem chave, as requisições usam uma cota anônima compartilhada que costuma est
 2. Em **APIs e serviços → Biblioteca**, ative a **Books API**.
 3. Em **APIs e serviços → Credenciais**, crie uma **chave de API**:
    - Em **Restrições de API**, limite a chave à Books API.
-   - Em **Restrições de aplicativo**, escolha **Endereços IP** (o IP de saída do servidor do Biblivre) ou **Nenhuma**. **Não** use **Sites** (referenciadores HTTP): a consulta parte do servidor, sem cabeçalho `Referer`, e o Google recusa com HTTP 403 (`API_KEY_HTTP_REFERRER_BLOCKED` no log do Biblivre).
+   - Em **Restrições de aplicativo**, prefira **Nenhuma**. A chave fica só no servidor (nunca chega ao navegador) e a restrição de API já impede o uso em outros serviços; defina também uma cota diária para a Books API em **Cotas**.
+   - **Endereços IP** também funciona, mas a consulta passa a ser recusada (HTTP 403, `API_KEY_IP_ADDRESS_BLOCKED` no log) assim que o IP de saída do servidor muda, por exemplo numa troca de servidor ou de provedor de hospedagem. Use só se o IP de saída for fixo.
+   - **Não** use **Sites** (referenciadores HTTP): a consulta parte do servidor, sem cabeçalho `Referer`, e o Google recusa com HTTP 403 (`API_KEY_HTTP_REFERRER_BLOCKED` no log do Biblivre).
 4. Defina a chave em `BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY`.
 
 ### `open-library`
@@ -68,4 +81,4 @@ Os nomes de autor chegam na ordem direta ("George Orwell"). Ajuste para a forma 
 
 ## Novos provedores
 
-Um provedor é um bean Spring que implementa `biblivre.cataloging.isbnlookup.IsbnMetadataProvider`: devolve um `Record` MARC21 (marc4j) para um ISBN já normalizado e validado. O nome retornado por `name()` passa a ser aceito em `biblivre.cataloging.isbn-lookup.provider`. Para reaproveitar o mapeamento existente, converta a resposta em `BookMetadata` e use `BookMetadataMarcMapper.toRecord`.
+Um provedor é um bean Spring que implementa `biblivre.cataloging.isbnlookup.IsbnMetadataProvider`: devolve um `Record` MARC21 (marc4j) para um ISBN já normalizado e validado. O nome retornado por `name()` passa a ser aceito em `biblivre.cataloging.isbn-lookup.provider`. Para que o próximo provedor da lista seja consultado, lance uma exceção quando o provedor falhar; use `IsbnLookupException` com `Reason.PROVIDER_REJECTED` quando a falha for de credencial, para que ela seja registrada como erro. Para reaproveitar o mapeamento existente, converta a resposta em `BookMetadata` e use `BookMetadataMarcMapper.toRecord`.

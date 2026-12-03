@@ -129,6 +129,65 @@ class GoogleBooksIsbnMetadataProviderTest {
     }
 
     @Test
+    void lookup_whenKeyIsRefusedForTheServerIp_throwsProviderRejected() {
+        server.respond(
+                403,
+                """
+                {"error": {"code": 403, "status": "PERMISSION_DENIED",
+                  "errors": [{"domain": "global", "reason": "forbidden"}],
+                  "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": "API_KEY_IP_ADDRESS_BLOCKED", "domain": "googleapis.com"}]}}
+                """);
+        IsbnLookupProperties properties = server.properties();
+        properties.setApiKey("secret-key");
+
+        IsbnLookupException exception =
+                assertThrows(
+                        IsbnLookupException.class,
+                        () -> provider(properties).lookup("9788535914849"));
+
+        assertEquals(IsbnLookupException.Reason.PROVIDER_REJECTED, exception.getReason());
+        assertTrue(exception.getMessage().contains("API_KEY_IP_ADDRESS_BLOCKED"));
+        assertTrue(exception.getMessage().contains("403"));
+        assertFalse(exception.getMessage().contains("secret"));
+    }
+
+    @Test
+    void lookup_whenKeyIsInvalid_throwsProviderRejected() {
+        server.respond(
+                400,
+                """
+                {"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                  "errors": [{"domain": "global", "reason": "badRequest"}],
+                  "details": [{"reason": "API_KEY_INVALID"}]}}
+                """);
+
+        IsbnLookupException exception =
+                assertThrows(
+                        IsbnLookupException.class,
+                        () -> provider(server.properties()).lookup("9788535914849"));
+
+        assertEquals(IsbnLookupException.Reason.PROVIDER_REJECTED, exception.getReason());
+    }
+
+    @Test
+    void lookup_whenDailyLimitIsAnsweredWith403_throwsUpstreamError() {
+        server.respond(
+                403,
+                """
+                {"error": {"code": 403,
+                  "errors": [{"domain": "usageLimits", "reason": "dailyLimitExceeded"}]}}
+                """);
+
+        IsbnLookupException exception =
+                assertThrows(
+                        IsbnLookupException.class,
+                        () -> provider(server.properties()).lookup("9788535914849"));
+
+        assertEquals(IsbnLookupException.Reason.UPSTREAM_ERROR, exception.getReason());
+    }
+
+    @Test
     void lookup_whenUnreachable_keepsApiKeyOutOfTheError() {
         IsbnLookupProperties properties = server.properties();
         properties.setApiKey("secret+key/1");
