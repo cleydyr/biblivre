@@ -6338,8 +6338,8 @@ __metadata:
   linkType: hard
 
 "react-intl@npm:^12.0.0":
-  version: 12.2.1
-  resolution: "react-intl@npm:12.2.1"
+  version: 12.2.3
+  resolution: "react-intl@npm:12.2.3"
   dependencies:
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
     "@formatjs/intl": "npm:6.2.1"
@@ -6347,7 +6347,7 @@ __metadata:
   peerDependencies:
     "@types/react": ">=18.0.0"
     react: ">=18.0.0"
-  checksum: 10c0/f291b065a052170258413f84eef5e49c361c2a409d2272b72178bd818495b2f19549ad902c48e6e1925bc07359b8a9b78f71b97b531bd85f8ce9c3cc86da5813
+  checksum: 10c0/25e6506ca40686361b9249b5f2bf1720f24a208bed48763f64d84c17c5a21ee53c0a710d392038cd72878a88fe3723989a682fd5d0db2e24c31d8ed1d9084187
   languageName: node
   linkType: hard
 
