@@ -122,8 +122,10 @@ public class UserDAOImpl extends AbstractDAO implements UserDAO {
                 countSql.append(
                         "AND U.id in (SELECT user_id FROM users_values WHERE key = ? AND ascii ilike ?) ");
             } else if (StringUtils.isNotBlank(query)) {
-                // If field is blank, user is searching the user id or user name
-                if (StringUtils.isNumeric(query)) {
+                // A blank field searches the user id or the user name. users.id is a
+                // 32-bit integer, so a longer digit string (a phone or document number
+                // typed into the general search box) is a name search.
+                if (userIdFromQuery(query) != null) {
                     sql.append("AND (U.id = ?) ");
                     countSql.append("AND (U.id = ?) ");
                 } else {
@@ -199,9 +201,10 @@ public class UserDAOImpl extends AbstractDAO implements UserDAO {
                 pstCount.setString(psIndex, "%" + query + "%");
                 psIndex++;
             } else if (StringUtils.isNotBlank(query)) {
-                if (StringUtils.isNumeric(query)) {
-                    pst.setInt(psIndex, Integer.parseInt(query));
-                    pstCount.setInt(psIndex, Integer.parseInt(query));
+                Integer userId = userIdFromQuery(query);
+                if (userId != null) {
+                    pst.setInt(psIndex, userId);
+                    pstCount.setInt(psIndex, userId);
                     psIndex++;
                 } else {
                     pst.setString(psIndex, "%" + query + "%");
@@ -588,5 +591,21 @@ public class UserDAOImpl extends AbstractDAO implements UserDAO {
         }
 
         return null;
+    }
+
+    /**
+     * Parses a general-search query as {@code users.id}. Returns null when the query is not a
+     * numeric user id, including digit strings that do not fit in a 32-bit integer.
+     */
+    private static Integer userIdFromQuery(String query) {
+        if (!StringUtils.isNumeric(query)) {
+            return null;
+        }
+
+        try {
+            return Integer.valueOf(query);
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 }
