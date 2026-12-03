@@ -14,10 +14,13 @@ public class IsbnLookupProperties {
     /** Value of {@link #provider} that turns the lookup off. */
     public static final String DISABLED_PROVIDER = "none";
 
-    /** {@code none} (disabled), {@code google-books} or {@code open-library}. */
+    /** {@code none} (disabled), {@code google-books}, {@code open-library} or {@code isbndb}. */
     private String provider = DISABLED_PROVIDER;
 
-    /** Optional credential sent to the provider (Google Books: the {@code key} parameter). */
+    /**
+     * Credential sent to the provider (Google Books: the {@code key} parameter; ISBNdb: the {@code
+     * Authorization} header, required).
+     */
     private String apiKey = "";
 
     /** Overrides the provider's default base URL when set (proxies, tests). */

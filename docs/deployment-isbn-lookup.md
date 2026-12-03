@@ -15,8 +15,8 @@ A funcionalidade vem **desabilitada**. Ela é configurada por servidor, em `appl
 
 | Propriedade | Variável de ambiente | Padrão | Descrição |
 |---|---|---|---|
-| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, `google-books` ou `open-library` |
-| `biblivre.cataloging.isbn-lookup.api-key` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY` | vazio | Chave opcional enviada ao provedor |
+| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, `google-books`, `open-library` ou `isbndb` |
+| `biblivre.cataloging.isbn-lookup.api-key` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY` | vazio | Chave enviada ao provedor (obrigatória para `isbndb`) |
 | `biblivre.cataloging.isbn-lookup.base-url` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_BASE_URL` | URL do provedor | Substitui a URL do provedor (proxy, testes) |
 | `biblivre.cataloging.isbn-lookup.connect-timeout` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_CONNECT_TIMEOUT` | `2s` | Tempo máximo para conectar |
 | `biblivre.cataloging.isbn-lookup.read-timeout` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_READ_TIMEOUT` | `5s` | Tempo máximo para a resposta |
@@ -50,19 +50,28 @@ Sem chave, as requisições usam uma cota anônima compartilhada que costuma est
 
 [Open Library Books API](https://openlibrary.org/dev/docs/api/books), mantida pelo Internet Archive. Não usa chave. Traz local de publicação e menção de responsabilidade, mas não traz resumo nem idioma, e os assuntos são etiquetas livres.
 
+### `isbndb`
+
+[ISBNdb API v2](https://isbndb.com/isbndb-api-documentation-v2), base comercial com dezenas de milhões de títulos. **Exige assinatura paga**: sem `BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY`, toda consulta falha com erro de consulta. A chave vai no cabeçalho `Authorization`, nunca na URL.
+
+O plano Basic usa `https://api2.isbndb.com` (padrão). Os planos Premium e Pro usam outro endereço (`https://api.premium.isbndb.com`, `https://api.pro.isbndb.com`); configure-o em `BIBLIVRE_CATALOGING_ISBN_LOOKUP_BASE_URL`. Ao exceder a cota diária a API responde HTTP 429.
+
+Traz edição, idioma, resumo (o HTML da sinopse é convertido em texto) e assuntos, mas não traz subtítulo separado nem local de publicação.
+
 ## Campos MARC21 preenchidos
 
-| Campo | Conteúdo | Google Books | Open Library |
-|---|---|---|---|
-| 020 $a | ISBN (ISBN-13 do provedor quando houver) | sim | sim |
-| 041 $a | Idioma (ISO 639-2/B, ex.: `por`) | sim | — |
-| 100 $a | Primeiro autor | sim | sim |
-| 245 $a $b $c | Título, subtítulo, menção de responsabilidade | sim | sim |
-| 260 $a $b $c | Local, editora, ano | editora e ano | sim |
-| 300 $a | Número de páginas (`N p.`) | sim | sim |
-| 520 $a | Resumo | sim | — |
-| 650 $a | Assuntos (até 10, 2º indicador `4`) | sim | sim |
-| 700 $a | Demais autores | sim | sim |
+| Campo | Conteúdo | Google Books | Open Library | ISBNdb |
+|---|---|---|---|---|
+| 020 $a | ISBN (ISBN-13 do provedor quando houver) | sim | sim | sim |
+| 041 $a | Idioma (ISO 639-2/B, ex.: `por`) | sim | — | sim |
+| 100 $a | Primeiro autor | sim | sim | sim |
+| 245 $a $b $c | Título, subtítulo, menção de responsabilidade | sim | sim | título e menção de responsabilidade |
+| 250 $a | Edição | — | — | sim |
+| 260 $a $b $c | Local, editora, ano | editora e ano | sim | editora e ano |
+| 300 $a | Número de páginas (`N p.`) | sim | sim | sim |
+| 520 $a | Resumo | sim | — | sim |
+| 650 $a | Assuntos (até 10, 2º indicador `4`) | sim | sim | sim |
+| 700 $a | Demais autores | sim | sim | sim |
 
 Os nomes de autor chegam na ordem direta ("George Orwell"). Ajuste para a forma de entrada da biblioteca ("Orwell, George") antes de salvar.
 

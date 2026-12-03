@@ -1,5 +1,6 @@
 package biblivre.cataloging.isbnlookup;
 
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -17,6 +18,7 @@ final class StubHttpServer implements AutoCloseable {
     private final AtomicInteger statusCode = new AtomicInteger(200);
     private final AtomicReference<String> responseBody = new AtomicReference<>("{}");
     private final AtomicReference<URI> lastRequestUri = new AtomicReference<>();
+    private final AtomicReference<Headers> lastRequestHeaders = new AtomicReference<>();
 
     StubHttpServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -24,6 +26,7 @@ final class StubHttpServer implements AutoCloseable {
                 "/",
                 exchange -> {
                     lastRequestUri.set(exchange.getRequestURI());
+                    lastRequestHeaders.set(exchange.getRequestHeaders());
                     byte[] body = responseBody.get().getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "application/json");
                     exchange.sendResponseHeaders(statusCode.get(), body.length);
@@ -45,6 +48,11 @@ final class StubHttpServer implements AutoCloseable {
 
     URI lastRequestUri() {
         return lastRequestUri.get();
+    }
+
+    String lastRequestHeader(String name) {
+        Headers headers = lastRequestHeaders.get();
+        return headers == null ? null : headers.getFirst(name);
     }
 
     IsbnLookupProperties properties() {
