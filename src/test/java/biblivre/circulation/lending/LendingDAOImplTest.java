@@ -94,6 +94,18 @@ class LendingDAOImplTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void doReturn_whenAlreadyReturned_changesNothing() {
+        lend(LocalDate.of(2026, 3, 9));
+        int id = lendingDAO.getCurrentLending(holding()).getId();
+
+        assertTrue(lendingDAO.doReturn(id));
+        var firstReturn = lendingDAO.get(id).getReturnDate();
+
+        assertFalse(lendingDAO.doReturn(id));
+        assertEquals(firstReturn, lendingDAO.get(id).getReturnDate());
+    }
+
+    @Test
     void undoReturn_clearsTheReturnInstant() {
         lend(LocalDate.of(2026, 3, 9));
         int id = lendingDAO.getCurrentLending(holding()).getId();
