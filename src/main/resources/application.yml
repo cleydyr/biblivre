@@ -27,7 +27,7 @@ biblivre:
   cataloging:
     isbn-lookup:
       # Fills the bibliographic cataloging form from an ISBN (see docs/deployment-isbn-lookup.md).
-      # none | google-books | open-library
+      # none, or providers tried in order, comma-separated (e.g. google-books,open-library)
       # Override with env BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER
       provider: none
       # Optional provider credential (Google Books API key).

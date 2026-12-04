@@ -29,7 +29,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @ActiveProfiles("test")
 class UserDAOImplTest extends AbstractContainerDatabaseTest {
     private static final int NAMED_USER_ID = 2_000_000_002;
-    private static final String OVERFLOWING_NUMERIC_QUERY = "81991015621";
+    private static final String OVERFLOWING_NUMERIC_QUERY = "99999999999";
 
     @Autowired DataSource dataSource;
     @Autowired UserDAOImpl userDAO;
