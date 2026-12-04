@@ -13,8 +13,19 @@ import {
 } from '@sentry/browser'
 
 import { getMonitoringConfig } from './config'
-import { normalizeResourcePath, resourceFileName } from './resource-errors'
-import { applyScope, buildSentryOptions, scrubUrl } from './sentry-options'
+import {
+  isMissingGlobalError,
+  normalizeResourcePath,
+  resourceFileName,
+} from './resource-errors'
+import {
+  applyScope,
+  buildSentryOptions,
+  scrubEvent,
+  scrubUrl,
+} from './sentry-options'
+
+import type { ErrorEvent, EventHint } from '@sentry/browser'
 
 export interface AjaxFailure {
   url?: string
@@ -38,6 +49,9 @@ declare global {
 }
 
 let leavingPage = false
+
+/** Scripts and stylesheets on this page that failed to load (scrubbed paths). */
+const failedResources: string[] = []
 
 function captureAjaxFailure(failure: AjaxFailure) {
   // Requests cut short by navigating away fail with status 0; they are noise.
@@ -95,6 +109,7 @@ function onResourceError(event: Event) {
   }
 
   const path = normalizeResourcePath(scrubUrl(url))
+  failedResources.push(path)
 
   captureMessage(`Failed to load ${path}`, {
     level: 'error',
@@ -107,6 +122,26 @@ function onResourceError(event: Event) {
   })
 }
 
+/**
+ * A missing global after a script failed to load is a consequence of that
+ * failure, not a bug of its own: group it under the failed files.
+ */
+function groupAfterResourceFailure(
+  event: ErrorEvent,
+  hint: EventHint,
+): ErrorEvent {
+  const original = hint.originalException
+  const message =
+    original instanceof Error ? original.message : String(original ?? '')
+
+  if (failedResources.length > 0 && isMissingGlobalError(message)) {
+    event.fingerprint = ['after-resource-load-failure', ...failedResources]
+    event.tags = { ...event.tags, 'after.resource_failure': 'true' }
+  }
+
+  return event
+}
+
 function init() {
   const config = getMonitoringConfig()
   const options = buildSentryOptions(config)
@@ -115,7 +150,11 @@ function init() {
     return
   }
 
-  initSentry(options)
+  initSentry({
+    ...options,
+    beforeSend: (event, hint) =>
+      groupAfterResourceFailure(scrubEvent(event), hint),
+  })
   applyScope({ setTag, setUser }, config, 'legacy')
 
   // Load errors of <script> and <link> don't bubble; only a capture-phase
