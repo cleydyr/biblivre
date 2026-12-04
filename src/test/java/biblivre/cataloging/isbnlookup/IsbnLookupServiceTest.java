@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import biblivre.cataloging.isbnlookup.IsbnLookupException.Reason;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -74,7 +75,7 @@ class IsbnLookupServiceTest {
                                                         "google-books",
                                                         isbn -> Optional.empty()))));
 
-        assertTrue(exception.getMessage().contains("amazon"));
+        assertTrue(exception.getMessage().contains("'amazon'"));
         assertTrue(exception.getMessage().contains("[google-books, open-library]"));
     }
 
@@ -139,5 +140,141 @@ class IsbnLookupServiceTest {
                 assertThrows(IsbnLookupException.class, () -> service.lookup("9788535914849"));
 
         assertEquals(Reason.UPSTREAM_ERROR, exception.getReason());
+    }
+
+    private static FakeProvider failing(String name, RuntimeException failure) {
+        return new FakeProvider(
+                name,
+                isbn -> {
+                    throw failure;
+                });
+    }
+
+    @Test
+    void lookup_whenFirstProviderFails_usesTheNextOne() {
+        Record record = MarcFactory.newInstance().newRecord();
+        FakeProvider google =
+                failing(
+                        "google-books",
+                        new IsbnLookupException(Reason.PROVIDER_REJECTED, "HTTP 403"));
+        FakeProvider openLibrary = new FakeProvider("open-library", isbn -> Optional.of(record));
+
+        IsbnLookupService service =
+                new IsbnLookupService(
+                        properties("google-books, open-library"), List.of(openLibrary, google));
+
+        IsbnLookupResult result = service.lookup("9788535914849");
+
+        assertEquals("9788535914849", google.lastIsbn.get());
+        assertEquals("open-library", result.provider());
+        assertSame(record, result.record());
+    }
+
+    @Test
+    void lookup_whenFirstProviderDoesNotKnowTheIsbn_usesTheNextOne() {
+        Record record = MarcFactory.newInstance().newRecord();
+        FakeProvider google = new FakeProvider("google-books", isbn -> Optional.empty());
+        FakeProvider openLibrary = new FakeProvider("open-library", isbn -> Optional.of(record));
+
+        IsbnLookupService service =
+                new IsbnLookupService(
+                        properties("google-books,open-library"), List.of(google, openLibrary));
+
+        assertEquals("open-library", service.lookup("9788535914849").provider());
+    }
+
+    @Test
+    void lookup_stopsAtTheFirstProviderWithARecord() {
+        Record record = MarcFactory.newInstance().newRecord();
+        FakeProvider google = new FakeProvider("google-books", isbn -> Optional.of(record));
+        FakeProvider openLibrary = new FakeProvider("open-library", isbn -> Optional.empty());
+
+        IsbnLookupService service =
+                new IsbnLookupService(
+                        properties("google-books,open-library"), List.of(google, openLibrary));
+
+        assertEquals("google-books", service.lookup("9788535914849").provider());
+        assertEquals(null, openLibrary.lastIsbn.get());
+    }
+
+    @Test
+    void lookup_whenEveryProviderFails_throwsTheFirstFailureWithTheOthersSuppressed() {
+        IsbnLookupException rejected =
+                new IsbnLookupException(Reason.PROVIDER_REJECTED, "HTTP 403");
+
+        IsbnLookupService service =
+                new IsbnLookupService(
+                        properties("google-books,open-library"),
+                        List.of(
+                                failing("google-books", rejected),
+                                failing("open-library", new IllegalStateException("boom"))));
+
+        IsbnLookupException exception =
+                assertThrows(IsbnLookupException.class, () -> service.lookup("9788535914849"));
+
+        assertSame(rejected, exception);
+        assertEquals(1, exception.getSuppressed().length);
+        assertEquals(
+                Reason.UPSTREAM_ERROR,
+                ((IsbnLookupException) exception.getSuppressed()[0]).getReason());
+    }
+
+    @Test
+    void lookup_whenOneProviderFailsAndTheOtherDoesNotKnowTheIsbn_throwsNotFound() {
+        IsbnLookupService service =
+                new IsbnLookupService(
+                        properties("google-books,open-library"),
+                        List.of(
+                                failing(
+                                        "google-books",
+                                        new IsbnLookupException(Reason.UPSTREAM_ERROR, "HTTP 503")),
+                                new FakeProvider("open-library", isbn -> Optional.empty())));
+
+        IsbnLookupException exception =
+                assertThrows(IsbnLookupException.class, () -> service.lookup("9788535914849"));
+
+        assertEquals(Reason.NOT_FOUND, exception.getReason());
+    }
+
+    @Test
+    void repeatedProviderNames_areTriedOnce() {
+        FakeProvider openLibrary = new FakeProvider("open-library", isbn -> Optional.empty());
+        List<String> calls = new ArrayList<>();
+        FakeProvider counting =
+                new FakeProvider(
+                        "google-books",
+                        isbn -> {
+                            calls.add(isbn);
+                            return Optional.empty();
+                        });
+
+        IsbnLookupService service =
+                new IsbnLookupService(
+                        properties("google-books,GOOGLE-BOOKS,,open-library"),
+                        List.of(counting, openLibrary));
+
+        assertThrows(IsbnLookupException.class, () -> service.lookup("9788535914849"));
+        assertEquals(1, calls.size());
+    }
+
+    @Test
+    void baseUrlWithSeveralProviders_failsAtStartup() {
+        IsbnLookupProperties properties = properties("google-books,open-library");
+        properties.setBaseUrl("http://proxy.example");
+
+        IllegalStateException exception =
+                assertThrows(
+                        IllegalStateException.class,
+                        () ->
+                                new IsbnLookupService(
+                                        properties,
+                                        List.of(
+                                                new FakeProvider(
+                                                        "google-books", isbn -> Optional.empty()),
+                                                new FakeProvider(
+                                                        "open-library",
+                                                        isbn -> Optional.empty()))));
+
+        assertTrue(exception.getMessage().contains("base-url"));
     }
 }

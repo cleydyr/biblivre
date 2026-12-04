@@ -8,7 +8,6 @@ import biblivre.reports.generated.api.model.RestIsbnLookupResult;
 import biblivre.reports.generated.api.model.RestMarcDatafield;
 import biblivre.reports.generated.api.model.RestMarcSubfield;
 import java.util.List;
-import lombok.extern.slf4j.Slf4j;
 import org.marc4j.marc.DataField;
 import org.marc4j.marc.Record;
 import org.marc4j.marc.Subfield;
@@ -16,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-@Slf4j
 @Service
 public class CatalogingApiDelegateImpl implements CatalogingApiDelegate {
     private final IsbnLookupService isbnLookupService;
@@ -37,10 +35,7 @@ public class CatalogingApiDelegateImpl implements CatalogingApiDelegate {
         try {
             return ResponseEntity.ok(toRest(isbnLookupService.lookup(isbn)));
         } catch (IsbnLookupException exception) {
-            if (exception.getReason() == Reason.UPSTREAM_ERROR) {
-                log.warn("ISBN lookup failed", exception);
-            }
-
+            // Provider failures are logged by IsbnLookupService, one entry per provider tried.
             return ResponseEntity.status(statusFor(exception.getReason())).build();
         }
     }
@@ -49,7 +44,7 @@ public class CatalogingApiDelegateImpl implements CatalogingApiDelegate {
         return switch (reason) {
             case INVALID_ISBN -> HttpStatus.BAD_REQUEST;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case DISABLED, UPSTREAM_ERROR -> HttpStatus.SERVICE_UNAVAILABLE;
+            case DISABLED, UPSTREAM_ERROR, PROVIDER_REJECTED -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }
 
