@@ -94,6 +94,18 @@ class LendingDAOImplTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void doReturn_whenAlreadyReturned_changesNothing() {
+        lend(LocalDate.of(2026, 3, 9));
+        int id = lendingDAO.getCurrentLending(holding()).getId();
+
+        assertTrue(lendingDAO.doReturn(id));
+        var firstReturn = lendingDAO.get(id).getReturnDate();
+
+        assertFalse(lendingDAO.doReturn(id));
+        assertEquals(firstReturn, lendingDAO.get(id).getReturnDate());
+    }
+
+    @Test
     void undoReturn_clearsTheReturnInstant() {
         lend(LocalDate.of(2026, 3, 9));
         int id = lendingDAO.getCurrentLending(holding()).getId();
@@ -118,6 +130,20 @@ class LendingDAOImplTest extends AbstractContainerDatabaseTest {
         assertEquals(LocalDate.of(2026, 3, 23), renewal.getExpectedReturnDate());
         assertEquals(id, renewal.getPreviousLendingId());
         assertNull(renewal.getReturnDate());
+    }
+
+    @Test
+    void doRenew_whenAlreadyRenewed_opensNoOtherLending() {
+        lend(LocalDate.of(2026, 3, 9));
+        int id = lendingDAO.getCurrentLending(holding()).getId();
+
+        assertTrue(lendingDAO.doRenew(id, LocalDate.of(2026, 3, 23), 1));
+        int renewalId = lendingDAO.getCurrentLending(holding()).getId();
+
+        assertFalse(lendingDAO.doRenew(id, LocalDate.of(2026, 4, 6), 1));
+
+        assertEquals(renewalId, lendingDAO.getCurrentLending(holding()).getId());
+        assertNull(lendingDAO.get(renewalId).getReturnDate());
     }
 
     @Test

@@ -32,6 +32,9 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 import org.apache.commons.lang3.tuple.Pair;
@@ -263,6 +266,144 @@ class BackupBOTest {
         assertNull(dto.getBackup());
         assertEquals(0, dto.getCurrentStep());
         verify(backupDAO, never()).save(any());
+    }
+
+    @Test
+    void startBackup_runsTheBackupInTheBackgroundUnderTheCallersSchema() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<String> schemaSeen = new AtomicReference<>();
+        BackupBO backupBO =
+                new BackupBO() {
+                    @Override
+                    public void backup(BackupDTO dto) throws BackupException {
+                        schemaSeen.set(SchemaThreadLocal.get());
+                        await(release);
+                        dto.setCurrentStep(dto.getSteps());
+                    }
+                };
+        BackupDTO dto = startedBackupDto(7);
+
+        try {
+            SchemaThreadLocal.withSchema(
+                    "gba",
+                    () -> {
+                        assertTrue(backupBO.startBackup(dto));
+                        assertEquals(BackupBO.JobState.RUNNING, backupBO.getJobState(dto));
+                        assertFalse(backupBO.startBackup(startedBackupDto(8)));
+                    });
+
+            release.countDown();
+
+            awaitState(backupBO, "gba", dto, BackupBO.JobState.COMPLETE);
+            assertEquals("gba", schemaSeen.get());
+        } finally {
+            release.countDown();
+            backupBO.shutdownBackupExecutor();
+        }
+    }
+
+    @Test
+    void startBackup_whenTheBackupFails_reportsFailed() throws Exception {
+        BackupBO backupBO =
+                new BackupBO() {
+                    @Override
+                    public void backup(BackupDTO dto) throws BackupException {
+                        throw new BackupException("pg_dump failed");
+                    }
+                };
+        BackupDTO dto = startedBackupDto(7);
+
+        try {
+            SchemaThreadLocal.withSchema("gba", () -> assertTrue(backupBO.startBackup(dto)));
+
+            awaitState(backupBO, "gba", dto, BackupBO.JobState.FAILED);
+
+            // The schema is free for a new backup once the failed one is over.
+            SchemaThreadLocal.withSchema(
+                    "gba", () -> assertTrue(backupBO.startBackup(startedBackupDto(8))));
+        } finally {
+            backupBO.shutdownBackupExecutor();
+        }
+    }
+
+    @Test
+    void getJobState_whenTheBackupIsNotRunningHere_reportsFailed() {
+        BackupBO backupBO = new BackupBO();
+        BackupDTO interrupted = startedBackupDto(7);
+        interrupted.setCurrentStep(1);
+        BackupDTO finished = startedBackupDto(8);
+        finished.setCurrentStep(finished.getSteps());
+
+        SchemaThreadLocal.withSchema(
+                "gba",
+                () -> {
+                    assertEquals(BackupBO.JobState.FAILED, backupBO.getJobState(interrupted));
+                    assertEquals(BackupBO.JobState.COMPLETE, backupBO.getJobState(finished));
+                });
+
+        backupBO.shutdownBackupExecutor();
+    }
+
+    @Test
+    void getJobState_keepsTheSameIdInDifferentSchemasApart() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        BackupBO backupBO =
+                new BackupBO() {
+                    @Override
+                    public void backup(BackupDTO dto) throws BackupException {
+                        await(release);
+                    }
+                };
+
+        try {
+            SchemaThreadLocal.withSchema(
+                    "gba", () -> assertTrue(backupBO.startBackup(startedBackupDto(7))));
+
+            SchemaThreadLocal.withSchema(
+                    "other",
+                    () ->
+                            assertEquals(
+                                    BackupBO.JobState.FAILED,
+                                    backupBO.getJobState(startedBackupDto(7))));
+        } finally {
+            release.countDown();
+            backupBO.shutdownBackupExecutor();
+        }
+    }
+
+    private static BackupDTO startedBackupDto(int id) {
+        BackupDTO dto = backupDto();
+        dto.setId(id);
+        dto.setCurrentStep(0);
+        dto.setSteps(3);
+        return dto;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void awaitState(
+            BackupBO backupBO, String schema, BackupDTO dto, BackupBO.JobState expected)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        BackupBO.JobState state = null;
+
+        while (System.nanoTime() < deadline) {
+            state = SchemaThreadLocal.withSchema(schema, () -> backupBO.getJobState(dto));
+
+            if (state == expected) {
+                return;
+            }
+
+            Thread.sleep(10);
+        }
+
+        assertEquals(expected, state);
     }
 
     @Test

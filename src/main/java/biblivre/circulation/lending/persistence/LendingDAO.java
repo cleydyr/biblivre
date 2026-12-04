@@ -39,7 +39,12 @@ public interface LendingDAO {
 
     boolean doLend(LendingDTO lending, Connection con);
 
-    void doReturn(int lendingId);
+    /**
+     * Sets the return date of a lending that is still open.
+     *
+     * @return false if the lending doesn't exist or was already returned
+     */
+    boolean doReturn(int lendingId);
 
     boolean doReturn(int lendingId, Connection con);
 

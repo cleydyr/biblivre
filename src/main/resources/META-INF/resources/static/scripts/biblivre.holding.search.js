@@ -244,11 +244,14 @@ var HoldingSearchClass = {
 		this.submit(searchParameters);
 	},
 	lend: function (id) {
-		Core.msg({
-			message: Translations.get('circulation.lending.error.select_reader_first'),
-			message_level: 'warning'
-		});
+		if (!CirculationSearch.selectedRecord) {
+			Core.msg({
+				message: Translations.get('circulation.lending.error.select_reader_first'),
+				message_level: 'warning'
+			});
 
+			return;
+		}
 
 		var data = {
 			controller: 'json',
@@ -319,6 +322,12 @@ var HoldingSearchClass = {
 		});
 	},
 	submitReturnLending: function (lendingInfo, fine, paid) {
+		// The fine popup sits above the loading overlay, so its buttons can be clicked again
+		// while the first request is still running.
+		if (this.returnLendingInFlight) {
+			return;
+		}
+
 		var data = {
 			controller: 'json',
 			module: this.type,
@@ -327,6 +336,9 @@ var HoldingSearchClass = {
 			fine: fine,
 			paid: paid
 		};
+
+		// Not a beforeSend option: that would replace the global one that shows the overlay.
+		this.returnLendingInFlight = true;
 
 		$.ajax({
 			url: window.location.pathname,
@@ -342,6 +354,8 @@ var HoldingSearchClass = {
 			}
 
 			Core.msg(response);
+		}).always(function () {
+			this.returnLendingInFlight = false;
 		});
 	},
 	closeFinePopup: function () {
