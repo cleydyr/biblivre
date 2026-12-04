@@ -95,7 +95,6 @@ Administration.backup.submit = function(type) {
 			$('.system_warning_backup').remove();
 
 			Administration.backup.selectedId = response.id;
-			Administration.backup.progress(100);
 
 			$.ajax({
 				url: window.location.pathname,
@@ -113,6 +112,17 @@ Administration.backup.submit = function(type) {
 						Core.msg(response);
 						return;
 					}
+
+					// The backup now runs on the server; poll it until it ends. Polling
+					// earlier would report a job that isn't registered yet as interrupted.
+					Administration.backup.progress(100);
+				},
+				error: function() {
+					Administration.backup.cancel();
+					Core.msg({
+						message: Translations.get('administration.maintenance.backup.error.couldnt_create_backup'),
+						message_level: 'error'
+					});
 				}
 			});
 		}
