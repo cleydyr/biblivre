@@ -1,7 +1,7 @@
 package biblivre.administration.backup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.doThrow;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,6 +13,7 @@ import biblivre.core.HandlerContext;
 import biblivre.core.HandlerContextThreadLocal;
 import biblivre.core.enums.ActionResult;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,15 +41,63 @@ class BackupHandlerTest {
     }
 
     @Test
-    void backup_whenExportFails_reportsTheErrorAndKeepsTheWarning() throws Exception {
+    void backup_startsTheJobInTheBackgroundAndReturnsAtOnce() throws Exception {
         BackupDTO dto = backupDto();
         when(backupBO.get(7)).thenReturn(dto);
-        doThrow(new BackupException("pg_dump exited with status 1")).when(backupBO).backup(dto);
+        when(backupBO.startBackup(dto)).thenReturn(true);
 
         ExtendedRequest request = mock(ExtendedRequest.class);
         when(request.getInteger("id")).thenReturn(7);
 
         handler.backup(request, mock(ExtendedResponse.class));
+
+        verify(backupBO).startBackup(dto);
+        verify(backupBO, never()).backup(dto);
+        assertTrue(StringUtils.isBlank(handler.getMessage().getText()));
+    }
+
+    @Test
+    void backup_whenAnotherBackupIsRunning_warns() {
+        BackupDTO dto = backupDto();
+        when(backupBO.get(7)).thenReturn(dto);
+        when(backupBO.startBackup(dto)).thenReturn(false);
+
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getInteger("id")).thenReturn(7);
+
+        handler.backup(request, mock(ExtendedResponse.class));
+
+        assertEquals(ActionResult.WARNING, handler.getMessage().getLevel());
+        assertEquals(
+                "administration.maintenance.backup.error.already_running",
+                handler.getMessage().getText());
+    }
+
+    @Test
+    void backup_whenAlreadyStarted_doesNotStartItAgain() {
+        BackupDTO dto = backupDto();
+        dto.setCurrentStep(2);
+        when(backupBO.get(7)).thenReturn(dto);
+
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getInteger("id")).thenReturn(7);
+
+        handler.backup(request, mock(ExtendedResponse.class));
+
+        assertEquals(ActionResult.ERROR, handler.getMessage().getLevel());
+        verify(backupBO, never()).startBackup(dto);
+    }
+
+    @Test
+    void progress_whenTheJobFailed_reportsTheErrorAndKeepsTheWarning() {
+        BackupDTO dto = backupDto();
+        when(backupBO.get(7)).thenReturn(dto);
+        when(backupBO.getJobState(dto)).thenReturn(BackupBO.JobState.FAILED);
+
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getInteger("id")).thenReturn(7);
+
+        handler.progress(request, mock(ExtendedResponse.class));
 
         assertEquals(ActionResult.ERROR, handler.getMessage().getLevel());
         assertEquals(
@@ -58,14 +107,15 @@ class BackupHandlerTest {
     }
 
     @Test
-    void backup_whenExportSucceeds_clearsTheWarning() throws Exception {
+    void progress_whenTheJobCompleted_clearsTheWarning() {
         BackupDTO dto = backupDto();
         when(backupBO.get(7)).thenReturn(dto);
+        when(backupBO.getJobState(dto)).thenReturn(BackupBO.JobState.COMPLETE);
 
         ExtendedRequest request = mock(ExtendedRequest.class);
         when(request.getInteger("id")).thenReturn(7);
 
-        handler.backup(request, mock(ExtendedResponse.class));
+        handler.progress(request, mock(ExtendedResponse.class));
 
         verify(request).setScopedSessionAttribute("system_warning_backup", false);
     }
@@ -77,6 +127,8 @@ class BackupHandlerTest {
                         BackupType.FULL,
                         BackupScope.SINGLE_SCHEMA);
         dto.setId(7);
+        dto.setCurrentStep(0);
+        dto.setSteps(3);
         return dto;
     }
 }
