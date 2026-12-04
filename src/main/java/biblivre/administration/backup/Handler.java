@@ -99,22 +99,22 @@ public class Handler extends AbstractHandler {
 
         BackupDTO dto = backupBO.get(id);
 
-        if (dto == null) {
+        // A backup that has started (currentStep > 0) must not run again under the same id.
+        if (dto == null || !Integer.valueOf(0).equals(dto.getCurrentStep())) {
             this.setMessage(ActionResult.ERROR, "error.invalid_parameters");
             return;
         }
 
-        try {
-            backupBO.backup(dto);
-        } catch (BackupException exception) {
-            log.error("error while creating backup", exception);
+        // Runs in the background: a large backup outlasts the proxy timeout (HTTP 504). The page
+        // follows it through the progress action.
+        if (!backupBO.startBackup(dto)) {
             this.setMessage(
-                    ActionResult.ERROR,
-                    "administration.maintenance.backup.error.couldnt_create_backup");
+                    ActionResult.WARNING,
+                    "administration.maintenance.backup.error.already_running");
             return;
         }
 
-        request.setScopedSessionAttribute("system_warning_backup", false);
+        put("id", dto.getId());
     }
 
     // http://localhost:8080/Biblivre5/?controller=download&module=administration.backup&action=download&id=1
@@ -145,9 +145,23 @@ public class Handler extends AbstractHandler {
             return;
         }
 
+        BackupBO.JobState state = backupBO.getJobState(dto);
+
+        if (state == BackupBO.JobState.FAILED) {
+            // success:false makes the page stop polling and show the message.
+            this.setMessage(
+                    ActionResult.ERROR,
+                    "administration.maintenance.backup.error.couldnt_create_backup");
+            return;
+        }
+
         put("current", dto.getCurrentStep());
         put("total", dto.getSteps());
-        put("complete", dto.getCurrentStep().equals(dto.getSteps()));
+        put("complete", state == BackupBO.JobState.COMPLETE);
+
+        if (state == BackupBO.JobState.COMPLETE) {
+            request.setScopedSessionAttribute("system_warning_backup", false);
+        }
     }
 
     // http://localhost:8080/Biblivre5/?controller=json&module=administration.backup&action=list
