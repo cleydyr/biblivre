@@ -2,6 +2,7 @@ package biblivre.cataloging.isbnlookup;
 
 import static biblivre.cataloging.isbnlookup.MarcAssertions.values;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -107,8 +108,21 @@ class IsbndbIsbnMetadataProviderTest {
                         IsbnLookupException.class,
                         () -> provider(server.properties()).lookup("9788535914849"));
 
-        assertEquals(IsbnLookupException.Reason.UPSTREAM_ERROR, exception.getReason());
+        assertEquals(IsbnLookupException.Reason.PROVIDER_REJECTED, exception.getReason());
         assertNull(server.lastRequestUri());
+    }
+
+    @Test
+    void lookup_whenKeyRefused_throwsProviderRejected() {
+        server.respond(401, "{\"message\": \"Unauthorized\"}");
+
+        IsbnLookupException exception =
+                assertThrows(
+                        IsbnLookupException.class,
+                        () -> provider(propertiesWithKey()).lookup("9788535914849"));
+
+        assertEquals(IsbnLookupException.Reason.PROVIDER_REJECTED, exception.getReason());
+        assertFalse(exception.getMessage().contains("secret-key"), exception.getMessage());
     }
 
     @Test

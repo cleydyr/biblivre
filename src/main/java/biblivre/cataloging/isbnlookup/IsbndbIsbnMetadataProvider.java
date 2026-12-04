@@ -48,8 +48,8 @@ public class IsbndbIsbnMetadataProvider implements IsbnMetadataProvider {
     public Optional<Record> lookup(String isbn) {
         if (!properties.hasApiKey()) {
             throw new IsbnLookupException(
-                    Reason.UPSTREAM_ERROR,
-                    "ISBNdb requires biblivre.cataloging.isbn-lookup.api-key");
+                    Reason.PROVIDER_REJECTED,
+                    "ISBNdb requires biblivre.cataloging.isbn-lookup.api-key (none configured)");
         }
 
         BookResponse response;
@@ -64,6 +64,10 @@ public class IsbndbIsbnMetadataProvider implements IsbnMetadataProvider {
                             .body(BookResponse.class);
         } catch (HttpClientErrorException.NotFound e) {
             return Optional.empty();
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
+            // 401/403: the key is invalid or the subscription lapsed; retrying will not help.
+            throw new IsbnLookupException(
+                    Reason.PROVIDER_REJECTED, "ISBNdb answered HTTP " + e.getStatusCode().value());
         }
 
         if (response == null || response.book() == null || isBlank(response.book().title())) {

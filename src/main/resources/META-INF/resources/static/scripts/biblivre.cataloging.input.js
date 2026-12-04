@@ -1491,16 +1491,21 @@ var CatalogingInputClass = {
 			},
 			error: (xhr) => {
 				let messageKey = 'cataloging.bibliographic.isbn_lookup.error';
+				let messageLevel = 'error';
 
 				if (xhr?.status === 404) {
 					messageKey = 'cataloging.bibliographic.isbn_lookup.not_found';
 				} else if (xhr?.status === 400) {
 					messageKey = 'cataloging.bibliographic.isbn_lookup.invalid_isbn';
+				} else if (xhr?.status === 503) {
+					// The external provider is down or out of quota: retrying won't help.
+					messageKey = 'cataloging.bibliographic.isbn_lookup.unavailable';
+					messageLevel = 'warning';
 				}
 
 				Core.msg({
 					message: Translations.get(messageKey),
-					message_level: 'error',
+					message_level: messageLevel,
 				});
 			},
 		}).always(() => {

@@ -179,10 +179,18 @@ public class LendingBO {
                 configurationBO.getIntArray(Constants.CONFIG_BUSINESS_DAYS, "2,3,4,5,6"));
     }
 
+    /**
+     * Returns a lending and records its fine.
+     *
+     * @return false, without recording a fine, if the lending doesn't exist or was already returned
+     *     (for example a repeated request after a dropped connection)
+     */
     public boolean doReturn(LendingDTO lending, Float fineValue, boolean paid) {
-        this.lendingDAO.doReturn(lending.getId());
+        if (lending == null || !this.lendingDAO.doReturn(lending.getId())) {
+            return false;
+        }
 
-        if (fineValue > 0) {
+        if (fineValue != null && fineValue > 0) {
             lendingFineBO.createFine(lending, fineValue, paid);
         }
 
@@ -199,7 +207,11 @@ public class LendingBO {
             throw new ValidationException("circulation.lending.return_failure");
         }
 
-        this.lendingDAO.doReturn(lending.getId());
+        // Another request may have returned it since it was read.
+        if (!this.lendingDAO.doReturn(lending.getId())) {
+            throw new ValidationException("circulation.lending.return_failure");
+        }
+
         // DAO only persists return_date; keep the in-memory Lending in sync for Fine/undo.
         Instant returnedAt = clock.instant();
 

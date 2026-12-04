@@ -28,6 +28,7 @@ import biblivre.core.utils.*;
 import biblivre.core.utils.PgDumpCommand.Format;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaDTO;
+import jakarta.annotation.PreDestroy;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -36,6 +37,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.output.FileWriterWithEncoding;
@@ -59,6 +64,103 @@ public class BackupBO extends AbstractBO {
     private static final String PARTIAL_BACKUP_SUFFIX = ".partial";
 
     private static final Object PUBLISH_LOCK = new Object();
+
+    /** State of a backup as seen by the progress poller. */
+    public enum JobState {
+        RUNNING,
+        COMPLETE,
+        FAILED
+    }
+
+    /**
+     * Backups run here, not in the HTTP request, which a proxy would cut off for large libraries.
+     * One at a time per instance: pg_dump and zipping are heavy on the database and the disk.
+     */
+    private final ExecutorService backupExecutor =
+            Executors.newSingleThreadExecutor(
+                    Thread.ofPlatform().name("biblivre-backup-", 0).daemon(true).factory());
+
+    // Keyed by "schema:id": backup ids come from a per-schema sequence and repeat across libraries.
+    private final Set<String> activeBackups = ConcurrentHashMap.newKeySet();
+    private final Set<String> failedBackups = ConcurrentHashMap.newKeySet();
+    private final Set<String> schemasBackingUp = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Starts {@link #backup} on the backup thread, bound to the caller's schema, and returns at
+     * once.
+     *
+     * @return false if this schema already has a backup queued or running
+     */
+    public boolean startBackup(BackupDTO dto) {
+        String schema = SchemaThreadLocal.requireSchema();
+        String key = jobKey(schema, dto.getId());
+
+        if (!schemasBackingUp.add(schema)) {
+            return false;
+        }
+
+        activeBackups.add(key);
+
+        try {
+            backupExecutor.execute(() -> runBackup(schema, key, dto));
+        } catch (RejectedExecutionException e) {
+            activeBackups.remove(key);
+            schemasBackingUp.remove(schema);
+            throw e;
+        }
+
+        return true;
+    }
+
+    private void runBackup(String schema, String key, BackupDTO dto) {
+        boolean succeeded = false;
+
+        try {
+            SchemaThreadLocal.withSchema(schema, () -> this.backup(dto));
+            succeeded = true;
+        } catch (RuntimeException e) {
+            log.error(
+                    "error while creating backup {} for schema {}",
+                    dto.getId(),
+                    schema,
+                    e.getCause() != null ? e.getCause() : e);
+        } finally {
+            if (!succeeded) {
+                // Before leaving the active set, so a poller never sees a job in neither set.
+                failedBackups.add(key);
+            }
+
+            activeBackups.remove(key);
+            schemasBackingUp.remove(schema);
+        }
+    }
+
+    /**
+     * A backup that is neither complete, failed nor running on this instance was interrupted (for
+     * example the server restarted mid-backup), so it is reported as failed and the poller stops.
+     */
+    public JobState getJobState(BackupDTO dto) {
+        String key = jobKey(SchemaThreadLocal.requireSchema(), dto.getId());
+
+        if (failedBackups.contains(key)) {
+            return JobState.FAILED;
+        }
+
+        if (Objects.equals(dto.getCurrentStep(), dto.getSteps())) {
+            return JobState.COMPLETE;
+        }
+
+        return activeBackups.contains(key) ? JobState.RUNNING : JobState.FAILED;
+    }
+
+    private static String jobKey(String schema, Integer id) {
+        return schema + ":" + id;
+    }
+
+    @PreDestroy
+    void shutdownBackupExecutor() {
+        backupExecutor.shutdownNow();
+    }
 
     public void simpleBackup() throws BackupException {
         BackupType backupType = BackupType.FULL;

@@ -1,6 +1,10 @@
 package biblivre.cataloging.isbnlookup;
 
 import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -14,7 +18,11 @@ public class IsbnLookupProperties {
     /** Value of {@link #provider} that turns the lookup off. */
     public static final String DISABLED_PROVIDER = "none";
 
-    /** {@code none} (disabled), {@code google-books}, {@code open-library} or {@code isbndb}. */
+    /**
+     * {@code none} (disabled), or one or more of {@code google-books}, {@code open-library} and
+     * {@code isbndb}, separated by commas. Providers are tried in order: the next one is used when
+     * a provider fails or does not know the ISBN.
+     */
     private String provider = DISABLED_PROVIDER;
 
     /**
@@ -36,11 +44,34 @@ public class IsbnLookupProperties {
                 && !DISABLED_PROVIDER.equalsIgnoreCase(provider.trim());
     }
 
+    /** Configured provider names, lower-cased, without blanks or repetitions, in order. */
+    public List<String> providerNames() {
+        if (!isEnabled()) {
+            return List.of();
+        }
+
+        Set<String> names = new LinkedHashSet<>();
+
+        for (String name : provider.split(",")) {
+            String normalized = name.trim().toLowerCase(Locale.ROOT);
+
+            if (!normalized.isEmpty()) {
+                names.add(normalized);
+            }
+        }
+
+        return List.copyOf(names);
+    }
+
+    public boolean hasBaseUrl() {
+        return baseUrl != null && !baseUrl.isBlank();
+    }
+
     public boolean hasApiKey() {
         return apiKey != null && !apiKey.isBlank();
     }
 
     String baseUrlOr(String defaultBaseUrl) {
-        return baseUrl == null || baseUrl.isBlank() ? defaultBaseUrl : baseUrl;
+        return hasBaseUrl() ? baseUrl : defaultBaseUrl;
     }
 }

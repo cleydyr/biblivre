@@ -23,6 +23,9 @@ class CatalogingApiDelegateImplTest {
         assertEquals(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 CatalogingApiDelegateImpl.statusFor(Reason.UPSTREAM_ERROR));
+        assertEquals(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                CatalogingApiDelegateImpl.statusFor(Reason.PROVIDER_REJECTED));
     }
 
     @Test
