@@ -369,7 +369,10 @@ public class LendingDAOImpl extends AbstractDAO implements LendingDAO {
     public boolean doRenew(int lendingId, LocalDate expectedReturnDate, int createdBy) {
         return withTransactionContext(
                 con -> {
-                    this.doReturn(lendingId, con);
+                    // Already returned or renewed (a repeated request): don't open another one.
+                    if (!this.doReturn(lendingId, con)) {
+                        return false;
+                    }
 
                     LendingDTO oldLending = this.get(lendingId);
                     oldLending.setPreviousLendingId(lendingId);

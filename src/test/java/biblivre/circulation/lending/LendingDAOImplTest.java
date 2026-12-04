@@ -133,6 +133,20 @@ class LendingDAOImplTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void doRenew_whenAlreadyRenewed_opensNoOtherLending() {
+        lend(LocalDate.of(2026, 3, 9));
+        int id = lendingDAO.getCurrentLending(holding()).getId();
+
+        assertTrue(lendingDAO.doRenew(id, LocalDate.of(2026, 3, 23), 1));
+        int renewalId = lendingDAO.getCurrentLending(holding()).getId();
+
+        assertFalse(lendingDAO.doRenew(id, LocalDate.of(2026, 4, 6), 1));
+
+        assertEquals(renewalId, lendingDAO.getCurrentLending(holding()).getId());
+        assertNull(lendingDAO.get(renewalId).getReturnDate());
+    }
+
+    @Test
     void hasLateLendings_comparesTheExpectedDateWithNow() {
         lend(LocalDate.now().minusDays(1));
 
