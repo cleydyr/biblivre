@@ -1459,8 +1459,22 @@ PageHelp.show = function () {
 		return typeof data[name] === 'string' ? data[name] : undefined;
 	};
 
+	// Stamp each request so a failure can report how long it was in flight.
+	$(document).ajaxSend(function (event, xhr) {
+		if (xhr) {
+			xhr.biblivreStartedAt = Date.now();
+		}
+	});
+
 	$(document).ajaxError(function (event, xhr, settings, thrownError) {
-		if (!window.BiblivreMonitoring || !xhr || xhr.statusText === 'abort') {
+		// jQuery 1.7 passes no textStatus here; jqXHR.abort() leaves statusText and thrownError
+		// set to 'abort'.
+		if (
+			!window.BiblivreMonitoring ||
+			!xhr ||
+			xhr.statusText === 'abort' ||
+			thrownError === 'abort'
+		) {
 			return;
 		}
 
@@ -1477,7 +1491,9 @@ PageHelp.show = function () {
 			statusText: xhr.statusText,
 			error: thrownError ? String(thrownError) : undefined,
 			module: readParam(settings.data, 'module'),
-			action: readParam(settings.data, 'action')
+			action: readParam(settings.data, 'action'),
+			elapsedMs: xhr.biblivreStartedAt ? Date.now() - xhr.biblivreStartedAt : undefined,
+			online: navigator.onLine
 		});
 	});
 })(jQuery);

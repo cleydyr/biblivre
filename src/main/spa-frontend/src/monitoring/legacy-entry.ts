@@ -13,6 +13,7 @@ import {
 } from '@sentry/browser'
 
 import { getMonitoringConfig } from './config'
+import { createPageLifecycle } from './page-lifecycle'
 import {
   isMissingGlobalError,
   normalizeResourcePath,
@@ -35,6 +36,10 @@ export interface AjaxFailure {
   error?: string
   module?: string
   action?: string
+  /** Time between sending the request and its failure. */
+  elapsedMs?: number
+  /** `navigator.onLine` when the request failed. */
+  online?: boolean
 }
 
 export interface BiblivreMonitoringApi {
@@ -48,14 +53,14 @@ declare global {
   }
 }
 
-let leavingPage = false
+const page = createPageLifecycle()
 
 /** Scripts and stylesheets on this page that failed to load (scrubbed paths). */
 const failedResources: string[] = []
 
 function captureAjaxFailure(failure: AjaxFailure) {
   // Requests cut short by navigating away fail with status 0; they are noise.
-  if (failure.status === 0 && leavingPage) {
+  if (failure.status === 0 && page.isLeavingPage()) {
     return
   }
 
@@ -74,7 +79,12 @@ function captureAjaxFailure(failure: AjaxFailure) {
       failure.action ?? '',
       String(failure.status),
     ],
-    tags: { 'ajax.status': String(failure.status) },
+    tags: {
+      'ajax.status': String(failure.status),
+      ...(failure.status === 0 && failure.online !== undefined
+        ? { 'ajax.online': String(failure.online) }
+        : {}),
+    },
     contexts: {
       ajax: {
         url: scrubUrl(failure.url ?? ''),
@@ -84,6 +94,8 @@ function captureAjaxFailure(failure: AjaxFailure) {
         error: failure.error,
         module: failure.module,
         action: failure.action,
+        elapsedMs: failure.elapsedMs,
+        online: failure.online,
       },
     },
   })
@@ -104,7 +116,7 @@ function onResourceError(event: Event) {
   }
 
   // Not a resource load error (or an inline script): Sentry's own handler has it.
-  if (!url || leavingPage) {
+  if (!url || page.isLeavingPage()) {
     return
   }
 
@@ -161,12 +173,9 @@ function init() {
   // listener on window sees them.
   window.addEventListener('error', onResourceError, true)
 
-  window.addEventListener('pagehide', () => {
-    leavingPage = true
-  })
-  window.addEventListener('beforeunload', () => {
-    leavingPage = true
-  })
+  window.addEventListener('pagehide', page.onPageHide)
+  window.addEventListener('pageshow', page.onPageShow)
+  window.addEventListener('beforeunload', page.onBeforeUnload)
 
   window.BiblivreMonitoring = {
     captureAjaxFailure,

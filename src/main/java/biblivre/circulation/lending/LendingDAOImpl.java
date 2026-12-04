@@ -323,9 +323,9 @@ public class LendingDAOImpl extends AbstractDAO implements LendingDAO {
     }
 
     @Override
-    public void doReturn(int lendingId) {
+    public boolean doReturn(int lendingId) {
         try (Connection con = datasource.getConnection()) {
-            this.doReturn(lendingId, con);
+            return this.doReturn(lendingId, con);
         } catch (Exception e) {
             throw new DAOException(e);
         }
@@ -334,7 +334,11 @@ public class LendingDAOImpl extends AbstractDAO implements LendingDAO {
     @Override
     public boolean doReturn(int lendingId, @Nonnull Connection con) {
         try {
-            String sql = "UPDATE lendings " + "SET return_date = now() " + "WHERE id = ?;";
+            // Only an open lending: a repeated request must not move the return date or let the
+            // caller record the fine a second time.
+            String sql =
+                    "UPDATE lendings SET return_date = now() "
+                            + "WHERE id = ? AND return_date IS NULL;";
 
             PreparedStatement pst = con.prepareStatement(sql);
             pst.setInt(1, lendingId);
@@ -365,7 +369,10 @@ public class LendingDAOImpl extends AbstractDAO implements LendingDAO {
     public boolean doRenew(int lendingId, LocalDate expectedReturnDate, int createdBy) {
         return withTransactionContext(
                 con -> {
-                    this.doReturn(lendingId, con);
+                    // Already returned or renewed (a repeated request): don't open another one.
+                    if (!this.doReturn(lendingId, con)) {
+                        return false;
+                    }
 
                     LendingDTO oldLending = this.get(lendingId);
                     oldLending.setPreviousLendingId(lendingId);
