@@ -244,11 +244,13 @@ var HoldingSearchClass = {
 		this.submit(searchParameters);
 	},
 	lend: function (id) {
-		Core.msg({
-			message: Translations.get('circulation.lending.error.select_reader_first'),
-			message_level: 'warning'
-		});
-
+		if (!CirculationSearch?.selectedRecord) {
+			Core.msg({
+				message: Translations.get('circulation.lending.error.select_reader_first'),
+				message_level: 'warning'
+			});
+			return;
+		}
 
 		var data = {
 			controller: 'json',
