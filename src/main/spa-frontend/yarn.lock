@@ -338,28 +338,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@elastic/eui-theme-borealis@npm:8.1.0":
-  version: 8.1.0
-  resolution: "@elastic/eui-theme-borealis@npm:8.1.0"
+"@elastic/eui-theme-borealis@npm:8.3.0":
+  version: 8.3.0
+  resolution: "@elastic/eui-theme-borealis@npm:8.3.0"
   dependencies:
-    "@elastic/eui-theme-common": "npm:10.1.0"
+    "@elastic/eui-theme-common": "npm:10.2.0"
     chroma-js: "npm:^2.4.2"
-  checksum: 10c0/03b7f0581136ad7ed86b76667dd79beceef147f465da63b86c4ba92ce47b1f0e90e31a6c29af47c4cb2b8106ed301e87a0b46c9a79d06723014dbe213520528a
-  languageName: node
-  linkType: hard
-
-"@elastic/eui-theme-common@npm:10.1.0":
-  version: 10.1.0
-  resolution: "@elastic/eui-theme-common@npm:10.1.0"
-  dependencies:
-    "@types/lodash": "npm:^4.14.202"
-    chroma-js: "npm:^2.4.2"
-    lodash: "npm:^4.17.21"
-  peerDependencies:
-    "@emotion/react": 11.x
-    react: ^17.0 || ^18.0
-    react-dom: ^17.0 || ^18.0
-  checksum: 10c0/17fd65e8f27be7b9a6c75ef8ecea7ab5897691b831b3873f35df26e990b059bc00f545578a9c2497a4d8d90984818033228c4e8b7a9e355383f80bb45ecb910a
+  checksum: 10c0/7b8d01be2b5efc4de2aaad265a26907ccd4c74e8f99fee9240636b18a5bea18bc0df74a8001641f70f29a26f48652b0d236ef353bf68f067e15ed2d20c406681
   languageName: node
   linkType: hard
 
@@ -7140,7 +7125,7 @@ __metadata:
     "@elastic/datemath": "npm:^5.0.3"
     "@elastic/eslint-plugin-eui": "npm:^3.0.0"
     "@elastic/eui": "npm:123.6.0"
-    "@elastic/eui-theme-borealis": "npm:8.1.0"
+    "@elastic/eui-theme-borealis": "npm:8.3.0"
     "@emotion/css": "npm:^11.13.5"
     "@emotion/react": "npm:^11.14.0"
     "@eslint/js": "npm:^10.0.0"
