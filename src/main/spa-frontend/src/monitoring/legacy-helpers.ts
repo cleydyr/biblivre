@@ -61,5 +61,8 @@ export function normalizeResourcePath(path: string): string {
 
 /** Last path segment, used to group load failures of the same file. */
 export function resourceFileName(path: string): string {
-  return path.replace(/[?#].*$/, '').replace(/^.*\//, '')
+  const end = path.search(/[?#]/)
+  const withoutQuery = end === -1 ? path : path.slice(0, end)
+
+  return withoutQuery.slice(withoutQuery.lastIndexOf('/') + 1)
 }
