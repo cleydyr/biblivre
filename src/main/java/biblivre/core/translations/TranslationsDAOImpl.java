@@ -57,7 +57,7 @@ public class TranslationsDAOImpl extends AbstractDAO implements TranslationsDAO 
                     List<TranslationDTO> list = new ArrayList<>();
 
                     String sql =
-                                    """
+                            """
                                     SELECT K.language, K.key, coalesce(T.text, '') as text, T.created, T.created_by, T.modified, T.modified_by, T.user_created
                                     FROM (
                                         SELECT DISTINCT B.language, A.key
@@ -174,7 +174,9 @@ public class TranslationsDAOImpl extends AbstractDAO implements TranslationsDAO 
             throws Exception {
         String globalValue = getGlobalValue(language, key, preparedStatementGenerator);
 
-        if (value != null && value.equals(globalValue)) {
+        // A library row that repeats the global text is an override to drop. In the global
+        // schema that row is the canonical translation, so the same text must be kept.
+        if (value != null && value.equals(globalValue) && !SchemaThreadLocal.isGlobalSchema()) {
             deleteFrom(language, key, preparedStatementGenerator);
 
             return;
