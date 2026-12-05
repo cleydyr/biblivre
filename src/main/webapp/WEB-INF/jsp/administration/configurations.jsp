@@ -510,9 +510,9 @@
 					<div class="clear"></div>
 				</div>
 				<div>
-					<div class="label"><i18n:text key="administration.configuration.new_value" /></div>
+					<div class="label"><label for="configuration_timezone"><i18n:text key="administration.configuration.new_value" /></label></div>
 					<div class="value">
-						<select name="${key}">
+						<select id="configuration_timezone" name="${key}">
 							<c:forEach var="libraryTimeZone" items="<%= ReportTimeZone.values() %>">
 								<option value="${libraryTimeZone.zoneId}"
 									<c:out value='${value eq libraryTimeZone.zoneId ? "selected" : ""}'/>
