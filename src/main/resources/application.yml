@@ -52,6 +52,13 @@ biblivre:
         connect-timeout: 2s
         read-timeout: 30s
 
+  legacy-reports:
+    # IANA time zone for dates and times printed on legacy PDF reports (page header,
+    # generation time, and timestamps formatted in Java). Blank keeps the JVM default,
+    # the server time zone.
+    # Override with env BIBLIVRE_LEGACY_REPORTS_TIMEZONE (for example America/Sao_Paulo).
+    timezone: ${BIBLIVRE_LEGACY_REPORTS_TIMEZONE:}
+
   client-monitoring:
     # Browser error monitoring via a self-hosted GlitchTip (see docs/client-error-monitoring.md).
     # Leave the DSN empty to disable it.
