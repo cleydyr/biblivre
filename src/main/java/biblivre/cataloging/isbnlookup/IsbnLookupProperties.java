@@ -19,13 +19,16 @@ public class IsbnLookupProperties {
     public static final String DISABLED_PROVIDER = "none";
 
     /**
-     * {@code none} (disabled), or one or more of {@code google-books} and {@code open-library},
-     * separated by commas. Providers are tried in order: the next one is used when a provider fails
-     * or does not know the ISBN.
+     * {@code none} (disabled), or one or more of {@code google-books}, {@code open-library} and
+     * {@code isbndb}, separated by commas. Providers are tried in order: the next one is used when
+     * a provider fails or does not know the ISBN.
      */
     private String provider = DISABLED_PROVIDER;
 
-    /** Optional credential sent to the provider (Google Books: the {@code key} parameter). */
+    /**
+     * Credential sent to the provider (Google Books: the {@code key} parameter; ISBNdb: the {@code
+     * Authorization} header, required).
+     */
     private String apiKey = "";
 
     /** Overrides the provider's default base URL when set (proxies, tests). */
