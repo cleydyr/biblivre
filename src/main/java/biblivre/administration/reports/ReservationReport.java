@@ -21,14 +21,14 @@ package biblivre.administration.reports;
 
 import biblivre.administration.reports.dto.BaseReportDto;
 import biblivre.administration.reports.dto.ReservationReportDto;
+import java.util.Date;
+import java.util.List;
 import org.openpdf.text.Document;
 import org.openpdf.text.Element;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
 import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
-import java.util.Date;
-import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -97,7 +97,7 @@ public class ReservationReport extends BaseBiblivreReport {
             String message =
                     getText("administration.reports.field.no_data")
                             + " - "
-                            + dateFormat.format(new Date());
+                            + formatGenerationTimestamp(new Date());
             PdfPCell cell = new PdfPCell(new Paragraph(getHeaderChunk(message)));
             cell.setBackgroundColor(HEADER_BG_COLOR);
             cell.setBorderWidth(HEADER_BORDER_WIDTH);

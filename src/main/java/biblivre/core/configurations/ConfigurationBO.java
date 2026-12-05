@@ -20,6 +20,7 @@
 package biblivre.core.configurations;
 
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.enums.ReportTimeZone;
 import biblivre.core.exceptions.ValidationException;
 import biblivre.core.utils.Constants;
 import java.util.*;
@@ -171,6 +172,13 @@ public class ConfigurationBO {
                 }
 
                 validConfigs.add(config);
+            }
+
+            if (Constants.CONFIG_TIMEZONE.equals(config.getKey())
+                    && !ReportTimeZone.isValid(config.getValue())) {
+                errors = true;
+                e.addError(config.getKey(), "administration.configurations.error.invalid_timezone");
+                continue;
             }
 
             ConfigurationsDTO currentConfig = get(config.getKey());

@@ -23,6 +23,7 @@ import biblivre.administration.reports.dto.*;
 import biblivre.cataloging.enums.RecordDatabase;
 import biblivre.circulation.user.UserStatus;
 import biblivre.core.AbstractDAO;
+import biblivre.core.enums.ReportTimeZone;
 import biblivre.core.exceptions.DAOException;
 import biblivre.core.utils.Constants;
 import biblivre.core.utils.DateUtils;
@@ -35,14 +36,17 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.Map.Entry;
 import org.apache.commons.lang3.StringUtils;
 import org.marc4j.marc.Record;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ReportsDAOImpl extends AbstractDAO implements ReportsDAO {
+    private ReportClock reportClock;
 
     @Override
     public SummaryReportDto getSummaryReportData(RecordDatabase database) {
@@ -426,7 +430,7 @@ public class ReportsDAOImpl extends AbstractDAO implements ReportsDAO {
             st = con.prepareStatement(sqlLate);
             st.setString(1, initialDate);
             st.setString(2, finalDate);
-            st.setString(3, DateUtils.formatDate(new Date()));
+            st.setString(3, todayInReportTimeZone());
             rs = st.executeQuery();
             if (rs.next()) {
                 late = rs.getInt(1);
@@ -486,7 +490,7 @@ public class ReportsDAOImpl extends AbstractDAO implements ReportsDAO {
                             + "AND h.record_id = b.id "
                             + "AND l.return_date is null; ";
             final PreparedStatement st = con.prepareStatement(sql);
-            st.setString(1, DateUtils.formatDate(new Date()));
+            st.setString(1, todayInReportTimeZone());
 
             final ResultSet rs = st.executeQuery();
             List<String[]> data = new ArrayList<>();
@@ -817,5 +821,18 @@ public class ReportsDAOImpl extends AbstractDAO implements ReportsDAO {
             throw new DAOException(e);
         }
         return dto;
+    }
+
+    private String todayInReportTimeZone() {
+        ZoneId zone =
+                this.reportClock == null
+                        ? ReportTimeZone.DEFAULT.toZoneId()
+                        : this.reportClock.zoneId();
+        return DateUtils.formatDate(new Date(), zone);
+    }
+
+    @Autowired
+    public void setReportClock(ReportClock reportClock) {
+        this.reportClock = reportClock;
     }
 }

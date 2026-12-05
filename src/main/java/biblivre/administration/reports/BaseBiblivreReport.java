@@ -20,6 +20,7 @@
 package biblivre.administration.reports;
 
 import biblivre.administration.reports.dto.BaseReportDto;
+import biblivre.core.enums.ReportTimeZone;
 import biblivre.core.file.DiskFile;
 import biblivre.core.translations.TranslationsMap;
 import java.awt.Color;
@@ -29,8 +30,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
+import java.time.ZonedDateTime;
 import java.util.Date;
+import java.util.TimeZone;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.openpdf.text.Chunk;
@@ -46,6 +48,7 @@ import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
 import org.openpdf.text.pdf.PdfPageEventHelper;
 import org.openpdf.text.pdf.PdfWriter;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Slf4j
 public abstract class BaseBiblivreReport extends PdfPageEventHelper implements IBiblivreReport {
@@ -62,6 +65,8 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
     private PdfWriter writer;
     private Date generationDate;
     protected DateFormat dateFormat;
+    private DateFormat generationDateFormat;
+    private ReportClock reportClock;
 
     static {
         try {
@@ -85,7 +90,7 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
     public DiskFile generateReport(ReportsDTO dto, TranslationsMap i18n) {
         this.i18n = i18n;
         this.generationDate = new Date();
-        this.dateFormat = new SimpleDateFormat(this.getText("format.datetime"));
+        prepareFormats();
         BaseReportDto reportData = getReportData(dto);
         String fileName = this.getFileName(dto);
         return generateReportFile(reportData, fileName);
@@ -127,13 +132,36 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
 
     private String getFileName(ReportsDTO dto) {
         String reportName = dto.getType().getName();
-        Calendar c = Calendar.getInstance();
-        int day = c.get(Calendar.DATE);
-        int month = c.get(Calendar.MONTH) + 1;
-        int hour = c.get(Calendar.HOUR_OF_DAY);
-        int minute = c.get(Calendar.MINUTE);
-        int second = c.get(Calendar.SECOND);
+        ZonedDateTime now = ZonedDateTime.now(reportTimeZone().toZoneId());
+        int day = now.getDayOfMonth();
+        int month = now.getMonthValue();
+        int hour = now.getHour();
+        int minute = now.getMinute();
+        int second = now.getSecond();
         return reportName + day + month + hour + minute + "_" + second;
+    }
+
+    /**
+     * {@link #dateFormat} stays in the JVM zone because several reports pass it to SQL {@code
+     * to_date}. The clock printed on the page uses {@link #generationDateFormat}.
+     */
+    protected void prepareFormats() {
+        String pattern = this.getText("format.datetime");
+        this.dateFormat = new SimpleDateFormat(pattern);
+        this.generationDateFormat = new SimpleDateFormat(pattern);
+        this.generationDateFormat.setTimeZone(reportTimeZone());
+    }
+
+    protected final String formatGenerationTimestamp(Date instant) {
+        return this.generationDateFormat.format(instant);
+    }
+
+    private TimeZone reportTimeZone() {
+        if (this.reportClock == null) {
+            return TimeZone.getTimeZone(ReportTimeZone.DEFAULT.toZoneId());
+        }
+
+        return this.reportClock.timeZone();
     }
 
     protected abstract void generateReportBody(Document document, BaseReportDto reportData);
@@ -181,7 +209,8 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
 
             PdfPTable date = new PdfPTable(1);
             PdfPCell dateCell =
-                    new PdfPCell(new Paragraph(this.dateFormat.format(this.generationDate)));
+                    new PdfPCell(
+                            new Paragraph(this.formatGenerationTimestamp(this.generationDate)));
             dateCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
             dateCell.setVerticalAlignment(Element.ALIGN_CENTER);
             dateCell.setBorder(Rectangle.BOTTOM);
@@ -254,5 +283,10 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
         BaseFont baseFont = BaseFont.createFont();
 
         return new Font(baseFont, size);
+    }
+
+    @Autowired
+    public void setReportClock(ReportClock reportClock) {
+        this.reportClock = reportClock;
     }
 }

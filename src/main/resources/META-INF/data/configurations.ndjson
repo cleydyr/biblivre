@@ -13,3 +13,4 @@
 {"key":"general.backup_path","value":"","type":"string","required":false}
 {"key":"general.subtitle","value":"Versão 5.0 Beta","type":"string","required":false}
 {"key":"general.title","value":"Biblivre V","type":"string","required":true}
+{"key":"general.timezone","value":"America/Sao_Paulo","type":"string","required":true}

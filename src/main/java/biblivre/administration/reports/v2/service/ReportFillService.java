@@ -1,5 +1,6 @@
 package biblivre.administration.reports.v2.service;
 
+import biblivre.administration.reports.ReportClock;
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.JasperReportImpl;
 import biblivre.administration.reports.v2.model.Report;
@@ -7,13 +8,16 @@ import biblivre.administration.reports.v2.model.ReportFill;
 import biblivre.administration.reports.v2.persistence.JasperReportPersistence;
 import biblivre.administration.reports.v2.persistence.ReportFillRepository;
 import biblivre.administration.reports.v2.persistence.ReportRepository;
+import biblivre.core.enums.ReportTimeZone;
 import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import java.io.ByteArrayInputStream;
 import java.sql.SQLException;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TimeZone;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +35,8 @@ public class ReportFillService {
 
     private DataSource datasource;
 
+    private ReportClock reportClock;
+
     public ReportFill createReportFill(long reportId, Map<String, String> fillParameters)
             throws ReportException {
         Optional<Report> report = reportRepository.findById(reportId);
@@ -47,7 +53,7 @@ public class ReportFillService {
             JasperPrint jasperPrint =
                     JasperFillManager.fillReport(
                             compileReport.getJasperReport(),
-                            adaptParameters(fillParameters, compileReport.getParameters()),
+                            parametersForFill(fillParameters, compileReport.getParameters()),
                             connection);
 
             byte[] bytes = JasperExportManager.exportReportToPdf(jasperPrint);
@@ -67,6 +73,21 @@ public class ReportFillService {
         } catch (JRException | SQLException e) {
             throw new ReportException("Error filling the report", e);
         }
+    }
+
+    Map<String, Object> parametersForFill(
+            Map<String, String> fillParameters, Collection<JRParameter> parameters) {
+        Map<String, Object> adapted = new HashMap<>(adaptParameters(fillParameters, parameters));
+        adapted.put(JRParameter.REPORT_TIME_ZONE, reportTimeZone());
+        return adapted;
+    }
+
+    private TimeZone reportTimeZone() {
+        if (this.reportClock == null) {
+            return TimeZone.getTimeZone(ReportTimeZone.DEFAULT.toZoneId());
+        }
+
+        return this.reportClock.timeZone();
     }
 
     private Map<String, Object> adaptParameters(
@@ -131,5 +152,10 @@ public class ReportFillService {
     @Autowired
     public void setDatasource(DataSource datasource) {
         this.datasource = datasource;
+    }
+
+    @Autowired
+    public void setReportClock(ReportClock reportClock) {
+        this.reportClock = reportClock;
     }
 }

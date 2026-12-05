@@ -20,6 +20,14 @@ public class DateUtils {
      * toInstant()} throws {@code UnsupportedOperationException}.
      */
     public static String formatDate(Date date) {
+        return formatDate(date, ZoneId.systemDefault());
+    }
+
+    /**
+     * Formats a {@link Date} as dd/MM/yyyy in {@code zone}. Handles {@code java.sql.Date} values,
+     * whose {@code toInstant()} throws {@code UnsupportedOperationException}.
+     */
+    public static String formatDate(Date date, ZoneId zone) {
         if (date == null) {
             return "";
         }
@@ -28,7 +36,7 @@ public class DateUtils {
         if (date instanceof java.sql.Date) {
             localDate = ((java.sql.Date) date).toLocalDate();
         } else {
-            localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            localDate = date.toInstant().atZone(zone).toLocalDate();
         }
 
         return DD_MM_YYYY.format(localDate);

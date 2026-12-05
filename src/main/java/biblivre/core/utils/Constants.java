@@ -57,6 +57,9 @@ public class Constants {
     public static final String CONFIG_BUSINESS_DAYS = "general.business_days";
     public static final String CONFIG_CURRENCY = "general.currency";
 
+    /** IANA time zone used when printing the clock on generated reports. */
+    public static final String CONFIG_TIMEZONE = "general.timezone";
+
     public static final String CONFIG_NEW_LIBRARY = "setup.new_library";
 
     public static final String CONFIG_ACCESSION_NUMBER_PREFIX =

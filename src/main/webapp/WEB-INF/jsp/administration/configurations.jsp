@@ -1,4 +1,5 @@
 <%@page import="biblivre.core.enums.ParagraphAlignment"%>
+<%@page import="biblivre.core.enums.ReportTimeZone"%>
 <%@page import="biblivre.core.enums.PrinterType"%>
 <%@page import="biblivre.core.utils.FileIOUtils"%>
 <%@page import="org.apache.commons.lang3.StringUtils"%>
@@ -461,6 +462,67 @@
 									<i18n:text key="administration.configuration.label_print.${paragraphAlignment}"/>
 								</option>
 							</c:forEach>
+						</select>
+					</div>
+					<div class="clear"></div>
+				</div>
+			</div>
+		</fieldset>
+
+		<fieldset>
+			<%
+				key = Constants.CONFIG_TIMEZONE;
+				value = configurationBO.getString(key);
+				if (value == null || value.isEmpty()) {
+					value = ReportTimeZone.DEFAULT.getZoneId();
+				}
+				request.setAttribute("key", key);
+				request.setAttribute("value", value);
+				String timezoneLabelKey = null;
+				for (ReportTimeZone libraryTimeZone : ReportTimeZone.values()) {
+					if (libraryTimeZone.getZoneId().equals(value)) {
+						timezoneLabelKey = "administration.configuration.timezone." + libraryTimeZone.name();
+						break;
+					}
+				}
+				request.setAttribute("timezoneLabelKey", timezoneLabelKey);
+			%>
+			<legend><i18n:text key="administration.configuration.title.${key}" /></legend>
+			<div class="description"><i18n:text key="administration.configuration.description.${key}" /></div>
+			<div class="fields">
+				<div>
+					<div class="label"><i18n:text key="administration.configuration.original_value" /></div>
+					<div class="value"><i18n:text key="administration.configuration.timezone.AMERICA_SAO_PAULO" /></div>
+					<div class="clear"></div>
+				</div>
+				<div>
+					<div class="label"><i18n:text key="administration.configuration.current_value" /></div>
+					<div class="value">
+						<c:choose>
+							<c:when test="${not empty timezoneLabelKey}">
+								<i18n:text key="${timezoneLabelKey}" />
+							</c:when>
+							<c:otherwise>
+								<c:out value="${value}"/>
+							</c:otherwise>
+						</c:choose>
+					</div>
+					<div class="clear"></div>
+				</div>
+				<div>
+					<div class="label"><i18n:text key="administration.configuration.new_value" /></div>
+					<div class="value">
+						<select name="${key}">
+							<c:forEach var="libraryTimeZone" items="<%= ReportTimeZone.values() %>">
+								<option value="${libraryTimeZone.zoneId}"
+									<c:out value='${value eq libraryTimeZone.zoneId ? "selected" : ""}'/>
+								>
+									<i18n:text key="administration.configuration.timezone.${libraryTimeZone}"/>
+								</option>
+							</c:forEach>
+							<c:if test="${empty timezoneLabelKey}">
+								<option value="${value}" selected="selected"><c:out value="${value}"/></option>
+							</c:if>
 						</select>
 					</div>
 					<div class="clear"></div>
