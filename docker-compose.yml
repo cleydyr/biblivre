@@ -51,7 +51,7 @@ services:
   # Start with: docker compose --profile monitoring up -d
   glitchtip-database:
     profiles: ["monitoring"]
-    image: postgres:18
+    image: postgres:19
     # GlitchTip's partitioned tables need more locks than the Postgres default.
     command: -c max_locks_per_transaction=512
     environment:
