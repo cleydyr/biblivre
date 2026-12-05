@@ -316,9 +316,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@elastic/eslint-plugin-eui@npm:^3.0.0":
-  version: 3.3.0
-  resolution: "@elastic/eslint-plugin-eui@npm:3.3.0"
+"@elastic/eslint-plugin-eui@npm:^4.0.0":
+  version: 4.0.0
+  resolution: "@elastic/eslint-plugin-eui@npm:4.0.0"
   dependencies:
     "@typescript-eslint/typescript-estree": "npm:^8.64.0"
     "@typescript-eslint/utils": "npm:^8.64.0"
@@ -327,7 +327,7 @@ __metadata:
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0
     typescript: ">=4.8.4 <6.0.0"
-  checksum: 10c0/02a0931bf37731de5ffd9b1cbe73e5ef082a6f92bb4b9602643445e50efd10b0f044dc3d2c09edb2480bf181a72aaaf10f5e1e69165d485006f64043941397bf
+  checksum: 10c0/2ef9fe0c9666446c16a6e59de71829659b6177c5d71eefaa623502ee24e9399132fbf1f5f121042f8d97d6e1da7a34d9decbee6db225b48a41a6c0915e0bd3e5
   languageName: node
   linkType: hard
 
@@ -6634,7 +6634,7 @@ __metadata:
   resolution: "spa-frontend-2@workspace:."
   dependencies:
     "@elastic/datemath": "npm:^5.0.3"
-    "@elastic/eslint-plugin-eui": "npm:^3.0.0"
+    "@elastic/eslint-plugin-eui": "npm:^4.0.0"
     "@elastic/eui": "npm:123.6.0"
     "@elastic/eui-theme-borealis": "npm:8.3.0"
     "@emotion/css": "npm:^11.13.5"

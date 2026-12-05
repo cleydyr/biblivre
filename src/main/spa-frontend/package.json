@@ -40,7 +40,7 @@
     "react-router-dom": "7.18.7"
   },
   "devDependencies": {
-    "@elastic/eslint-plugin-eui": "^3.0.0",
+    "@elastic/eslint-plugin-eui": "^4.0.0",
     "@eslint/js": "^10.0.0",
     "@formatjs/cli": "^6.7.2",
     "@sentry/vite-plugin": "^11.17.0",
