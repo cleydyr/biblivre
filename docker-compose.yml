@@ -62,7 +62,7 @@ services:
       - "glitchtip-pg-data:/var/lib/postgresql"
   glitchtip:
     profiles: ["monitoring"]
-    image: glitchtip/glitchtip:6
+    image: glitchtip/glitchtip:7
     ports:
       - "$GLITCHTIP_HOST_PORT:8000"
     environment:
