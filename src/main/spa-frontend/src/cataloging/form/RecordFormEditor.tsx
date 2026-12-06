@@ -10,6 +10,7 @@ import { useDeferredValue, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import DatafieldAccordion from './DatafieldAccordion'
+import FormTip from './FormTip'
 import { matchesFilter } from './labels'
 import { hasValues } from './model'
 import { groupIntoSections, isCoreField } from './sections'
@@ -53,6 +54,7 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
 
   return (
     <EuiFlexGroup direction='column' gutterSize='l'>
+      <FormTip />
       <EuiFieldSearch
         fullWidth
         isClearable
