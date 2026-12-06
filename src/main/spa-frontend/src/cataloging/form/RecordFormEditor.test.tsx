@@ -130,7 +130,9 @@ describe('RecordFormEditor', () => {
   it('repeats a repeatable datafield', async () => {
     const latestJson = renderEditor({ '650': [{ a: ['História'] }] })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Repetir campo' }))
+    await userEvent.click(
+      screen.getByRole('button', { name: /repetir o campo assunto tópico/i }),
+    )
 
     const inputs = screen.getAllByRole('textbox', { name: /assunto tópico/i })
     expect(inputs).toHaveLength(2)

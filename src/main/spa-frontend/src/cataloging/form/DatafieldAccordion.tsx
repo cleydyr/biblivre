@@ -119,6 +119,13 @@ const DatafieldAccordion: FC<Props> = ({
           {field.repeatable && (
             <div>
               <EuiButtonEmpty
+                aria-label={formatMessage(
+                  {
+                    defaultMessage: 'Repetir o campo {field}',
+                    id: 'cataloging.form.datafield.repeat.label',
+                  },
+                  { field: label },
+                )}
                 iconType='plusCircle'
                 size='xs'
                 onClick={() => dispatch({ type: 'addOccurrence', field })}

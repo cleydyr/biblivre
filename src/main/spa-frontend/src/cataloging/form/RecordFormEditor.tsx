@@ -72,6 +72,14 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
           announceOnMount
           iconType='magnify'
           size='s'
+          text={
+            <p>
+              <FormattedMessage
+                defaultMessage='Busque pelo número do campo (ex.: 245) ou por uma palavra do nome (ex.: título). Limpe o filtro para ver todos os campos.'
+                id='cataloging.form.filter.empty.body'
+              />
+            </p>
+          }
           title={
             <FormattedMessage
               defaultMessage='Nenhum campo corresponde ao filtro'
