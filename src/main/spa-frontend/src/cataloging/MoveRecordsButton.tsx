@@ -131,10 +131,13 @@ const MoveRecordsButton: FC<Props> = ({
             defaultMessage: 'Cancelar',
             id: 'cataloging.move.cancel',
           })}
-          confirmButtonText={formatMessage({
-            defaultMessage: 'Mover',
-            id: 'cataloging.move.confirm',
-          })}
+          confirmButtonText={
+            <FormattedMessage
+              defaultMessage='Mover para {database}'
+              id='cataloging.move.confirm'
+              values={{ database: DATABASE_LABELS[target] }}
+            />
+          }
           isLoading={move.isPending}
           title={formatMessage({
             defaultMessage: 'Mover registros',

@@ -89,27 +89,27 @@ const DeleteRecordModal: FC<Props> = ({ record, database, onClose }) => {
       onConfirm={confirm}
     >
       <p>
-        <FormattedMessage
-          defaultMessage='Você realmente deseja excluir “{title}”?'
-          id='cataloging.delete.question'
-          values={{ title: record.title }}
-        />
-      </p>
-      <p>
         {isPermanent ? (
           <FormattedMessage
-            defaultMessage='Ele será excluído permanentemente do sistema e não poderá ser recuperado.'
+            defaultMessage='{hasTitle, select, true {“{title}” será excluído} other {Este registro, sem título, será excluído}} permanentemente. Esta ação não pode ser desfeita.'
             id='cataloging.delete.body.forever'
+            values={{ hasTitle: hasTitle(record), title: record.title }}
           />
         ) : (
           <FormattedMessage
-            defaultMessage='Ele será movido para a lixeira, de onde pode ser restaurado.'
+            defaultMessage='{hasTitle, select, true {“{title}” irá} other {Este registro, sem título, irá}} para a lixeira. Para restaurá-lo, abra a Lixeira e mova-o de volta para outra base de dados.'
             id='cataloging.delete.body.trash'
+            values={{ hasTitle: hasTitle(record), title: record.title }}
           />
         )}
       </p>
     </EuiConfirmModal>
   )
+}
+
+// Untitled records exist (a title is only required from now on).
+function hasTitle(record: BibliographicRecord) {
+  return record.title.trim() !== ''
 }
 
 export default DeleteRecordModal

@@ -170,7 +170,7 @@ describe('CatalogingBibliographicPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /trabalho/i }))
     await clickRowAction('Excluir')
 
-    expect(screen.getByText(/será movido para a lixeira/i)).toBeInTheDocument()
+    expect(screen.getByText(/irá para a lixeira/i)).toBeInTheDocument()
     await userEvent.click(
       screen.getByRole('button', { name: 'Mover para a lixeira' }),
     )
@@ -216,7 +216,9 @@ describe('CatalogingBibliographicPage', () => {
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Principal' }),
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Mover' }))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Mover para Principal' }),
+    )
 
     await waitFor(() =>
       expect(cataloging.moveBibliographicRecords).toHaveBeenCalledWith(
