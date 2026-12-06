@@ -24,7 +24,7 @@ import BibliographicSearchResultsTable from './BibliographicSearchResultsTable'
 import { getPagination, isFirstResult, isLastResult } from './lib'
 import BibliographicRecordFlyout from './RecordFlyout'
 
-import type { FC } from 'react'
+import type { ComponentProps, FC } from 'react'
 
 import type { RecordDatabase } from '../api-helpers/cataloging/types'
 import type { SearchResponse } from '../api-helpers/search/response-types'
@@ -48,7 +48,10 @@ type Props = {
   onPageChange: (page: number) => void
   /** Database searched; defaults to the main catalogue. */
   database?: RecordDatabase
-}
+} & Pick<
+  ComponentProps<typeof BibliographicSearchResultsTable>,
+  'recordActions' | 'renderSelectionActions'
+>
 
 const BibliographicSearchResults: FC<Props> = ({
   searchResults,
@@ -62,6 +65,8 @@ const BibliographicSearchResults: FC<Props> = ({
   onSortChange,
   onPageChange,
   database = 'main',
+  recordActions,
+  renderSelectionActions,
 }) => {
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [excelExportError, setExcelExportError] = useState(false)
@@ -253,6 +258,8 @@ const BibliographicSearchResults: FC<Props> = ({
         isLoading={isSearchFetching}
         items={searchResults.search.data}
         pagination={getPagination(searchResults)}
+        recordActions={recordActions}
+        renderSelectionActions={renderSelectionActions}
         onChange={(criteria) => {
           onPageChange(criteria.page?.index ?? 0)
         }}
