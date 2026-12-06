@@ -1,8 +1,11 @@
 import { DIGITS } from './constants'
 
+import type { RecordDatabase } from '../cataloging/types'
+
 import type { Digit, MarcField } from './response-types'
 import type {
   AdvancedQueryTerm,
+  BibliographicMaterial,
   MarcDatafield,
   SearchMode,
   SearchQueryTerms,
@@ -72,4 +75,19 @@ export function isMarcDatafield(value: MarcField): value is MarcDatafield {
 
 export function isDigit(value: unknown): value is Digit {
   return DIGITS.includes(value as Digit)
+}
+
+/** The `search_parameters` JSON of the legacy `search` and Excel export actions. */
+export function buildSearchParameters(
+  materialType: BibliographicMaterial,
+  terms: SearchQueryTerms | undefined,
+  searchMode: SearchMode | undefined,
+  database: RecordDatabase = 'main',
+): string {
+  return JSON.stringify({
+    database,
+    material_type: materialType,
+    search_mode: getSearchMode(terms, searchMode),
+    ...getSearchTerms(terms),
+  })
 }

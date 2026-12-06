@@ -15,7 +15,7 @@ import {
   prepareSearchExcelExport,
 } from '../api-helpers/search'
 import { FIELDS } from '../api-helpers/search/constants'
-import { getSearchMode, getSearchTerms } from '../api-helpers/search/lib'
+import { buildSearchParameters } from '../api-helpers/search/lib'
 import FeatureFlag from '../components/FeatureFlag'
 import { SEARCH_EXCEL_EXPORT_FEATURE } from '../config/features'
 
@@ -26,6 +26,7 @@ import BibliographicRecordFlyout from './RecordFlyout'
 
 import type { FC } from 'react'
 
+import type { RecordDatabase } from '../api-helpers/cataloging/types'
 import type { SearchResponse } from '../api-helpers/search/response-types'
 import type {
   BibliographicMaterial,
@@ -45,6 +46,8 @@ type Props = {
   sort: EncodedQueryField | undefined
   onSortChange: (sort: EncodedQueryField) => void
   onPageChange: (page: number) => void
+  /** Database searched; defaults to the main catalogue. */
+  database?: RecordDatabase
 }
 
 const BibliographicSearchResults: FC<Props> = ({
@@ -58,6 +61,7 @@ const BibliographicSearchResults: FC<Props> = ({
   sort,
   onSortChange,
   onPageChange,
+  database = 'main',
 }) => {
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [excelExportError, setExcelExportError] = useState(false)
@@ -202,12 +206,12 @@ const BibliographicSearchResults: FC<Props> = ({
                 setExcelExportError(false)
                 setIsExportingExcel(true)
                 try {
-                  const search_parameters = JSON.stringify({
-                    database: 'main',
-                    material_type: materialType,
-                    search_mode: getSearchMode(terms, searchMode),
-                    ...getSearchTerms(terms),
-                  })
+                  const search_parameters = buildSearchParameters(
+                    materialType,
+                    terms,
+                    searchMode,
+                    database,
+                  )
                   const sortParam =
                     sort === undefined ? FIELDS.TITLE : String(sort)
                   const res = await prepareSearchExcelExport(

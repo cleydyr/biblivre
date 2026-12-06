@@ -12,6 +12,7 @@ import {
 
 import type { UseMutationOptions, UseQueryOptions } from '@tanstack/react-query'
 
+import type { RecordDatabase } from '../api-helpers/cataloging/types'
 import type { OpenResponse } from '../api-helpers/search/response-types'
 import type {
   BibliographicMaterial,
@@ -28,6 +29,7 @@ export const searchQueryKeys = {
     materiaType: BibliographicMaterial,
     terms?: SearchQueryTerms,
     searchMode?: SearchMode,
+    database: RecordDatabase = 'main',
   ) =>
     [
       ...searchQueryKeys.all,
@@ -35,6 +37,7 @@ export const searchQueryKeys = {
       materiaType,
       terms,
       searchMode,
+      database,
     ] as const,
   pagination: (searchId?: string, page?: number, sort?: EncodedQueryField) =>
     [...searchQueryKeys.all, 'pagination', searchId, page, sort] as const,
@@ -52,18 +55,24 @@ export function usePaginatedSearch(
     UseQueryOptions<SearchResponse>,
     'queryKey' | 'queryFn' | 'placeholderData'
   >,
+  database: RecordDatabase = 'main',
 ) {
   const [searchId, setSearchId] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     setSearchId(undefined)
-  }, [terms, materialType, searchMode])
+  }, [terms, materialType, searchMode, database])
 
   const initialQuery = useQuery({
     ...options,
-    queryKey: searchQueryKeys.results(materialType, terms, searchMode),
+    queryKey: searchQueryKeys.results(
+      materialType,
+      terms,
+      searchMode,
+      database,
+    ),
     queryFn: () =>
-      getCatalographicSearchResults(materialType, terms, searchMode),
+      getCatalographicSearchResults(materialType, terms, searchMode, database),
     enabled: options?.enabled && searchId === undefined,
     placeholderData: keepPreviousData,
   })

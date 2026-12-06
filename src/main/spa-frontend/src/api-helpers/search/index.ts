@@ -1,9 +1,10 @@
 import { downloadFromLegacyEndpoint, fetchJSONFromLegacyEndpoint } from '..'
 
 import { ACTIONS, FIELDS } from './constants'
-import { getSearchMode, getSearchTerms } from './lib'
+import { buildSearchParameters } from './lib'
 
 import type { UUID } from '../../types'
+import type { RecordDatabase } from '../cataloging/types'
 import type { FileDownload } from '../types'
 
 import type { ExportResponse, OpenResponse } from './response-types'
@@ -19,16 +20,17 @@ export async function getCatalographicSearchResults(
   materialType: BibliographicMaterial,
   terms?: SearchQueryTerms,
   searchMode?: SearchMode,
+  database: RecordDatabase = 'main',
 ): Promise<SearchResponse> {
   return fetchJSONFromLegacyEndpoint({
     module: 'cataloging.bibliographic',
     action: ACTIONS.SEARCH,
-    search_parameters: JSON.stringify({
-      database: 'main',
-      material_type: materialType,
-      search_mode: getSearchMode(terms, searchMode),
-      ...getSearchTerms(terms),
-    }),
+    search_parameters: buildSearchParameters(
+      materialType,
+      terms,
+      searchMode,
+      database,
+    ),
   })
 }
 
