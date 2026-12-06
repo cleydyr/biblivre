@@ -1,4 +1,4 @@
-import { EuiButton, EuiFlexGroup, EuiPanel } from '@elastic/eui'
+import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiPanel } from '@elastic/eui'
 import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
@@ -9,6 +9,8 @@ import { usePaginatedSearch } from '../search/hooks'
 
 import RecordEditorFlyout from './editor/RecordEditorFlyout'
 import DatabaseSelector from './DatabaseSelector'
+import DeleteRecordModal from './DeleteRecordModal'
+import MoveRecordsButton from './MoveRecordsButton'
 
 import type { DefaultItemAction } from '@elastic/eui'
 
@@ -35,6 +37,8 @@ const CatalogingBibliographicPage = () => {
   const [searchMode, setSearchMode] = useState<SearchMode>('simple')
   const [isQuerySubmittedOnce, setQuerySubmittedOnce] = useState(false)
   const [editor, setEditor] = useState<EditorState>(null)
+  const [recordToDelete, setRecordToDelete] =
+    useState<BibliographicRecord | null>(null)
 
   const search = usePaginatedSearch(
     terms,
@@ -48,20 +52,33 @@ const CatalogingBibliographicPage = () => {
 
   const recordActions: Array<DefaultItemAction<BibliographicRecord>> = [
     {
-      name: (
-        <FormattedMessage
-          defaultMessage='Editar'
-          id='cataloging.bibliographic.actions.edit'
-        />
-      ),
+      name: formatMessage({
+        defaultMessage: 'Editar',
+        id: 'cataloging.bibliographic.actions.edit',
+      }),
       description: formatMessage({
         defaultMessage: 'Editar registro',
         id: 'cataloging.bibliographic.actions.edit.description',
       }),
       icon: 'pencil',
       type: 'icon',
+      isPrimary: true,
       available: () => database !== 'trash',
       onClick: (record) => setEditor({ recordId: record.id }),
+    },
+    {
+      name: formatMessage({
+        defaultMessage: 'Excluir',
+        id: 'cataloging.bibliographic.actions.delete',
+      }),
+      description: formatMessage({
+        defaultMessage: 'Excluir registro',
+        id: 'cataloging.bibliographic.actions.delete.description',
+      }),
+      icon: 'trash',
+      type: 'icon',
+      color: 'danger',
+      onClick: setRecordToDelete,
     },
   ]
 
@@ -119,6 +136,15 @@ const CatalogingBibliographicPage = () => {
           isSearchSuccess={search.isSuccess}
           materialType={materialType}
           recordActions={recordActions}
+          renderSelectionActions={(selectedRecords, clearSelection) => (
+            <EuiFlexItem grow={false}>
+              <MoveRecordsButton
+                database={database}
+                selectedRecords={selectedRecords}
+                onMoved={clearSelection}
+              />
+            </EuiFlexItem>
+          )}
           searchMode={searchMode}
           searchResults={search.data}
           sort={sort}
@@ -136,6 +162,13 @@ const CatalogingBibliographicPage = () => {
           recordId={editor.recordId}
           onClose={() => setEditor(null)}
           onSaved={() => setEditor(null)}
+        />
+      )}
+      {recordToDelete && (
+        <DeleteRecordModal
+          database={database}
+          record={recordToDelete}
+          onClose={() => setRecordToDelete(null)}
         />
       )}
     </PageTemplate>

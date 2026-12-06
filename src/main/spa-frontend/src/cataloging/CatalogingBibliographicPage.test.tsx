@@ -70,6 +70,22 @@ function searchResponse(
   } as unknown as SearchResponse
 }
 
+/** Clicks a row action, inline or from the collapsed "All actions" menu. */
+async function clickRowAction(name: string) {
+  await screen.findByText('Dom Casmurro')
+
+  const inline = screen.queryByRole('button', { name })
+
+  if (inline) {
+    await userEvent.click(inline)
+
+    return
+  }
+
+  await userEvent.click(screen.getByRole('button', { name: /all actions/i }))
+  await userEvent.click(await screen.findByRole('menuitem', { name }))
+}
+
 function renderPage() {
   render(
     <EuiProvider>
@@ -131,7 +147,7 @@ describe('CatalogingBibliographicPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
 
     await userEvent.click(screen.getByRole('button', { name: /trabalho/i }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Editar' }))
+    await clickRowAction('Editar')
 
     expect(await screen.findByText('Editar registro nº 42')).toBeInTheDocument()
   })
@@ -142,5 +158,74 @@ describe('CatalogingBibliographicPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /lixeira/i }))
 
     expect(screen.getByRole('button', { name: 'Novo registro' })).toBeDisabled()
+  })
+
+  it('moves a record to the trash after confirmation', async () => {
+    cataloging.deleteBibliographicRecord.mockResolvedValue({
+      success: true,
+      message: 'Registro excluído com sucesso',
+    })
+    renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: /trabalho/i }))
+    await clickRowAction('Excluir')
+
+    expect(screen.getByText(/será movido para a lixeira/i)).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Mover para a lixeira' }),
+    )
+
+    await waitFor(() =>
+      expect(cataloging.deleteBibliographicRecord).toHaveBeenCalledWith(
+        42,
+        'work',
+      ),
+    )
+    expect(
+      await screen.findByText('Registro excluído com sucesso'),
+    ).toBeInTheDocument()
+  })
+
+  it('warns that deleting from the trash is permanent', async () => {
+    renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: /lixeira/i }))
+    await clickRowAction('Excluir')
+
+    expect(screen.getByText(/excluído permanentemente/i)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Excluir permanentemente' }),
+    ).toBeInTheDocument()
+  })
+
+  it('moves the selected records to another database', async () => {
+    cataloging.moveBibliographicRecords.mockResolvedValue({
+      success: true,
+      message: 'Registros movidos com sucesso',
+    })
+    renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: /trabalho/i }))
+    await screen.findByText('Dom Casmurro')
+    await userEvent.click(screen.getAllByRole('checkbox')[1])
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Mover 1 registro para…' }),
+    )
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(3)
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Principal' }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Mover' }))
+
+    await waitFor(() =>
+      expect(cataloging.moveBibliographicRecords).toHaveBeenCalledWith(
+        [42],
+        'main',
+      ),
+    )
+    expect(
+      await screen.findByText('Registros movidos com sucesso'),
+    ).toBeInTheDocument()
   })
 })
