@@ -62,8 +62,10 @@ const DatafieldOccurrenceEditor: FC<Props> = ({
     (occurrence.subfields[subfield.subfield] ?? []).some(Boolean),
   )
 
+  // One gap separates every row. Each subfield row sits in its own flex item
+  // so EUI's sibling-row margin does not add to the gap (see SubfieldInputs).
   return (
-    <EuiFlexGroup direction='column' gutterSize='s'>
+    <EuiFlexGroup direction='column' gutterSize='m'>
       <IndicatorSelects
         dispatch={dispatch}
         field={field}
@@ -86,7 +88,7 @@ const DatafieldOccurrenceEditor: FC<Props> = ({
           initialIsOpen={hasExtraValues}
           paddingSize='s'
         >
-          <EuiFlexGroup direction='column' gutterSize='s'>
+          <EuiFlexGroup direction='column' gutterSize='m'>
             {extraSubfields.map(renderSubfield)}
           </EuiFlexGroup>
         </EuiAccordion>
@@ -243,54 +245,60 @@ const SubfieldInputs: FC<SubfieldInputsProps> = ({
     )
   }
 
+  // The flex item keeps rows from being adjacent siblings: EUI adds a margin
+  // between adjacent form rows, which would double the parent's gap.
   return (
-    <EuiFormRow
-      fullWidth
-      display='rowCompressed'
-      error={isMissing ? requiredError : undefined}
-      isInvalid={isMissing}
-      label={
-        <span>
-          {label} <EuiTextColor color='subdued'>(${code})</EuiTextColor>
-          {isRequired && (
-            <EuiTextColor color='danger'>
-              {' '}
-              <FormattedMessage
-                defaultMessage='(obrigatório)'
-                id='cataloging.form.required'
-              />
-            </EuiTextColor>
-          )}
-        </span>
-      }
-    >
-      <EuiFlexGroup direction='column' gutterSize='xs'>
-        {values.map((value, index) => (
-          <EuiFieldText
-            // Values have no identity of their own; position is the key.
-            key={index}
-            compressed
-            fullWidth
-            append={getAppend(index)}
-            aria-label={values.length > 1 ? `${label} (${index + 1})` : label}
-            aria-required={isRequired && index === 0 ? true : undefined}
-            id={isRequired && index === 0 ? titleValidation.inputId : undefined}
-            isInvalid={isMissing}
-            value={value}
-            onChange={(event) =>
-              dispatch({
-                type: 'setSubfield',
-                tag,
-                occurrence: occurrenceIndex,
-                code,
-                index,
-                value: event.target.value,
-              })
-            }
-          />
-        ))}
-      </EuiFlexGroup>
-    </EuiFormRow>
+    <EuiFlexItem grow={false}>
+      <EuiFormRow
+        fullWidth
+        display='rowCompressed'
+        error={isMissing ? requiredError : undefined}
+        isInvalid={isMissing}
+        label={
+          <span>
+            {label} <EuiTextColor color='subdued'>(${code})</EuiTextColor>
+            {isRequired && (
+              <EuiTextColor color='danger'>
+                {' '}
+                <FormattedMessage
+                  defaultMessage='(obrigatório)'
+                  id='cataloging.form.required'
+                />
+              </EuiTextColor>
+            )}
+          </span>
+        }
+      >
+        <EuiFlexGroup direction='column' gutterSize='xs'>
+          {values.map((value, index) => (
+            <EuiFieldText
+              // Values have no identity of their own; position is the key.
+              key={index}
+              compressed
+              fullWidth
+              append={getAppend(index)}
+              aria-label={values.length > 1 ? `${label} (${index + 1})` : label}
+              aria-required={isRequired && index === 0 ? true : undefined}
+              id={
+                isRequired && index === 0 ? titleValidation.inputId : undefined
+              }
+              isInvalid={isMissing}
+              value={value}
+              onChange={(event) =>
+                dispatch({
+                  type: 'setSubfield',
+                  tag,
+                  occurrence: occurrenceIndex,
+                  code,
+                  index,
+                  value: event.target.value,
+                })
+              }
+            />
+          ))}
+        </EuiFlexGroup>
+      </EuiFormRow>
+    </EuiFlexItem>
   )
 }
 
