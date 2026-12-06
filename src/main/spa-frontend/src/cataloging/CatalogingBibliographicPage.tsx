@@ -106,28 +106,28 @@ const CatalogingBibliographicPage = () => {
       ]}
     >
       <EuiFlexGroup direction='column'>
+        {/* The database sets what the whole page works on (results, new
+            records, moves), so it comes before the search, not inside it. */}
+        <DatabaseSelector
+          value={database}
+          onChange={(next) => {
+            setDatabase(next)
+            setPage(0)
+            // Choosing a database lists it right away, keeping any terms.
+            setQuerySubmittedOnce(true)
+          }}
+        />
         <EuiPanel hasBorder paddingSize='l'>
-          <EuiFlexGroup direction='column'>
-            <DatabaseSelector
-              value={database}
-              onChange={(next) => {
-                setDatabase(next)
-                setPage(0)
-                // Choosing a database lists it right away, keeping any terms.
-                setQuerySubmittedOnce(true)
-              }}
-            />
-            <BibliographicSearchControls
-              isLoading={search.isFetching}
-              onQuerySubmited={(queryMaterialType, newTerms, mode) => {
-                setTerms(newTerms)
-                setPage(0)
-                setMaterialType(queryMaterialType)
-                setSearchMode(mode)
-                setQuerySubmittedOnce(true)
-              }}
-            />
-          </EuiFlexGroup>
+          <BibliographicSearchControls
+            isLoading={search.isFetching}
+            onQuerySubmited={(queryMaterialType, newTerms, mode) => {
+              setTerms(newTerms)
+              setPage(0)
+              setMaterialType(queryMaterialType)
+              setSearchMode(mode)
+              setQuerySubmittedOnce(true)
+            }}
+          />
         </EuiPanel>
         <BibliographicSearchResults
           database={database}
