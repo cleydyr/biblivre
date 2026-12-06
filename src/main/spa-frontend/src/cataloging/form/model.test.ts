@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   fromMarcJson,
   getFormFieldsForMaterial,
+  hasTitle,
+  marcHasTitle,
   recordFormReducer,
   toMarcJson,
   withFormFields,
@@ -125,5 +127,23 @@ describe('cataloguing form model', () => {
     expect(
       getFormFieldsForMaterial(fields, 'book').map((f) => f.datafield),
     ).toEqual(['100', '650'])
+  })
+
+  it('requires a non-blank title proper in the form', () => {
+    expect(hasTitle(fromMarcJson({ '245': [{ a: ['Iracema'] }] }))).toBe(true)
+    expect(hasTitle(fromMarcJson({ '245': [{ a: ['  '] }] }))).toBe(false)
+    expect(hasTitle(fromMarcJson({ '100': [{ a: ['Alencar'] }] }))).toBe(false)
+  })
+
+  it.each([
+    ['245 10|aIracema', true],
+    ['245 10$aIracema', true],
+    ['245 10|6880-01|aIracema', true],
+    ['245 10|bsubtítulo', false],
+    ['245 10|a   ', false],
+    ['100 1_|aAlencar, José de', false],
+    ['', false],
+  ])('finds a title proper in MARC %j: %s', (marc, expected) => {
+    expect(marcHasTitle(`000 00000nam\n${marc}`)).toBe(expected)
   })
 })

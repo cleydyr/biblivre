@@ -202,4 +202,12 @@ describe('RecordFormEditor', () => {
       'true',
     )
   })
+
+  it('marks the title proper as required', () => {
+    renderEditor()
+
+    expect(
+      screen.getByRole('textbox', { name: /título principal/i }),
+    ).toBeRequired()
+  })
 })

@@ -4,18 +4,34 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import type { FC } from 'react'
 
 type Props = {
+  id?: string
   value: string
+  /** Show that the record still needs a 245 line with a title in $a. */
+  isTitleMissing?: boolean
   onChange: (value: string) => void
 }
 
 /** Plain-text editor for the human-readable MARC representation. */
-const MarcEditor: FC<Props> = ({ value, onChange }) => {
+const MarcEditor: FC<Props> = ({
+  id,
+  value,
+  isTitleMissing = false,
+  onChange,
+}) => {
   const { formatMessage } = useIntl()
   const { euiTheme } = useEuiTheme()
 
   return (
     <EuiFormRow
       fullWidth
+      error={
+        isTitleMissing &&
+        formatMessage({
+          defaultMessage:
+            'Informe o título principal (campo 245, subcampo a) para salvar o registro.',
+          id: 'cataloging.marc.title.required',
+        })
+      }
       helpText={
         <EuiText size='xs'>
           <FormattedMessage
@@ -25,6 +41,9 @@ const MarcEditor: FC<Props> = ({ value, onChange }) => {
           />
         </EuiText>
       }
+      // EuiFormRow passes its id to the textarea, which the editor focuses.
+      id={id}
+      isInvalid={isTitleMissing}
       label={
         <FormattedMessage
           defaultMessage='Registro em MARC'
@@ -42,6 +61,7 @@ const MarcEditor: FC<Props> = ({ value, onChange }) => {
           fontFamily: euiTheme.font.familyCode,
           minHeight: '60vh',
         }}
+        isInvalid={isTitleMissing}
         resize='vertical'
         spellCheck={false}
         value={value}

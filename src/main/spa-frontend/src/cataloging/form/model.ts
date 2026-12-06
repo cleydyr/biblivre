@@ -328,3 +328,34 @@ export function recordFormReducer(
     }
   }
 }
+
+/** Whether the form has a title proper (245 $a), which every record needs. */
+export function hasTitle(values: RecordFormValues): boolean {
+  const titles = '245' in values.datafields ? values.datafields['245'] : []
+
+  return titles.some(
+    (occurrence) =>
+      'a' in occurrence.subfields &&
+      occurrence.subfields.a.some((value) => value.trim() !== ''),
+  )
+}
+
+/**
+ * Whether human-readable MARC has a title proper: a 245 line with a
+ * non-blank $a, whichever splitter (| or $) separates its subfields.
+ */
+export function marcHasTitle(marc: string): boolean {
+  return marc
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith('245'))
+    .some((line) =>
+      line
+        .split(/[|$]/)
+        // The first chunk is the tag and indicators.
+        .slice(1)
+        .some(
+          (subfield) =>
+            subfield.startsWith('a') && subfield.slice(1).trim() !== '',
+        ),
+    )
+}

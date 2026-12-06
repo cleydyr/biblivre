@@ -10,10 +10,13 @@ import {
   EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui'
+import { useContext } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import { indicatorLabel, indicatorValueLabel, subfieldLabel } from './labels'
 import { getIndicatorOptions } from './model'
+import { REQUIRED_TITLE } from './sections'
+import { TitleValidationContext } from './titleValidation'
 
 import type { Dispatch, FC } from 'react'
 
@@ -161,8 +164,22 @@ const SubfieldInputs: FC<SubfieldInputsProps> = ({
   dispatch,
 }) => {
   const { formatMessage } = useIntl()
+  const titleValidation = useContext(TitleValidationContext)
   const code = subfield.subfield
   const label = subfieldLabel(tag, code)
+  // Only the first title proper is required; repeated 245s are optional.
+  const isRequired =
+    tag === REQUIRED_TITLE.tag &&
+    code === REQUIRED_TITLE.code &&
+    occurrenceIndex === 0
+  const isMissing =
+    isRequired &&
+    titleValidation.showError &&
+    values.every((value) => value.trim() === '')
+  const requiredError = formatMessage({
+    defaultMessage: 'Informe o título principal para salvar o registro.',
+    id: 'cataloging.form.title.required',
+  })
 
   const repeatLabel = formatMessage(
     {
@@ -230,9 +247,20 @@ const SubfieldInputs: FC<SubfieldInputsProps> = ({
     <EuiFormRow
       fullWidth
       display='rowCompressed'
+      error={isMissing ? requiredError : undefined}
+      isInvalid={isMissing}
       label={
         <span>
           {label} <EuiTextColor color='subdued'>(${code})</EuiTextColor>
+          {isRequired && (
+            <EuiTextColor color='danger'>
+              {' '}
+              <FormattedMessage
+                defaultMessage='(obrigatório)'
+                id='cataloging.form.required'
+              />
+            </EuiTextColor>
+          )}
         </span>
       }
     >
@@ -245,6 +273,9 @@ const SubfieldInputs: FC<SubfieldInputsProps> = ({
             fullWidth
             append={getAppend(index)}
             aria-label={values.length > 1 ? `${label} (${index + 1})` : label}
+            aria-required={isRequired && index === 0 ? true : undefined}
+            id={isRequired && index === 0 ? titleValidation.inputId : undefined}
+            isInvalid={isMissing}
             value={value}
             onChange={(event) =>
               dispatch({

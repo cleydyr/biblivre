@@ -248,4 +248,55 @@ describe('RecordEditorFlyout', () => {
     expect(await screen.findByDisplayValue('Dom Casmurro')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('does not save a record without a title and points to the field', async () => {
+    const { onSaved } = renderFlyout()
+
+    const title = await screen.findByRole('textbox', {
+      name: /título principal/i,
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    expect(
+      await screen.findByText(
+        'Informe o título principal para salvar o registro.',
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(title).toBeInvalid()
+    expect(api.saveBibliographicRecord).not.toHaveBeenCalled()
+
+    await userEvent.type(title, 'Iracema')
+
+    expect(
+      screen.queryByText('Informe o título principal para salvar o registro.'),
+    ).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+  })
+
+  it('does not save MARC without a 245 title', async () => {
+    api.convertBibliographicRecord.mockResolvedValue({
+      success: true,
+      data: { ...existingRecord, marc: '100 1_|aAssis, Machado de' },
+    })
+    renderFlyout({ recordId: 42 })
+
+    await screen.findByDisplayValue('Dom Casmurro')
+    await userEvent.click(screen.getByRole('tab', { name: 'MARC' }))
+    const marc = await screen.findByRole('textbox', {
+      name: 'Registro em MARC',
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    expect(
+      await screen.findByText(
+        'Informe o título principal (campo 245, subcampo a) para salvar o registro.',
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(marc).toHaveFocus())
+    expect(api.saveBibliographicRecord).not.toHaveBeenCalled()
+  })
 })

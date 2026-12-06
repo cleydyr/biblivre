@@ -34,11 +34,14 @@ import { useToasts } from '../../toasts/useToasts'
 import {
   fromMarcJson,
   getFormFieldsForMaterial,
+  hasTitle,
+  marcHasTitle,
   recordFormReducer,
   toMarcJson,
   withFormFields,
 } from '../form/model'
 import RecordFormEditor from '../form/RecordFormEditor'
+import { TitleValidationContext } from '../form/titleValidation'
 
 import MarcEditor from './MarcEditor'
 
@@ -248,6 +251,11 @@ const RecordEditor: FC<EditorProps> = ({
   const fields = getFormFieldsForMaterial(formFields, materialType)
 
   const [tab, setTab] = useState<RecordRepresentation>('form')
+  // Set once a save is attempted without a title; the error then follows
+  // the field until it is filled in.
+  const [showTitleError, setShowTitleError] = useState(false)
+  const titleInputId = useGeneratedHtmlId({ prefix: 'record-title' })
+  const marcInputId = useGeneratedHtmlId({ prefix: 'record-marc' })
   const [values, dispatch] = useReducer(recordFormReducer, undefined, () =>
     withFormFields(fromMarcJson(record?.json), fields),
   )
@@ -325,6 +333,21 @@ const RecordEditor: FC<EditorProps> = ({
   }
 
   const submit = async (saveAsNew: boolean) => {
+    const isTitleMissing =
+      tab === 'form' ? !hasTitle(values) : !marcHasTitle(marc)
+
+    if (isTitleMissing) {
+      setShowTitleError(true)
+      // Wait for the error to render, then take the cataloguer to it.
+      requestAnimationFrame(() =>
+        document
+          .getElementById(tab === 'form' ? titleInputId : marcInputId)
+          ?.focus(),
+      )
+
+      return
+    }
+
     try {
       const response = await save.mutateAsync(
         buildPayload(saveAsNew ? NEW_RECORD_ID : (record?.id ?? NEW_RECORD_ID)),
@@ -418,13 +441,19 @@ const RecordEditor: FC<EditorProps> = ({
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         {tab === 'form' ? (
-          <RecordFormEditor
-            dispatch={editForm}
-            fields={fields}
-            values={values}
-          />
+          <TitleValidationContext.Provider
+            value={{ showError: showTitleError, inputId: titleInputId }}
+          >
+            <RecordFormEditor
+              dispatch={editForm}
+              fields={fields}
+              values={values}
+            />
+          </TitleValidationContext.Provider>
         ) : (
           <MarcEditor
+            id={marcInputId}
+            isTitleMissing={showTitleError && !marcHasTitle(marc)}
             value={marc}
             onChange={(value) => {
               onEdit(true)
