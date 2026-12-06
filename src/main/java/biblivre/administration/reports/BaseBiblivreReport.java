@@ -29,7 +29,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
 import java.util.Date;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -46,6 +45,7 @@ import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
 import org.openpdf.text.pdf.PdfPageEventHelper;
 import org.openpdf.text.pdf.PdfWriter;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Slf4j
 public abstract class BaseBiblivreReport extends PdfPageEventHelper implements IBiblivreReport {
@@ -61,7 +61,15 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
     protected TranslationsMap i18n;
     private PdfWriter writer;
     private Date generationDate;
+
+    /**
+     * Formats librarian-chosen period bounds. Those strings are also the database filters, and the
+     * dates were parsed in the JVM zone, so this formatter stays in that zone. Instants printed on
+     * the report go through {@link #reportDateTimes}.
+     */
     protected DateFormat dateFormat;
+
+    private LegacyReportDateTimes reportDateTimes = LegacyReportDateTimes.systemDefault();
 
     static {
         try {
@@ -84,7 +92,7 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
     @Override
     public DiskFile generateReport(ReportsDTO dto, TranslationsMap i18n) {
         this.i18n = i18n;
-        this.generationDate = new Date();
+        this.generationDate = this.reportDateTimes.now();
         this.dateFormat = new SimpleDateFormat(this.getText("format.datetime"));
         BaseReportDto reportData = getReportData(dto);
         String fileName = this.getFileName(dto);
@@ -127,19 +135,32 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
 
     private String getFileName(ReportsDTO dto) {
         String reportName = dto.getType().getName();
-        Calendar c = Calendar.getInstance();
-        int day = c.get(Calendar.DATE);
-        int month = c.get(Calendar.MONTH) + 1;
-        int hour = c.get(Calendar.HOUR_OF_DAY);
-        int minute = c.get(Calendar.MINUTE);
-        int second = c.get(Calendar.SECOND);
-        return reportName + day + month + hour + minute + "_" + second;
+        return reportName + this.reportDateTimes.fileNameSuffix(this.generationDate);
     }
 
     protected abstract void generateReportBody(Document document, BaseReportDto reportData);
 
     public final void setI18n(TranslationsMap i18n) {
         this.i18n = i18n;
+    }
+
+    @Autowired
+    public void setReportDateTimes(LegacyReportDateTimes reportDateTimes) {
+        this.reportDateTimes = reportDateTimes;
+    }
+
+    /** Date and time of an instant, using the legacy-report time zone. */
+    protected final String formatReportDateTime(Date value) {
+        return this.reportDateTimes.formatDateTime(value, this.getText("format.datetime"));
+    }
+
+    /** Calendar day of an instant, using the legacy-report time zone. */
+    protected final String formatReportDate(Date value) {
+        return this.reportDateTimes.formatDate(value);
+    }
+
+    protected final Date generatedAt() {
+        return this.generationDate;
     }
 
     protected final String getText(String key) {
@@ -181,7 +202,7 @@ public abstract class BaseBiblivreReport extends PdfPageEventHelper implements I
 
             PdfPTable date = new PdfPTable(1);
             PdfPCell dateCell =
-                    new PdfPCell(new Paragraph(this.dateFormat.format(this.generationDate)));
+                    new PdfPCell(new Paragraph(this.formatReportDateTime(this.generationDate)));
             dateCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
             dateCell.setVerticalAlignment(Element.ALIGN_CENTER);
             dateCell.setBorder(Rectangle.BOTTOM);
