@@ -17,6 +17,8 @@ final class StubHttpServer implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger statusCode = new AtomicInteger(200);
     private final AtomicReference<String> responseBody = new AtomicReference<>("{}");
+    private final AtomicReference<String> lastRequestMethod = new AtomicReference<>();
+    private final AtomicReference<String> lastRequestBody = new AtomicReference<>();
     private final AtomicReference<URI> lastRequestUri = new AtomicReference<>();
     private final AtomicReference<Headers> lastRequestHeaders = new AtomicReference<>();
 
@@ -25,6 +27,11 @@ final class StubHttpServer implements AutoCloseable {
         server.createContext(
                 "/",
                 exchange -> {
+                    lastRequestMethod.set(exchange.getRequestMethod());
+                    lastRequestBody.set(
+                            new String(
+                                    exchange.getRequestBody().readAllBytes(),
+                                    StandardCharsets.UTF_8));
                     lastRequestUri.set(exchange.getRequestURI());
                     lastRequestHeaders.set(exchange.getRequestHeaders());
                     byte[] body = responseBody.get().getBytes(StandardCharsets.UTF_8);
@@ -44,6 +51,14 @@ final class StubHttpServer implements AutoCloseable {
     void respond(int status, String body) {
         statusCode.set(status);
         responseBody.set(body);
+    }
+
+    String lastRequestMethod() {
+        return lastRequestMethod.get();
+    }
+
+    String lastRequestBody() {
+        return lastRequestBody.get();
     }
 
     URI lastRequestUri() {
