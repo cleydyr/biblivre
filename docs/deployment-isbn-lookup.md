@@ -15,7 +15,7 @@ A funcionalidade vem **desabilitada**. Ela é configurada por servidor, em `appl
 
 | Propriedade | Variável de ambiente | Padrão | Descrição |
 |---|---|---|---|
-| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, ou um ou mais provedores separados por vírgula, consultados em ordem (ex.: `google-books,open-library`). Disponíveis: `google-books`, `open-library`, `isbndb` |
+| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, ou um ou mais provedores separados por vírgula, consultados em ordem (ex.: `google-books,open-library,cbl`). Disponíveis: `google-books`, `open-library`, `cbl`, `isbndb` |
 | `biblivre.cataloging.isbn-lookup.api-key` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY` | vazio | Chave enviada ao provedor (obrigatória para `isbndb`) |
 | `biblivre.cataloging.isbn-lookup.base-url` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_BASE_URL` | URL do provedor | Substitui a URL do provedor (proxy, testes). Só pode ser usada com um único provedor |
 | `biblivre.cataloging.isbn-lookup.connect-timeout` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_CONNECT_TIMEOUT` | `2s` | Tempo máximo para conectar |
@@ -27,7 +27,7 @@ Exemplo com Docker Compose:
 
 ```yaml
 environment:
-  BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER: google-books,open-library
+  BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER: google-books,open-library,cbl
   BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY: ${GOOGLE_BOOKS_API_KEY}
 ```
 
@@ -40,7 +40,7 @@ Cada falha de provedor fica no log, mesmo quando o seguinte resolve a consulta:
 - `WARN ISBN provider … failed`: o provedor está indisponível, demorou demais ou excedeu a cota. Costuma ser passageiro.
 - `ERROR ISBN provider … rejected the request; check its API key and the key's restrictions`: o provedor recusou a chave (por exemplo `API_KEY_IP_ADDRESS_BLOCKED`, `API_KEY_HTTP_REFERRER_BLOCKED` ou `API_KEY_INVALID`). Não se resolve sozinho: corrija a chave ou as restrições dela.
 
-Recomendação: `google-books,open-library`. O Open Library não usa chave, então continua respondendo se a chave do Google parar de valer.
+Recomendação: `google-books,open-library,cbl`. O Open Library e a CBL não usam chave, então a consulta continua se a chave do Google parar de valer. A CBL fica por último para cobrir ISBNs brasileiros que os outros não conhecem: o primeiro provedor que devolve um título encerra a consulta, e um registro curto da CBL impediria o Google ou o Open Library de completar os campos.
 
 ## Provedores
 
@@ -71,24 +71,32 @@ O plano Basic usa `https://api2.isbndb.com` (padrão). Os planos Premium e Pro u
 
 Sem chave, ou com uma chave recusada (HTTP 401/403, assinatura vencida), o log mostra `ERROR ISBN provider isbndb rejected the request`.
 
-Como há uma única `api-key`, o ISBNdb não pode ser combinado com `google-books` (cada um receberia a chave do outro). Combine-o com o Open Library, que não usa chave: `isbndb,open-library`. Com os planos Premium e Pro, que exigem `base-url`, o ISBNdb precisa ser o único provedor.
+Como há uma única `api-key`, o ISBNdb não pode ser combinado com `google-books` (cada um receberia a chave do outro). Combine-o com provedores que não usam chave: `isbndb,open-library,cbl`. Com os planos Premium e Pro, que exigem `base-url`, o ISBNdb precisa ser o único provedor.
 
 Traz edição, idioma, resumo (o HTML da sinopse é convertido em texto) e assuntos, mas não traz subtítulo separado nem local de publicação.
 
+### `cbl`
+
+Pesquisa pública de ISBN da [Câmara Brasileira do Livro](https://www.cblservicos.org.br/isbn/pesquisa/), a agência brasileira do ISBN. Não usa chave. A consulta é `POST /api/search/isbn`, com o ISBN no campo `q` e a busca restrita a `FormattedKey` e `RowKey` — o mesmo pedido da página pública.
+
+Cobre os ISBNs atribuídos no Brasil, inclusive registros recentes que ainda não aparecem no Google Books nem no Open Library. Não traz resumo nem número de páginas. Em registros antigos faltam com frequência autor, idioma e ano.
+
+O ano de publicação é o campo `Ano`. `Date` é a data em que o ISBN foi atribuído e não entra no registro. O assunto `Assunto não informado` ou `Não Utilizado` é ignorado. Quando `Profissoes` tem um item para cada nome em `Authors`, a função vai para a menção de responsabilidade (245 $c); 100 e 700 ficam só com o nome, na ordem devolvida. Se as duas listas tiverem tamanhos diferentes, a função é omitida. Havendo vários idiomas, só o primeiro que tem código ISO 639-2/B vai para 041 (por exemplo `português (Brasil)` vira `por`); nomes sem código bibliográfico, como Nheengatu e Libras, são ignorados. Coleção (`Colection`), formato (`Veiculacao`) e países (`Countries`) não são copiados: os países não são o local de publicação.
+
 ## Campos MARC21 preenchidos
 
-| Campo | Conteúdo | Google Books | Open Library | ISBNdb |
-|---|---|---|---|---|
-| 020 $a | ISBN (ISBN-13 do provedor quando houver) | sim | sim | sim |
-| 041 $a | Idioma (ISO 639-2/B, ex.: `por`) | sim | — | sim |
-| 100 $a | Primeiro autor | sim | sim | sim |
-| 245 $a $b $c | Título, subtítulo, menção de responsabilidade | sim | sim | título e menção de responsabilidade |
-| 250 $a | Edição | — | — | sim |
-| 260 $a $b $c | Local, editora, ano | editora e ano | sim | editora e ano |
-| 300 $a | Número de páginas (`N p.`) | sim | sim | sim |
-| 520 $a | Resumo | sim | — | sim |
-| 650 $a | Assuntos (até 10, 2º indicador `4`) | sim | sim | sim |
-| 700 $a | Demais autores | sim | sim | sim |
+| Campo | Conteúdo | Google Books | Open Library | ISBNdb | CBL |
+|---|---|---|---|---|---|
+| 020 $a | ISBN (ISBN-13 do provedor quando houver) | sim | sim | sim | sim |
+| 041 $a | Idioma (ISO 639-2/B, ex.: `por`) | sim | — | sim | primeiro idioma reconhecido |
+| 100 $a | Primeiro autor | sim | sim | sim | primeiro nome |
+| 245 $a $b $c | Título, subtítulo, menção de responsabilidade | sim | sim | título e menção de responsabilidade | sim; a função entra em $c quando acompanha cada nome |
+| 250 $a | Edição | — | — | sim | — |
+| 260 $a $b $c | Local, editora, ano | editora e ano | sim | editora e ano | editora e ano (`Ano`) |
+| 300 $a | Número de páginas (`N p.`) | sim | sim | sim | — |
+| 520 $a | Resumo | sim | — | sim | — |
+| 650 $a | Assuntos (até 10, 2º indicador `4`) | sim | sim | sim | um assunto, quando informado |
+| 700 $a | Demais autores | sim | sim | sim | demais nomes |
 
 Os nomes de autor chegam na ordem direta ("George Orwell"). Ajuste para a forma de entrada da biblioteca ("Orwell, George") antes de salvar.
 
