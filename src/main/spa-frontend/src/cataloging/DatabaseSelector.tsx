@@ -21,6 +21,9 @@ const DatabaseSelector: FC<Props> = ({ value, onChange }) => {
 
   return (
     <EuiFormRow
+      // The default 400px row is too narrow for four labels with counts and
+      // truncates them; the button group itself keeps its natural width.
+      fullWidth
       label={
         <FormattedMessage
           defaultMessage='Base de dados'
