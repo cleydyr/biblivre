@@ -73,8 +73,13 @@ export function usePaginatedSearch(
     ),
     queryFn: () =>
       getCatalographicSearchResults(materialType, terms, searchMode, database),
-    enabled: options?.enabled && searchId === undefined,
+    // Stays enabled once the search has an id, so that invalidating it after
+    // a record is saved, deleted or moved runs the search again; the first
+    // page is served from this query. Each run creates a new server-side
+    // search, hence the staleTime against refetching on window focus.
+    enabled: options?.enabled,
     placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
   })
 
   useEffect(() => {
