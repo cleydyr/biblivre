@@ -1,0 +1,110 @@
+diff --git a/es/components/observer/use_observer.js b/es/components/observer/use_observer.js
+index 56300aa2e92183cda3c988a381c76cb88ea1924c..044bf8d1483af5f877e2cd05a052adfc928aadfc 100644
+--- a/es/components/observer/use_observer.js
++++ b/es/components/observer/use_observer.js
+@@ -39,9 +39,17 @@ export var useObserver = function useObserver(beginObserve) {
+     if (childNodeRef.current == null) {
+       throw new Error("".concat(componentNameRef.current, " did not receive a ref"));
+     }
++    // React 18 StrictMode runs this effect's cleanup (disconnecting the
++    // observer) and then re-runs the effect without calling the ref callback
++    // again, so reconnect here or the observer stays dead.
++    if (observerRef.current == null) {
++      var _beginObserveRef$curr2;
++      observerRef.current = (_beginObserveRef$curr2 = beginObserveRef.current(childNodeRef.current)) !== null && _beginObserveRef$curr2 !== void 0 ? _beginObserveRef$curr2 : null;
++    }
+     return function () {
+       var _observerRef$current;
+       (_observerRef$current = observerRef.current) === null || _observerRef$current === void 0 || _observerRef$current.disconnect();
++      observerRef.current = null;
+     };
+   }, []);
+   var updateChildNode = useCallback(function (ref) {
+diff --git a/lib/components/observer/use_observer.js b/lib/components/observer/use_observer.js
+index d587631be68fad48c6f56a40c61546f50e4b4fd5..c77e62b0fcb6d82b4f9e34246b2940f3a49a1d56 100644
+--- a/lib/components/observer/use_observer.js
++++ b/lib/components/observer/use_observer.js
+@@ -45,9 +45,17 @@ var useObserver = exports.useObserver = function useObserver(beginObserve) {
+     if (childNodeRef.current == null) {
+       throw new Error("".concat(componentNameRef.current, " did not receive a ref"));
+     }
++    // React 18 StrictMode runs this effect's cleanup (disconnecting the
++    // observer) and then re-runs the effect without calling the ref callback
++    // again, so reconnect here or the observer stays dead.
++    if (observerRef.current == null) {
++      var _beginObserveRef$curr2;
++      observerRef.current = (_beginObserveRef$curr2 = beginObserveRef.current(childNodeRef.current)) !== null && _beginObserveRef$curr2 !== void 0 ? _beginObserveRef$curr2 : null;
++    }
+     return function () {
+       var _observerRef$current;
+       (_observerRef$current = observerRef.current) === null || _observerRef$current === void 0 || _observerRef$current.disconnect();
++      observerRef.current = null;
+     };
+   }, []);
+   var updateChildNode = (0, _react.useCallback)(function (ref) {
+diff --git a/optimize/es/components/observer/use_observer.js b/optimize/es/components/observer/use_observer.js
+index 56300aa2e92183cda3c988a381c76cb88ea1924c..044bf8d1483af5f877e2cd05a052adfc928aadfc 100644
+--- a/optimize/es/components/observer/use_observer.js
++++ b/optimize/es/components/observer/use_observer.js
+@@ -39,9 +39,17 @@ export var useObserver = function useObserver(beginObserve) {
+     if (childNodeRef.current == null) {
+       throw new Error("".concat(componentNameRef.current, " did not receive a ref"));
+     }
++    // React 18 StrictMode runs this effect's cleanup (disconnecting the
++    // observer) and then re-runs the effect without calling the ref callback
++    // again, so reconnect here or the observer stays dead.
++    if (observerRef.current == null) {
++      var _beginObserveRef$curr2;
++      observerRef.current = (_beginObserveRef$curr2 = beginObserveRef.current(childNodeRef.current)) !== null && _beginObserveRef$curr2 !== void 0 ? _beginObserveRef$curr2 : null;
++    }
+     return function () {
+       var _observerRef$current;
+       (_observerRef$current = observerRef.current) === null || _observerRef$current === void 0 || _observerRef$current.disconnect();
++      observerRef.current = null;
+     };
+   }, []);
+   var updateChildNode = useCallback(function (ref) {
+diff --git a/optimize/lib/components/observer/use_observer.js b/optimize/lib/components/observer/use_observer.js
+index d587631be68fad48c6f56a40c61546f50e4b4fd5..c77e62b0fcb6d82b4f9e34246b2940f3a49a1d56 100644
+--- a/optimize/lib/components/observer/use_observer.js
++++ b/optimize/lib/components/observer/use_observer.js
+@@ -45,9 +45,17 @@ var useObserver = exports.useObserver = function useObserver(beginObserve) {
+     if (childNodeRef.current == null) {
+       throw new Error("".concat(componentNameRef.current, " did not receive a ref"));
+     }
++    // React 18 StrictMode runs this effect's cleanup (disconnecting the
++    // observer) and then re-runs the effect without calling the ref callback
++    // again, so reconnect here or the observer stays dead.
++    if (observerRef.current == null) {
++      var _beginObserveRef$curr2;
++      observerRef.current = (_beginObserveRef$curr2 = beginObserveRef.current(childNodeRef.current)) !== null && _beginObserveRef$curr2 !== void 0 ? _beginObserveRef$curr2 : null;
++    }
+     return function () {
+       var _observerRef$current;
+       (_observerRef$current = observerRef.current) === null || _observerRef$current === void 0 || _observerRef$current.disconnect();
++      observerRef.current = null;
+     };
+   }, []);
+   var updateChildNode = (0, _react.useCallback)(function (ref) {
+diff --git a/test-env/components/observer/use_observer.js b/test-env/components/observer/use_observer.js
+index d587631be68fad48c6f56a40c61546f50e4b4fd5..c77e62b0fcb6d82b4f9e34246b2940f3a49a1d56 100644
+--- a/test-env/components/observer/use_observer.js
++++ b/test-env/components/observer/use_observer.js
+@@ -45,9 +45,17 @@ var useObserver = exports.useObserver = function useObserver(beginObserve) {
+     if (childNodeRef.current == null) {
+       throw new Error("".concat(componentNameRef.current, " did not receive a ref"));
+     }
++    // React 18 StrictMode runs this effect's cleanup (disconnecting the
++    // observer) and then re-runs the effect without calling the ref callback
++    // again, so reconnect here or the observer stays dead.
++    if (observerRef.current == null) {
++      var _beginObserveRef$curr2;
++      observerRef.current = (_beginObserveRef$curr2 = beginObserveRef.current(childNodeRef.current)) !== null && _beginObserveRef$curr2 !== void 0 ? _beginObserveRef$curr2 : null;
++    }
+     return function () {
+       var _observerRef$current;
+       (_observerRef$current = observerRef.current) === null || _observerRef$current === void 0 || _observerRef$current.disconnect();
++      observerRef.current = null;
+     };
+   }, []);
+   var updateChildNode = (0, _react.useCallback)(function (ref) {
