@@ -40,7 +40,7 @@ function renderFlyout(props: { recordId?: number } = {}) {
 
   render(
     <EuiProvider>
-      <IntlProvider locale='pt-BR'>
+      <IntlProvider defaultLocale='pt-BR' locale='pt-BR'>
         <QueryClientProvider
           client={
             new QueryClient({ defaultOptions: { queries: { retry: false } } })

@@ -77,7 +77,7 @@ function renderEditor(json: object = {}) {
 
   render(
     <EuiProvider>
-      <IntlProvider locale='pt-BR'>
+      <IntlProvider defaultLocale='pt-BR' locale='pt-BR'>
         <Harness json={json} onChange={onChange} />
       </IntlProvider>
     </EuiProvider>,

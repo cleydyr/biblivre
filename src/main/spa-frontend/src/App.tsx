@@ -4,10 +4,12 @@ import { Route, Routes } from 'react-router-dom'
 import ReportApp from './administration/reports/ReportApp'
 import { ACTIONS } from './api-helpers/menu/constants'
 import useCheckMenuPermission from './api-helpers/menu/hooks'
+import CatalogingBibliographicPage from './cataloging/CatalogingBibliographicPage'
 import CirculationLendingPage from './circulation/lending'
 import CirculationReturnPage from './circulation/return'
 import FeatureFlag from './components/FeatureFlag'
 import {
+  CATALOGING_BIBLIOGRAPHIC_FEATURE,
   CIRCULATION_LENDING_PROTOTYPE_FEATURE,
   SEARCH_INTELLIGENT_FEATURE,
 } from './config/features'
@@ -69,6 +71,17 @@ const useAppRoutes = (): RouteObject[] => [
     path: 'record/:recordId',
     element: <BibliographicRecordPage />,
   },
+  useCheckedMenuRoute(
+    {
+      path: 'cataloging/bibliographic',
+      element: (
+        <FeatureFlag name={CATALOGING_BIBLIOGRAPHIC_FEATURE}>
+          <CatalogingBibliographicPage />
+        </FeatureFlag>
+      ),
+    },
+    ACTIONS.CATALOGING_BIBLIOGRAPHIC,
+  ),
   useCheckedMenuRoute(
     {
       path: 'circulation_user',
