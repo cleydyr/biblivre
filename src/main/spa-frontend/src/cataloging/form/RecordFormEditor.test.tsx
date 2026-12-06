@@ -51,7 +51,30 @@ const fields = [
     ],
     sortOrder: 650,
   },
+  {
+    material_type: ['book'],
+    datafield: '013',
+    collapsed: false,
+    repeatable: false,
+    subfields: [
+      {
+        subfield: 'a',
+        datafield: '013',
+        autocomplete_type: 'disabled',
+        collapsed: false,
+        repeatable: false,
+        sortOrder: 1,
+      },
+    ],
+    sortOrder: 13,
+  },
 ] as unknown as CataloguingFormField[]
+
+/** The header button that expands or collapses a field. */
+const fieldToggle = (name: RegExp) =>
+  screen
+    .getAllByRole('button', { name })
+    .find((button) => button.hasAttribute('aria-expanded'))
 
 const Harness = ({
   json,
@@ -133,5 +156,50 @@ describe('RecordFormEditor', () => {
     expect(
       screen.queryByRole('textbox', { name: /título principal/i }),
     ).not.toBeInTheDocument()
+  })
+
+  it('groups fields into cataloguing sections, title first', () => {
+    renderEditor()
+
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
+    ).toEqual(['Título e autoria', 'Números e classificação', 'Assuntos'])
+  })
+
+  it('opens core fields and collapses the others until they have values', () => {
+    renderEditor()
+
+    expect(fieldToggle(/título \(245\)/i)).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(fieldToggle(/controle de patentes/i)).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
+  it('opens a non-core field that already has a value', () => {
+    renderEditor({ '013': [{ a: ['BR123'] }] })
+
+    expect(fieldToggle(/controle de patentes/i)).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  })
+
+  it('opens every field that matches the filter', async () => {
+    renderEditor()
+
+    await userEvent.type(
+      screen.getByRole('searchbox', { name: 'Filtrar campos do formulário' }),
+      '013',
+    )
+
+    await screen.findByRole('heading', { name: 'Números e classificação' })
+    expect(fieldToggle(/controle de patentes/i)).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
   })
 })

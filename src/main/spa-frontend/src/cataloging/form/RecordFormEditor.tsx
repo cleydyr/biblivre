@@ -1,15 +1,25 @@
-import { EuiCallOut, EuiFieldSearch, EuiFlexGroup } from '@elastic/eui'
+import {
+  EuiCallOut,
+  EuiFieldSearch,
+  EuiFlexGroup,
+  EuiSpacer,
+  EuiTitle,
+  useGeneratedHtmlId,
+} from '@elastic/eui'
 import { useDeferredValue, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import DatafieldAccordion from './DatafieldAccordion'
 import { matchesFilter } from './labels'
+import { hasValues } from './model'
+import { groupIntoSections, isCoreField } from './sections'
 
 import type { Dispatch, FC } from 'react'
 
 import type { CataloguingFormField } from '../../cataloguing-form-fields/types'
 
 import type { RecordFormAction, RecordFormValues } from './model'
+import type { FormSection, FormSectionId } from './sections'
 
 type Props = {
   fields: CataloguingFormField[]
@@ -21,13 +31,28 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
   const { formatMessage } = useIntl()
   const [filter, setFilter] = useState('')
   const deferredFilter = useDeferredValue(filter)
+  const isFiltering = deferredFilter.trim() !== ''
 
-  const visibleFields = fields.filter((field) =>
-    matchesFilter(field, deferredFilter),
+  // Fields that had values when the form opened go first in their section.
+  // Fixed at mount so a field does not jump away while it is being typed in.
+  const [initiallyFilled] = useState(
+    () =>
+      new Set(
+        fields
+          .filter((field) =>
+            (values.datafields[field.datafield] ?? []).some(hasValues),
+          )
+          .map((field) => field.datafield),
+      ),
+  )
+
+  const sections = groupIntoSections(
+    fields.filter((field) => matchesFilter(field, deferredFilter)),
+    initiallyFilled,
   )
 
   return (
-    <EuiFlexGroup direction='column' gutterSize='s'>
+    <EuiFlexGroup direction='column' gutterSize='l'>
       <EuiFieldSearch
         fullWidth
         isClearable
@@ -42,7 +67,7 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
       />
-      {visibleFields.length === 0 && (
+      {sections.length === 0 && (
         <EuiCallOut
           announceOnMount
           iconType='magnify'
@@ -55,16 +80,112 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
           }
         />
       )}
-      {visibleFields.map((field) => (
-        <DatafieldAccordion
-          key={field.datafield}
+      {sections.map((section) => (
+        <FormSectionGroup
+          key={section.id}
           dispatch={dispatch}
-          field={field}
-          occurrences={values.datafields[field.datafield] ?? []}
+          isFiltering={isFiltering}
+          section={section}
+          values={values}
         />
       ))}
     </EuiFlexGroup>
   )
+}
+
+type SectionProps = {
+  section: FormSection
+  values: RecordFormValues
+  isFiltering: boolean
+  dispatch: Dispatch<RecordFormAction>
+}
+
+const FormSectionGroup: FC<SectionProps> = ({
+  section,
+  values,
+  isFiltering,
+  dispatch,
+}) => {
+  const headingId = useGeneratedHtmlId({ prefix: `form-section-${section.id}` })
+
+  return (
+    <section aria-labelledby={headingId}>
+      <EuiTitle size='xs'>
+        <h3 id={headingId}>
+          <SectionTitle id={section.id} />
+        </h3>
+      </EuiTitle>
+      <EuiSpacer size='s' />
+      <EuiFlexGroup direction='column' gutterSize='s'>
+        {section.fields.map((field) => (
+          <DatafieldAccordion
+            // Filtering narrows the list to a few fields, so show them open;
+            // the key remounts them when the filter is cleared. The values
+            // live in the form reducer, so nothing typed is lost.
+            key={`${field.datafield}-${isFiltering ? 'filtered' : 'all'}`}
+            dispatch={dispatch}
+            field={field}
+            isOpenByDefault={isFiltering || isCoreField(field)}
+            occurrences={values.datafields[field.datafield] ?? []}
+          />
+        ))}
+      </EuiFlexGroup>
+    </section>
+  )
+}
+
+const SectionTitle: FC<{ id: FormSectionId }> = ({ id }) => {
+  switch (id) {
+    case 'title':
+      return (
+        <FormattedMessage
+          defaultMessage='Título e autoria'
+          id='cataloging.form.section.title'
+        />
+      )
+    case 'publication':
+      return (
+        <FormattedMessage
+          defaultMessage='Edição e publicação'
+          id='cataloging.form.section.publication'
+        />
+      )
+    case 'description':
+      return (
+        <FormattedMessage
+          defaultMessage='Descrição física e série'
+          id='cataloging.form.section.description'
+        />
+      )
+    case 'numbers':
+      return (
+        <FormattedMessage
+          defaultMessage='Números e classificação'
+          id='cataloging.form.section.numbers'
+        />
+      )
+    case 'subjects':
+      return (
+        <FormattedMessage
+          defaultMessage='Assuntos'
+          id='cataloging.form.section.subjects'
+        />
+      )
+    case 'notes':
+      return (
+        <FormattedMessage
+          defaultMessage='Notas'
+          id='cataloging.form.section.notes'
+        />
+      )
+    case 'other':
+      return (
+        <FormattedMessage
+          defaultMessage='Entradas secundárias e outros'
+          id='cataloging.form.section.other'
+        />
+      )
+  }
 }
 
 export default RecordFormEditor

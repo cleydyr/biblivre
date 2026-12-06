@@ -27,10 +27,17 @@ import type { DatafieldOccurrence, RecordFormAction } from './model'
 type Props = {
   field: CataloguingFormField
   occurrences: DatafieldOccurrence[]
+  /** Whether the field starts expanded; it always does when it has values. */
+  isOpenByDefault: boolean
   dispatch: Dispatch<RecordFormAction>
 }
 
-const DatafieldAccordion: FC<Props> = ({ field, occurrences, dispatch }) => {
+const DatafieldAccordion: FC<Props> = ({
+  field,
+  occurrences,
+  isOpenByDefault,
+  dispatch,
+}) => {
   const { formatMessage } = useIntl()
   const tag = field.datafield
   const label = datafieldLabel(tag)
@@ -50,9 +57,9 @@ const DatafieldAccordion: FC<Props> = ({ field, occurrences, dispatch }) => {
       <EuiAccordion
         buttonContent={
           <EuiTitle size='xxs'>
-            <h3>
+            <h4>
               {label} <EuiTextColor color='subdued'>({tag})</EuiTextColor>
-            </h3>
+            </h4>
           </EuiTitle>
         }
         extraAction={
@@ -67,7 +74,7 @@ const DatafieldAccordion: FC<Props> = ({ field, occurrences, dispatch }) => {
           )
         }
         id={`cataloging-form-datafield-${tag}`}
-        initialIsOpen={!field.collapsed || filledCount > 0}
+        initialIsOpen={isOpenByDefault || filledCount > 0}
         paddingSize='s'
       >
         <EuiFlexGroup direction='column' gutterSize='s'>
