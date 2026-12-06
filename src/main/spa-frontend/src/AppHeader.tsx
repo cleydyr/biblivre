@@ -6,10 +6,15 @@ import {
   EuiHeader,
   EuiHeaderSection,
   EuiHeaderSectionItem,
+  EuiHeaderSectionItemButton,
+  EuiHorizontalRule,
   EuiIcon,
   EuiLink,
+  EuiPopover,
   EuiText,
   EuiToolTip,
+  useGeneratedHtmlId,
+  useIsWithinMaxBreakpoint,
 } from '@elastic/eui'
 import { Fragment, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -66,7 +71,15 @@ const AppHeader: FC<Props> = ({ isDarkMode, setIsDarkMode }) => {
 
   const activeSchema = schemas?.find((s) => s.schema === activeSchemaId)
 
+  // Below EUI's 'l' breakpoint (phones and portrait tablets) the right-hand
+  // items no longer fit next to the back link, so they collapse into a menu.
+  const isCompact = useIsWithinMaxBreakpoint('m')
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const menuPopoverId = useGeneratedHtmlId({ prefix: 'appHeaderMenu' })
+  const closeMenu = () => setIsMenuOpen(false)
+
   const handleAuthClick = () => {
+    closeMenu()
     if (loggedIn) {
       logout()
     } else {
@@ -74,12 +87,55 @@ const AppHeader: FC<Props> = ({ isDarkMode, setIsDarkMode }) => {
     }
   }
 
+  const openSchemaModal = () => {
+    closeMenu()
+    setIsSchemaModalOpen(true)
+  }
+
+  const toggleDarkMode = () => setIsDarkMode(!isDarkMode)
+
+  const hasSchemas = Boolean(schemas && schemas.length > 0)
+  const canChooseSchema = Boolean(schemas && schemas.length > 1)
+
+  const libraryHeading =
+    hasSchemas && (activeSchema || activeSchemaId) ? (
+      <LibraryHeading
+        name={activeSchema?.name ?? activeSchemaId}
+        subtitle={activeSchema?.subtitle}
+        subtitleMaxWidth={isCompact ? '100%' : '200px'}
+        titleSize='s'
+      />
+    ) : null
+
+  const chooseSchemaLabel = (
+    <FormattedMessage
+      defaultMessage='Escolher biblioteca'
+      id='app.header.schema.choose_library'
+    />
+  )
+
+  const authLabel = loggedIn ? (
+    <FormattedMessage defaultMessage='Sair' id='app.header.logout' />
+  ) : (
+    <FormattedMessage
+      defaultMessage='Entrar no sistema'
+      id='app.header.login'
+    />
+  )
+
+  const username = loggedIn ? (
+    <EuiText css={{ fontWeight: 500 }} size='s'>
+      {session.username}
+    </EuiText>
+  ) : null
+
   return (
     <Fragment>
       <EuiHeader>
-        <EuiHeaderSection side='left'>
-          <EuiHeaderSectionItem>
+        <EuiHeaderSection css={{ minWidth: 0 }} side='left'>
+          <EuiHeaderSectionItem css={{ minWidth: 0 }}>
             <EuiLink
+              css={{ minWidth: 0 }}
               href={getLegacyLibraryUrl(
                 schemas,
                 activeSchemaId,
@@ -87,81 +143,146 @@ const AppHeader: FC<Props> = ({ isDarkMode, setIsDarkMode }) => {
                 isBoundSchema,
               )}
             >
-              <EuiFlexGroup alignItems='center' gutterSize='s'>
+              <EuiFlexGroup
+                alignItems='center'
+                gutterSize='s'
+                responsive={false}
+                wrap={false}
+              >
                 <EuiIcon aria-hidden type='chevronSingleLeft' />
-                <FormattedMessage
-                  defaultMessage='Voltar para a interface clássica'
-                  id='app.header.back_to_legacy'
-                />
+                <span
+                  css={{
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <FormattedMessage
+                    defaultMessage='Voltar para a interface clássica'
+                    id='app.header.back_to_legacy'
+                  />
+                </span>
               </EuiFlexGroup>
             </EuiLink>
           </EuiHeaderSectionItem>
         </EuiHeaderSection>
-        <EuiHeaderSection side='right'>
-          <EuiHeaderSectionItem>
-            <EuiFlexGroup alignItems='center' gutterSize='s' responsive={false}>
-              {schemas && schemas.length > 0 ? (
-                <EuiFlexGroup
-                  alignItems='center'
-                  gutterSize='xs'
-                  responsive={false}
-                >
-                  {activeSchema || activeSchemaId ? (
-                    <LibraryHeading
-                      name={activeSchema?.name ?? activeSchemaId}
-                      subtitle={activeSchema?.subtitle}
-                      subtitleMaxWidth='200px'
-                      titleSize='s'
-                    />
-                  ) : null}
-                  {schemas.length > 1 ? (
+        {isCompact ? (
+          <EuiHeaderSection side='right'>
+            <EuiHeaderSectionItem>
+              <EuiPopover
+                repositionOnScroll
+                anchorPosition='downRight'
+                aria-label={formatMessage(messages.headerMenuButton)}
+                button={
+                  <EuiHeaderSectionItemButton
+                    aria-controls={menuPopoverId}
+                    aria-expanded={isMenuOpen}
+                    aria-haspopup='true'
+                    aria-label={formatMessage(messages.headerMenuButton)}
+                    isLoading={isSessionPending || isLogoutPending}
+                    onClick={() => setIsMenuOpen((open) => !open)}
+                  >
+                    <EuiIcon aria-hidden type='menu' />
+                  </EuiHeaderSectionItemButton>
+                }
+                closePopover={closeMenu}
+                id={menuPopoverId}
+                isOpen={isMenuOpen}
+                panelPaddingSize='m'
+                panelProps={{
+                  css: { width: 'min(320px, calc(100vw - 16px))' },
+                }}
+              >
+                <EuiFlexGroup direction='column' gutterSize='s'>
+                  {libraryHeading}
+                  {canChooseSchema ? (
                     <EuiButtonEmpty
+                      css={{ alignSelf: 'flex-start' }}
+                      flush='left'
+                      iconType='database'
                       isLoading={isSchemasPending}
                       size='s'
-                      onClick={() => setIsSchemaModalOpen(true)}
+                      onClick={openSchemaModal}
                     >
-                      <FormattedMessage
-                        defaultMessage='Escolher biblioteca'
-                        id='app.header.schema.choose_library'
-                      />
+                      {chooseSchemaLabel}
                     </EuiButtonEmpty>
                   ) : null}
+                  {libraryHeading || canChooseSchema ? (
+                    <EuiHorizontalRule margin='xs' />
+                  ) : null}
+                  {username}
+                  <EuiButton
+                    fullWidth
+                    isLoading={isSessionPending || isLogoutPending}
+                    size='s'
+                    onClick={handleAuthClick}
+                  >
+                    {authLabel}
+                  </EuiButton>
+                  <EuiButtonEmpty
+                    css={{ alignSelf: 'flex-start' }}
+                    flush='left'
+                    iconType={isDarkMode ? 'sun' : 'moon'}
+                    size='s'
+                    onClick={toggleDarkMode}
+                  >
+                    {darkModeButtonLabel}
+                  </EuiButtonEmpty>
                 </EuiFlexGroup>
-              ) : null}
-              {loggedIn ? (
-                <EuiText css={{ fontWeight: 500 }} size='s'>
-                  {session.username}
-                </EuiText>
-              ) : null}
-              <EuiButton
-                isLoading={isSessionPending || isLogoutPending}
-                size='s'
-                onClick={handleAuthClick}
+              </EuiPopover>
+            </EuiHeaderSectionItem>
+          </EuiHeaderSection>
+        ) : (
+          <EuiHeaderSection side='right'>
+            <EuiHeaderSectionItem>
+              <EuiFlexGroup
+                alignItems='center'
+                gutterSize='s'
+                responsive={false}
               >
-                {loggedIn ? (
-                  <FormattedMessage
-                    defaultMessage='Sair'
-                    id='app.header.logout'
-                  />
-                ) : (
-                  <FormattedMessage
-                    defaultMessage='Entrar no sistema'
-                    id='app.header.login'
-                  />
-                )}
-              </EuiButton>
-            </EuiFlexGroup>
-          </EuiHeaderSectionItem>
-          <EuiHeaderSectionItem>
-            <EuiToolTip disableScreenReaderOutput content={darkModeButtonLabel}>
-              <EuiButtonIcon
-                aria-label={darkModeButtonLabel}
-                iconType={isDarkMode ? 'sun' : 'moon'}
-                onClick={() => setIsDarkMode(!isDarkMode)}
-              />
-            </EuiToolTip>
-          </EuiHeaderSectionItem>
-        </EuiHeaderSection>
+                {hasSchemas ? (
+                  <EuiFlexGroup
+                    alignItems='center'
+                    gutterSize='xs'
+                    responsive={false}
+                  >
+                    {libraryHeading}
+                    {canChooseSchema ? (
+                      <EuiButtonEmpty
+                        isLoading={isSchemasPending}
+                        size='s'
+                        onClick={openSchemaModal}
+                      >
+                        {chooseSchemaLabel}
+                      </EuiButtonEmpty>
+                    ) : null}
+                  </EuiFlexGroup>
+                ) : null}
+                {username}
+                <EuiButton
+                  isLoading={isSessionPending || isLogoutPending}
+                  size='s'
+                  onClick={handleAuthClick}
+                >
+                  {authLabel}
+                </EuiButton>
+              </EuiFlexGroup>
+            </EuiHeaderSectionItem>
+            <EuiHeaderSectionItem>
+              <EuiToolTip
+                disableScreenReaderOutput
+                content={darkModeButtonLabel}
+              >
+                <EuiButtonIcon
+                  aria-label={darkModeButtonLabel}
+                  iconType={isDarkMode ? 'sun' : 'moon'}
+                  onClick={toggleDarkMode}
+                />
+              </EuiToolTip>
+            </EuiHeaderSectionItem>
+          </EuiHeaderSection>
+        )}
       </EuiHeader>
       {schemas && schemas.length > 1 ? (
         <SchemaSelectionModal

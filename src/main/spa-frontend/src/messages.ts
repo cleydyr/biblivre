@@ -1,6 +1,10 @@
 import { defineMessages } from 'react-intl'
 
 export default defineMessages({
+  headerMenuButton: {
+    defaultMessage: 'Abrir menu da conta e da biblioteca',
+    id: 'app.header.menu_button',
+  },
   darkButtonDescription: {
     defaultMessage: 'Alternar entre modo claro e escuro',
     id: 'app.dark_mode.button-description',
