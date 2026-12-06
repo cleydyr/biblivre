@@ -174,14 +174,13 @@ function useBibliographicSearchColumns(
       ),
       actions: [
         {
-          name: (
-            <FormattedMessage
-              defaultMessage='Ver detalhes'
-              id='search.bibliographic.actions.details'
-            />
-          ),
+          name: formatMessage({
+            defaultMessage: 'Ver detalhes',
+            id: 'search.bibliographic.actions.details',
+          }),
           icon: 'folderOpen',
           type: 'icon',
+          isPrimary: true,
           onClick: onRecordDetailsClick,
           description: formatMessage({
             defaultMessage: 'Ver detalhes do registro',
