@@ -1,0 +1,181 @@
+import { EuiProvider } from '@elastic/eui'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { IntlProvider } from 'react-intl'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import * as catalogingApi from '../../api-helpers/cataloging'
+import * as searchApi from '../../api-helpers/search'
+import { ToastProvider } from '../../toasts/ToastProvider'
+
+import RecordEditorFlyout from './RecordEditorFlyout'
+
+import type { OpenResult } from '../../api-helpers/search/response-types'
+
+vi.mock('../../api-helpers/cataloging', () => ({
+  saveBibliographicRecord: vi.fn(),
+  convertBibliographicRecord: vi.fn(),
+}))
+
+vi.mock('../../api-helpers/search', () => ({
+  openBibliographicRecord: vi.fn(),
+}))
+
+const api = vi.mocked(catalogingApi)
+const openRecord = vi.mocked(searchApi.openBibliographicRecord)
+
+const existingRecord = {
+  id: 42,
+  title: 'Dom Casmurro',
+  material_type: 'book',
+  database: 'main',
+  marc: '245 10|aDom Casmurro',
+  json: { '245': [{ ind1: '1', ind2: '0', a: ['Dom Casmurro'] }] },
+} as unknown as OpenResult
+
+function renderFlyout(props: { recordId?: number } = {}) {
+  const onSaved = vi.fn()
+  const onClose = vi.fn()
+
+  render(
+    <EuiProvider>
+      <IntlProvider locale='pt-BR'>
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ToastProvider>
+            <RecordEditorFlyout
+              database='work'
+              onClose={onClose}
+              onSaved={onSaved}
+              {...props}
+            />
+          </ToastProvider>
+        </QueryClientProvider>
+      </IntlProvider>
+    </EuiProvider>,
+  )
+
+  return { onSaved, onClose }
+}
+
+function lastPayload(mock: ReturnType<typeof vi.fn>) {
+  return mock.mock.calls.at(-1)?.[0]
+}
+
+describe('RecordEditorFlyout', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    openRecord.mockResolvedValue({ success: true, data: existingRecord })
+    api.saveBibliographicRecord.mockResolvedValue({
+      success: true,
+      message: 'Registro incluído com sucesso',
+      data: existingRecord,
+    })
+  })
+
+  it('catalogues a new record from the form into the current database', async () => {
+    const { onSaved } = renderFlyout()
+
+    const title = await screen.findByRole('textbox', {
+      name: /título principal/i,
+    })
+    await userEvent.type(title, 'Iracema')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(existingRecord))
+
+    const payload = lastPayload(api.saveBibliographicRecord)
+    expect(payload).toMatchObject({
+      id: 0,
+      from: 'form',
+      materialType: 'book',
+      database: 'work',
+    })
+    expect(JSON.parse(payload.data)['245'][0].a).toEqual(['Iracema'])
+    expect(
+      await screen.findByText('Registro incluído com sucesso'),
+    ).toBeInTheDocument()
+  })
+
+  it('switches to the MARC tab through the server conversion and saves from it', async () => {
+    api.convertBibliographicRecord.mockResolvedValue({
+      success: true,
+      data: { ...existingRecord, marc: '245 10|aDom Casmurro (convertido)' },
+    })
+    renderFlyout({ recordId: 42 })
+
+    expect(await screen.findByDisplayValue('Dom Casmurro')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'MARC' }))
+
+    const marc = await screen.findByRole('textbox', {
+      name: 'Registro em MARC',
+    })
+    expect(marc).toHaveValue('245 10|aDom Casmurro (convertido)')
+    expect(lastPayload(api.convertBibliographicRecord)).toMatchObject({
+      id: 42,
+      from: 'form',
+      database: 'main',
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(lastPayload(api.saveBibliographicRecord)).toMatchObject({
+        id: 42,
+        from: 'marc',
+        data: '245 10|aDom Casmurro (convertido)',
+      }),
+    )
+  })
+
+  it('saves an existing record as a new one', async () => {
+    renderFlyout({ recordId: 42 })
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Salvar como novo' }),
+    )
+
+    await waitFor(() =>
+      expect(lastPayload(api.saveBibliographicRecord)).toMatchObject({
+        id: 0,
+        database: 'main',
+      }),
+    )
+  })
+
+  it('shows the server message when saving is refused', async () => {
+    api.saveBibliographicRecord.mockResolvedValue({
+      success: false,
+      message_level: 'warning',
+      message: 'Falha ao salvar o registro',
+    })
+    const { onSaved } = renderFlyout({ recordId: 42 })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
+
+    expect(
+      await screen.findByText('Falha ao salvar o registro'),
+    ).toBeInTheDocument()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('asks before discarding unsaved changes', async () => {
+    const { onClose } = renderFlyout({ recordId: 42 })
+
+    await userEvent.type(await screen.findByDisplayValue('Dom Casmurro'), '!')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(onClose).not.toHaveBeenCalled()
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Descartar alterações' }),
+    )
+
+    expect(onClose).toHaveBeenCalled()
+  })
+})
