@@ -115,7 +115,9 @@ const IndicatorSelects: FC<Props> = ({
   }
 
   return (
-    <EuiFlexGroup gutterSize='m' responsive={false}>
+    // Side by side on wider screens; stacked on phones, where two selects
+    // with long labels do not fit in one row.
+    <EuiFlexGroup gutterSize='m'>
       {indicators.map(({ indicator, options }) => {
         const index = indicator === 'ind1' ? 1 : 2
 

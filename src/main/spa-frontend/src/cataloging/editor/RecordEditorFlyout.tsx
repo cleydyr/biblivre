@@ -15,6 +15,7 @@ import {
   EuiTabs,
   EuiTitle,
   useGeneratedHtmlId,
+  useIsWithinBreakpoints,
 } from '@elastic/eui'
 import { Fragment, useCallback, useEffect, useReducer, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -244,6 +245,7 @@ const RecordEditor: FC<EditorProps> = ({
 }) => {
   const { formatMessage } = useIntl()
   const { showToast } = useToasts()
+  const isNarrow = useIsWithinBreakpoints(['xs', 's'])
 
   const [materialType, setMaterialType] = useState<CatalogingMaterialType>(
     toMaterialType(record?.material_type),
@@ -396,12 +398,47 @@ const RecordEditor: FC<EditorProps> = ({
 
   const isBusy = convert.isPending || save.isPending
 
+  const cancelButton = (
+    <EuiButtonEmpty iconType='cross' onClick={onRequestClose}>
+      <FormattedMessage
+        defaultMessage='Cancelar'
+        id='cataloging.editor.cancel'
+      />
+    </EuiButtonEmpty>
+  )
+
+  const saveAsNewButton = record && (
+    <EuiButton
+      fullWidth={isNarrow}
+      isDisabled={isBusy}
+      onClick={() => submit(true)}
+    >
+      <FormattedMessage
+        defaultMessage='Salvar como novo'
+        id='cataloging.editor.save_as_new'
+      />
+    </EuiButton>
+  )
+
+  const saveButton = (
+    <EuiButton
+      fill
+      fullWidth={isNarrow}
+      iconType='save'
+      isDisabled={convert.isPending}
+      isLoading={save.isPending}
+      onClick={() => submit(false)}
+    >
+      <FormattedMessage defaultMessage='Salvar' id='cataloging.editor.save' />
+    </EuiButton>
+  )
+
   return (
     <Fragment>
       <EuiFlyoutHeader hasBorder>
         <EuiFlexGroup alignItems='flexEnd' justifyContent='spaceBetween'>
           <EuiFlexItem>
-            <EuiTitle size='m'>
+            <EuiTitle size={isNarrow ? 's' : 'm'}>
               <h2 id={titleId}>
                 {record ? (
                   <FormattedMessage
@@ -485,40 +522,25 @@ const RecordEditor: FC<EditorProps> = ({
         )}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent='spaceBetween'>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty iconType='cross' onClick={onRequestClose}>
-              <FormattedMessage
-                defaultMessage='Cancelar'
-                id='cataloging.editor.cancel'
-              />
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup gutterSize='s' responsive={false}>
-              {record && (
-                <EuiButton isDisabled={isBusy} onClick={() => submit(true)}>
-                  <FormattedMessage
-                    defaultMessage='Salvar como novo'
-                    id='cataloging.editor.save_as_new'
-                  />
-                </EuiButton>
-              )}
-              <EuiButton
-                fill
-                iconType='save'
-                isDisabled={convert.isPending}
-                isLoading={save.isPending}
-                onClick={() => submit(false)}
-              >
-                <FormattedMessage
-                  defaultMessage='Salvar'
-                  id='cataloging.editor.save'
-                />
-              </EuiButton>
-            </EuiFlexGroup>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        {isNarrow ? (
+          // On phones the buttons stack full width, saving first, so the
+          // main action is the easiest to reach and none is pushed off.
+          <EuiFlexGroup direction='column' gutterSize='s'>
+            {saveButton}
+            {saveAsNewButton}
+            {cancelButton}
+          </EuiFlexGroup>
+        ) : (
+          <EuiFlexGroup justifyContent='spaceBetween'>
+            <EuiFlexItem grow={false}>{cancelButton}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiFlexGroup gutterSize='s' responsive={false}>
+                {saveAsNewButton}
+                {saveButton}
+              </EuiFlexGroup>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
       </EuiFlyoutFooter>
     </Fragment>
   )
