@@ -24,7 +24,7 @@ import BibliographicSearchResultsTable from './BibliographicSearchResultsTable'
 import { getPagination, isFirstResult, isLastResult } from './lib'
 import BibliographicRecordFlyout from './RecordFlyout'
 
-import type { ComponentProps, FC } from 'react'
+import type { ComponentProps, FC, ReactNode } from 'react'
 
 import type { RecordDatabase } from '../api-helpers/cataloging/types'
 import type { SearchResponse } from '../api-helpers/search/response-types'
@@ -48,6 +48,8 @@ type Props = {
   onPageChange: (page: number) => void
   /** Database searched; defaults to the main catalogue. */
   database?: RecordDatabase
+  /** Replaces the generic prompt shown when the search finds nothing. */
+  noResultsPrompt?: ReactNode
 } & Pick<
   ComponentProps<typeof BibliographicSearchResultsTable>,
   'recordActions' | 'renderSelectionActions'
@@ -67,6 +69,7 @@ const BibliographicSearchResults: FC<Props> = ({
   database = 'main',
   recordActions,
   renderSelectionActions,
+  noResultsPrompt,
 }) => {
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [excelExportError, setExcelExportError] = useState(false)
@@ -103,6 +106,10 @@ const BibliographicSearchResults: FC<Props> = ({
   }
 
   if (isSearchSuccess && searchResults?.success === false) {
+    if (noResultsPrompt) {
+      return noResultsPrompt
+    }
+
     return (
       <EuiEmptyPrompt
         body={

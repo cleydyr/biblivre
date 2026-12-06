@@ -230,4 +230,57 @@ describe('CatalogingBibliographicPage', () => {
       await screen.findByText('Registros movidos com sucesso'),
     ).toBeInTheDocument()
   })
+
+  it('starts with a prompt that lists the database', async () => {
+    renderPage()
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Encontre ou catalogue um registro',
+      }),
+    ).toBeInTheDocument()
+
+    const [startListAll] = screen.getAllByRole('button', {
+      name: 'Listar todos',
+    })
+    await userEvent.click(startListAll)
+
+    expect(await screen.findByText('Dom Casmurro')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', {
+        name: 'Encontre ou catalogue um registro',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says the trash is empty when it has no records', async () => {
+    search.getCatalographicSearchResults.mockResolvedValue({
+      success: false,
+    } as unknown as SearchResponse)
+    renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: /lixeira/i }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'A lixeira está vazia' }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers to catalogue a record when nothing is found', async () => {
+    search.getCatalographicSearchResults.mockResolvedValue({
+      success: false,
+    } as unknown as SearchResponse)
+    renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: /trabalho/i }))
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Nenhum registro encontrado na base Trabalho',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Catalogar um novo registro' }),
+    ).toBeInTheDocument()
+  })
 })

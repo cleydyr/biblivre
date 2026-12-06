@@ -10,6 +10,7 @@ import { usePaginatedSearch } from '../search/hooks'
 import RecordEditorFlyout from './editor/RecordEditorFlyout'
 import DatabaseSelector from './DatabaseSelector'
 import DeleteRecordModal from './DeleteRecordModal'
+import { NoRecordsPrompt, StartPrompt } from './EmptyStates'
 import MoveRecordsButton from './MoveRecordsButton'
 
 import type { DefaultItemAction } from '@elastic/eui'
@@ -129,12 +130,32 @@ const CatalogingBibliographicPage = () => {
             }}
           />
         </EuiPanel>
+        {!isQuerySubmittedOnce && (
+          <StartPrompt
+            database={database}
+            onListAll={() => {
+              setTerms(undefined)
+              setPage(0)
+              setSearchMode('list_all')
+              setQuerySubmittedOnce(true)
+            }}
+            onNewRecord={() => setEditor({})}
+          />
+        )}
         <BibliographicSearchResults
           database={database}
           isSearchError={search.isError}
           isSearchFetching={search.isFetching}
           isSearchSuccess={search.isSuccess}
           materialType={materialType}
+          noResultsPrompt={
+            <NoRecordsPrompt
+              database={database}
+              // Choosing a database without terms lists it too.
+              isListing={terms === undefined || searchMode === 'list_all'}
+              onNewRecord={() => setEditor({})}
+            />
+          }
           recordActions={recordActions}
           renderSelectionActions={(selectedRecords, clearSelection) => (
             <EuiFlexItem grow={false}>
