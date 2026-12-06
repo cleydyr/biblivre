@@ -178,4 +178,74 @@ describe('RecordEditorFlyout', () => {
 
     expect(onClose).toHaveBeenCalled()
   })
+
+  it.each([
+    ['Esc', () => userEvent.keyboard('{Escape}')],
+    [
+      'the close button',
+      () => userEvent.click(screen.getByRole('button', { name: /close/i })),
+    ],
+  ])('asks before %s discards unsaved changes', async (_, close) => {
+    const { onClose } = renderFlyout({ recordId: 42 })
+
+    await userEvent.type(await screen.findByDisplayValue('Dom Casmurro'), '!')
+    await close()
+
+    expect(
+      await screen.findByText('Descartar as alterações não salvas?'),
+    ).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Continuar editando' }),
+    )
+
+    expect(screen.getByDisplayValue('Dom Casmurro!')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('closes right away when nothing was changed', async () => {
+    const { onClose } = renderFlyout({ recordId: 42 })
+
+    await screen.findByDisplayValue('Dom Casmurro')
+    await userEvent.keyboard('{Escape}')
+
+    expect(onClose).toHaveBeenCalled()
+    expect(
+      screen.queryByText('Descartar as alterações não salvas?'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('warns before leaving the page with unsaved changes', async () => {
+    renderFlyout({ recordId: 42 })
+
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+
+      return event.defaultPrevented
+    }
+
+    await screen.findByDisplayValue('Dom Casmurro')
+    expect(unload()).toBe(false)
+
+    await userEvent.type(screen.getByDisplayValue('Dom Casmurro'), '!')
+    expect(unload()).toBe(true)
+  })
+
+  it('offers to retry when the record fails to load', async () => {
+    openRecord.mockRejectedValueOnce(new Error('offline'))
+    const { onClose } = renderFlyout({ recordId: 42 })
+
+    expect(
+      await screen.findByText('Não foi possível carregar o registro'),
+    ).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Tentar novamente' }),
+    )
+
+    expect(await screen.findByDisplayValue('Dom Casmurro')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })

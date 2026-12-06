@@ -16,7 +16,7 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui'
-import { Fragment, useCallback, useReducer, useState } from 'react'
+import { Fragment, useCallback, useEffect, useReducer, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import { LegacyRejectionError } from '../../api-helpers'
@@ -71,8 +71,25 @@ const RecordEditorFlyout: FC<Props> = ({
   onClose,
   onSaved,
 }) => {
+  const { formatMessage } = useIntl()
   const titleId = useGeneratedHtmlId({ prefix: 'record-editor' })
+  const discardTitleId = useGeneratedHtmlId({ prefix: 'discard-changes' })
   const isNew = recordId === undefined
+
+  // Unsaved edits are guarded here, so every way out (Esc, the close button,
+  // Cancelar) asks before discarding them.
+  const [isDirty, setDirty] = useState(false)
+  const [isConfirmingClose, setConfirmingClose] = useState(false)
+
+  useUnsavedChangesWarning(isDirty)
+
+  const requestClose = () => {
+    if (isDirty) {
+      setConfirmingClose(true)
+    } else {
+      onClose()
+    }
+  }
 
   const record = useOpenBibliographicRecord(recordId ?? NEW_RECORD_ID, {
     enabled: !isNew,
@@ -83,14 +100,44 @@ const RecordEditorFlyout: FC<Props> = ({
     if (record.isError || (record.isSuccess && !record.data.success)) {
       return (
         <EuiEmptyPrompt
+          actions={[
+            <EuiButton
+              key='retry'
+              color='danger'
+              iconType='refresh'
+              isLoading={record.isFetching}
+              onClick={() => record.refetch()}
+            >
+              <FormattedMessage
+                defaultMessage='Tentar novamente'
+                id='cataloging.editor.load_error.retry'
+              />
+            </EuiButton>,
+            <EuiButtonEmpty key='close' onClick={onClose}>
+              <FormattedMessage
+                defaultMessage='Fechar'
+                id='cataloging.editor.load_error.close'
+              />
+            </EuiButtonEmpty>,
+          ]}
           body={
-            <FormattedMessage
-              defaultMessage='Não foi possível carregar o registro para edição'
-              id='cataloging.editor.load_error'
-            />
+            <p>
+              <FormattedMessage
+                defaultMessage='Verifique sua conexão e tente novamente. Se o problema continuar, o registro pode ter sido excluído ou movido.'
+                id='cataloging.editor.load_error.body'
+              />
+            </p>
           }
           color='danger'
           iconType='error'
+          title={
+            <h2 id={titleId}>
+              <FormattedMessage
+                defaultMessage='Não foi possível carregar o registro'
+                id='cataloging.editor.load_error'
+              />
+            </h2>
+          }
         />
       )
     }
@@ -109,17 +156,67 @@ const RecordEditorFlyout: FC<Props> = ({
         formFields={formFields.data}
         record={loaded}
         titleId={titleId}
-        onClose={onClose}
+        onEdit={setDirty}
+        onRequestClose={requestClose}
         onSaved={onSaved}
       />
     )
   }
 
   return (
-    <EuiFlyout ownFocus aria-labelledby={titleId} size='l' onClose={onClose}>
+    <EuiFlyout
+      ownFocus
+      aria-labelledby={titleId}
+      size='l'
+      onClose={requestClose}
+    >
       {renderBody()}
+      {isConfirmingClose && (
+        <EuiConfirmModal
+          aria-labelledby={discardTitleId}
+          buttonColor='danger'
+          cancelButtonText={formatMessage({
+            defaultMessage: 'Continuar editando',
+            id: 'cataloging.editor.discard.cancel',
+          })}
+          confirmButtonText={formatMessage({
+            defaultMessage: 'Descartar alterações',
+            id: 'cataloging.editor.discard.confirm',
+          })}
+          defaultFocusedButton='cancel'
+          title={formatMessage({
+            defaultMessage: 'Descartar as alterações não salvas?',
+            id: 'cataloging.editor.discard.title',
+          })}
+          titleProps={{ id: discardTitleId }}
+          onCancel={() => setConfirmingClose(false)}
+          onConfirm={onClose}
+        >
+          <FormattedMessage
+            defaultMessage='As alterações feitas neste registro serão perdidas.'
+            id='cataloging.editor.discard.body'
+          />
+        </EuiConfirmModal>
+      )}
     </EuiFlyout>
   )
+}
+
+/** Asks the browser to confirm leaving the page while there are unsaved edits. */
+function useUnsavedChangesWarning(isDirty: boolean) {
+  useEffect(() => {
+    if (!isDirty) {
+      return
+    }
+
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+    }
+
+    window.addEventListener('beforeunload', warn)
+
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [isDirty])
 }
 
 type EditorProps = {
@@ -127,7 +224,9 @@ type EditorProps = {
   database: RecordDatabase
   formFields: CataloguingFormField[]
   titleId: string
-  onClose: () => void
+  /** Called with `true` once the record is edited. */
+  onEdit: (isDirty: boolean) => void
+  onRequestClose: () => void
   onSaved: (record: OpenResult) => void
 }
 
@@ -136,7 +235,8 @@ const RecordEditor: FC<EditorProps> = ({
   database,
   formFields,
   titleId,
-  onClose,
+  onEdit,
+  onRequestClose,
   onSaved,
 }) => {
   const { formatMessage } = useIntl()
@@ -152,14 +252,14 @@ const RecordEditor: FC<EditorProps> = ({
     withFormFields(fromMarcJson(record?.json), fields),
   )
   const [marc, setMarc] = useState(record?.marc ?? '')
-  const [isDirty, setDirty] = useState(false)
-  const [isConfirmingClose, setConfirmingClose] = useState(false)
-  const discardTitleId = useGeneratedHtmlId({ prefix: 'discard-changes' })
 
-  const editForm = useCallback((action: RecordFormAction) => {
-    setDirty(true)
-    dispatch(action)
-  }, [])
+  const editForm = useCallback(
+    (action: RecordFormAction) => {
+      onEdit(true)
+      dispatch(action)
+    },
+    [onEdit],
+  )
 
   const convert = useConvertBibliographicRecordMutation()
   const save = useSaveBibliographicRecordMutation()
@@ -214,7 +314,7 @@ const RecordEditor: FC<EditorProps> = ({
 
   const changeMaterialType = (next: CatalogingMaterialType) => {
     setMaterialType(next)
-    setDirty(true)
+    onEdit(true)
     dispatch({
       type: 'reset',
       values: withFormFields(
@@ -241,17 +341,11 @@ const RecordEditor: FC<EditorProps> = ({
         color: 'success',
         iconType: 'check',
       })
+      // Saved: nothing is left to lose, so closing must not ask.
+      onEdit(false)
       onSaved(response.data)
     } catch (error) {
       showError(error)
-    }
-  }
-
-  const requestClose = () => {
-    if (isDirty) {
-      setConfirmingClose(true)
-    } else {
-      onClose()
     }
   }
 
@@ -333,7 +427,7 @@ const RecordEditor: FC<EditorProps> = ({
           <MarcEditor
             value={marc}
             onChange={(value) => {
-              setDirty(true)
+              onEdit(true)
               setMarc(value)
             }}
           />
@@ -342,7 +436,7 @@ const RecordEditor: FC<EditorProps> = ({
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent='spaceBetween'>
           <EuiFlexItem grow={false}>
-            <EuiButtonEmpty iconType='cross' onClick={requestClose}>
+            <EuiButtonEmpty iconType='cross' onClick={onRequestClose}>
               <FormattedMessage
                 defaultMessage='Cancelar'
                 id='cataloging.editor.cancel'
@@ -375,32 +469,6 @@ const RecordEditor: FC<EditorProps> = ({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>
-      {isConfirmingClose && (
-        <EuiConfirmModal
-          aria-labelledby={discardTitleId}
-          buttonColor='danger'
-          cancelButtonText={formatMessage({
-            defaultMessage: 'Continuar editando',
-            id: 'cataloging.editor.discard.cancel',
-          })}
-          confirmButtonText={formatMessage({
-            defaultMessage: 'Descartar alterações',
-            id: 'cataloging.editor.discard.confirm',
-          })}
-          title={formatMessage({
-            defaultMessage: 'Descartar as alterações não salvas?',
-            id: 'cataloging.editor.discard.title',
-          })}
-          titleProps={{ id: discardTitleId }}
-          onCancel={() => setConfirmingClose(false)}
-          onConfirm={onClose}
-        >
-          <FormattedMessage
-            defaultMessage='As alterações feitas neste registro serão perdidas.'
-            id='cataloging.editor.discard.body'
-          />
-        </EuiConfirmModal>
-      )}
     </Fragment>
   )
 }
