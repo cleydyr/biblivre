@@ -159,7 +159,12 @@ describe('RecordEditorFlyout', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
 
     expect(
-      await screen.findByText('Falha ao salvar o registro'),
+      await screen.findByText('Não foi possível salvar o registro'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Falha ao salvar o registro Suas alterações continuam no editor.',
+      ),
     ).toBeInTheDocument()
     expect(onSaved).not.toHaveBeenCalled()
   })

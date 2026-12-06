@@ -280,16 +280,21 @@ const RecordEditor: FC<EditorProps> = ({
     database,
   })
 
-  const showError = (error: unknown) => {
+  // The title says what failed; the server's reason, when it gives one, and
+  // the reassurance that nothing typed was lost go underneath.
+  const showError = (title: string, error: unknown) => {
     showToast({
       id: `cataloging-editor-error-${Date.now()}`,
-      title:
-        error instanceof LegacyRejectionError
-          ? error.message
-          : formatMessage({
-              defaultMessage: 'Não foi possível concluir a operação',
-              id: 'cataloging.editor.error',
-            }),
+      title,
+      text: (
+        <p>
+          {error instanceof LegacyRejectionError && `${error.message} `}
+          <FormattedMessage
+            defaultMessage='Suas alterações continuam no editor.'
+            id='cataloging.editor.error.kept'
+          />
+        </p>
+      ),
       color: 'danger',
       iconType: 'error',
     })
@@ -316,7 +321,18 @@ const RecordEditor: FC<EditorProps> = ({
 
       setTab(next)
     } catch (error) {
-      showError(error)
+      showError(
+        next === 'marc'
+          ? formatMessage({
+              defaultMessage: 'Não foi possível abrir o registro em MARC',
+              id: 'cataloging.editor.error.to_marc',
+            })
+          : formatMessage({
+              defaultMessage: 'Não foi possível abrir o registro no formulário',
+              id: 'cataloging.editor.error.to_form',
+            }),
+        error,
+      )
     }
   }
 
@@ -368,7 +384,13 @@ const RecordEditor: FC<EditorProps> = ({
       onEdit(false)
       onSaved(response.data)
     } catch (error) {
-      showError(error)
+      showError(
+        formatMessage({
+          defaultMessage: 'Não foi possível salvar o registro',
+          id: 'cataloging.editor.error.save',
+        }),
+        error,
+      )
     }
   }
 
