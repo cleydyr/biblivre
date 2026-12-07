@@ -1,6 +1,6 @@
 import { EuiProvider } from '@elastic/eui'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IntlProvider } from 'react-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -216,6 +216,9 @@ describe('CatalogingBibliographicPage', () => {
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Principal' }),
     )
+    expect(
+      within(screen.getByRole('alertdialog')).getByText('Dom Casmurro'),
+    ).toBeInTheDocument()
     await userEvent.click(
       screen.getByRole('button', { name: 'Mover para Principal' }),
     )
@@ -282,5 +285,30 @@ describe('CatalogingBibliographicPage', () => {
     expect(
       screen.getByRole('button', { name: 'Catalogar um novo registro' }),
     ).toBeInTheDocument()
+  })
+
+  it('restores records from the trash', async () => {
+    cataloging.moveBibliographicRecords.mockResolvedValue({ success: true })
+    renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: /lixeira/i }))
+    await screen.findByText('Dom Casmurro')
+    await userEvent.click(screen.getAllByRole('checkbox')[1])
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Restaurar 1 registro para…' }),
+    )
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Principal' }),
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Restaurar para Principal' }),
+    )
+
+    await waitFor(() =>
+      expect(cataloging.moveBibliographicRecords).toHaveBeenCalledWith(
+        [42],
+        'main',
+      ),
+    )
   })
 })

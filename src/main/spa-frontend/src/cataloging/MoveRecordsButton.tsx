@@ -21,6 +21,8 @@ import type { FC } from 'react'
 import type { RecordDatabase } from '../api-helpers/cataloging/types'
 import type { BibliographicRecord } from '../api-helpers/search/response-types'
 
+const MAX_LISTED_TITLES = 5
+
 type Props = {
   selectedRecords: BibliographicRecord[]
   /** Database the records are listed in; it is not offered as a target. */
@@ -42,6 +44,12 @@ const MoveRecordsButton: FC<Props> = ({
   const move = useMoveBibliographicRecordsMutation()
 
   const count = selectedRecords.length
+  // Moving out of the trash is how a record is restored; say so.
+  const isRestoring = database === 'trash'
+  const listedTitles = selectedRecords
+    .slice(0, MAX_LISTED_TITLES)
+    .map((record) => record.title.trim())
+  const unlistedCount = count - listedTitles.length
 
   const confirm = async (destination: RecordDatabase) => {
     try {
@@ -94,11 +102,19 @@ const MoveRecordsButton: FC<Props> = ({
             size='s'
             onClick={() => setPopoverOpen((open) => !open)}
           >
-            <FormattedMessage
-              defaultMessage='Mover {count, plural, one {# registro} other {# registros}} para…'
-              id='cataloging.move.button'
-              values={{ count }}
-            />
+            {isRestoring ? (
+              <FormattedMessage
+                defaultMessage='Restaurar {count, plural, one {# registro} other {# registros}} para…'
+                id='cataloging.restore.button'
+                values={{ count }}
+              />
+            ) : (
+              <FormattedMessage
+                defaultMessage='Mover {count, plural, one {# registro} other {# registros}} para…'
+                id='cataloging.move.button'
+                values={{ count }}
+              />
+            )}
           </EuiButton>
         }
         closePopover={() => setPopoverOpen(false)}
@@ -132,26 +148,74 @@ const MoveRecordsButton: FC<Props> = ({
             id: 'cataloging.move.cancel',
           })}
           confirmButtonText={
-            <FormattedMessage
-              defaultMessage='Mover para {database}'
-              id='cataloging.move.confirm'
-              values={{ database: DATABASE_LABELS[target] }}
-            />
+            isRestoring ? (
+              <FormattedMessage
+                defaultMessage='Restaurar para {database}'
+                id='cataloging.restore.confirm'
+                values={{ database: DATABASE_LABELS[target] }}
+              />
+            ) : (
+              <FormattedMessage
+                defaultMessage='Mover para {database}'
+                id='cataloging.move.confirm'
+                values={{ database: DATABASE_LABELS[target] }}
+              />
+            )
           }
           isLoading={move.isPending}
-          title={formatMessage({
-            defaultMessage: 'Mover registros',
-            id: 'cataloging.move.title',
-          })}
+          title={
+            isRestoring
+              ? formatMessage({
+                  defaultMessage: 'Restaurar registros',
+                  id: 'cataloging.restore.title',
+                })
+              : formatMessage({
+                  defaultMessage: 'Mover registros',
+                  id: 'cataloging.move.title',
+                })
+          }
           titleProps={{ id: titleId }}
           onCancel={() => setTarget(null)}
           onConfirm={() => confirm(target)}
         >
-          <FormattedMessage
-            defaultMessage='Mover {count, plural, one {# registro} other {# registros}} para a base de dados {database}?'
-            id='cataloging.move.question'
-            values={{ count, database: <b>{DATABASE_LABELS[target]}</b> }}
-          />
+          <p>
+            {isRestoring ? (
+              <FormattedMessage
+                defaultMessage='Restaurar {count, plural, one {# registro} other {# registros}} para a base de dados {database}?'
+                id='cataloging.restore.question'
+                values={{ count, database: <b>{DATABASE_LABELS[target]}</b> }}
+              />
+            ) : (
+              <FormattedMessage
+                defaultMessage='Mover {count, plural, one {# registro} other {# registros}} para a base de dados {database}?'
+                id='cataloging.move.question'
+                values={{ count, database: <b>{DATABASE_LABELS[target]}</b> }}
+              />
+            )}
+          </p>
+          {/* Naming the records lets the cataloguer catch a wrong selection. */}
+          <ul>
+            {listedTitles.map((title, index) => (
+              // Titles can repeat and be empty; position is the key.
+              <li key={index}>
+                {title || (
+                  <FormattedMessage
+                    defaultMessage='(sem título)'
+                    id='cataloging.move.untitled'
+                  />
+                )}
+              </li>
+            ))}
+            {unlistedCount > 0 && (
+              <li>
+                <FormattedMessage
+                  defaultMessage='e mais {count, plural, one {# registro} other {# registros}}'
+                  id='cataloging.move.more'
+                  values={{ count: unlistedCount }}
+                />
+              </li>
+            )}
+          </ul>
         </EuiConfirmModal>
       )}
     </Fragment>
