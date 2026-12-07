@@ -17,7 +17,14 @@ import {
   useGeneratedHtmlId,
   useIsWithinBreakpoints,
 } from '@elastic/eui'
-import { Fragment, useCallback, useEffect, useReducer, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useState,
+} from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import { LegacyRejectionError } from '../../api-helpers'
@@ -258,6 +265,11 @@ const RecordEditor: FC<EditorProps> = ({
   // the field until it is filled in.
   const [showTitleError, setShowTitleError] = useState(false)
   const titleInputId = useGeneratedHtmlId({ prefix: 'record-title' })
+  // A stable value keeps every form field from re-rendering on each keystroke.
+  const titleValidation = useMemo(
+    () => ({ showError: showTitleError, inputId: titleInputId }),
+    [showTitleError, titleInputId],
+  )
   const marcInputId = useGeneratedHtmlId({ prefix: 'record-marc' })
   const [values, dispatch] = useReducer(recordFormReducer, undefined, () =>
     withFormFields(fromMarcJson(record?.json), fields),
@@ -502,9 +514,7 @@ const RecordEditor: FC<EditorProps> = ({
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         {tab === 'form' ? (
-          <TitleValidationContext.Provider
-            value={{ showError: showTitleError, inputId: titleInputId }}
-          >
+          <TitleValidationContext.Provider value={titleValidation}>
             <RecordFormEditor
               dispatch={editForm}
               fields={visibleFields}
