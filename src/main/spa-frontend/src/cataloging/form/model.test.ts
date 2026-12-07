@@ -7,6 +7,7 @@ import {
   marcHasTitle,
   recordFormReducer,
   toMarcJson,
+  withFilledFields,
   withFormFields,
 } from './model'
 
@@ -145,5 +146,24 @@ describe('cataloguing form model', () => {
     ['', false],
   ])('finds a title proper in MARC %j: %s', (marc, expected) => {
     expect(marcHasTitle(`000 00000nam\n${marc}`)).toBe(expected)
+  })
+
+  it('keeps filled fields on screen that the material does not list', () => {
+    const editionField = field({ datafield: '250', sortOrder: 250 })
+    const values = {
+      controlfields: {},
+      datafields: {
+        '250': [{ subfields: { a: ['2. ed.'] } }],
+        '650': [{ subfields: { a: [''] } }],
+      },
+    }
+
+    expect(
+      withFilledFields(
+        [titleField],
+        [titleField, editionField, subjectField],
+        values,
+      ).map((f) => f.datafield),
+    ).toEqual(['245', '250'])
   })
 })

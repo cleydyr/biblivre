@@ -168,6 +168,32 @@ export function getFormFieldsForMaterial(
     .sort((a, b) => a.sortOrder - b.sortOrder)
 }
 
+/**
+ * The material's fields plus any other form field that has values. Changing
+ * the material type keeps values in fields the new type does not list, and
+ * saving keeps them, so they must stay on screen rather than vanish.
+ */
+export function withFilledFields(
+  materialFields: CataloguingFormField[],
+  allFields: CataloguingFormField[],
+  values: RecordFormValues,
+): CataloguingFormField[] {
+  const shown = new Set(materialFields.map((field) => field.datafield))
+  const filled = allFields.filter(
+    (field) =>
+      !shown.has(field.datafield) &&
+      (values.datafields[field.datafield] ?? []).some(hasValues),
+  )
+
+  if (filled.length === 0) {
+    return materialFields
+  }
+
+  return [...materialFields, ...filled].sort(
+    (a, b) => a.sortOrder - b.sortOrder,
+  )
+}
+
 export function getIndicatorOptions(
   field: CataloguingFormField,
   indicator: Indicator,

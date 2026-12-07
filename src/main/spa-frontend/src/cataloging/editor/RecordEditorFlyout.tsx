@@ -39,6 +39,7 @@ import {
   marcHasTitle,
   recordFormReducer,
   toMarcJson,
+  withFilledFields,
   withFormFields,
 } from '../form/model'
 import RecordFormEditor from '../form/RecordFormEditor'
@@ -262,6 +263,7 @@ const RecordEditor: FC<EditorProps> = ({
     withFormFields(fromMarcJson(record?.json), fields),
   )
   const [marc, setMarc] = useState(record?.marc ?? '')
+  const visibleFields = withFilledFields(fields, formFields, values)
 
   const editForm = useCallback(
     (action: RecordFormAction) => {
@@ -505,7 +507,7 @@ const RecordEditor: FC<EditorProps> = ({
           >
             <RecordFormEditor
               dispatch={editForm}
-              fields={fields}
+              fields={visibleFields}
               values={values}
             />
           </TitleValidationContext.Provider>
