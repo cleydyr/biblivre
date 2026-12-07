@@ -14,11 +14,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import biblivre.administration.setup.State;
+import biblivre.cataloging.TabFieldsBO;
+import biblivre.circulation.user.UserFieldBO;
 import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.RequestParserHelper;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
+import biblivre.core.schemas.SchemaBO;
+import biblivre.core.translations.TranslationBO;
+import biblivre.core.translations.TranslationsMap;
 import biblivre.core.utils.Constants;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
@@ -198,6 +203,126 @@ class SchemaServletTest {
         } finally {
             State.LOCKED.set(wasLocked);
         }
+    }
+
+    @Test
+    void doGet_servesTranslationsOfTheRequestLibrary() throws Exception {
+        SchemaThreadLocal.setSchema("mylibrary");
+        TranslationBO translationBO = translationBOServing("mylibrary");
+        SchemaServlet servlet = staticServlet(translationBO, mock(SchemaBO.class));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        servlet.doGet(staticRequest("mylibrary.pt-BR.123.i18n.js", null), response);
+
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+        assertEquals("translations", response.getContentAsString());
+        verify(translationBO).get("pt-BR");
+    }
+
+    @Test
+    void doGet_servesTranslationsOfAnotherLoadedLibraryWhenNoLibraryIsBound() throws Exception {
+        // Script URLs carry no library segment, so the request itself resolves to global.
+        SchemaThreadLocal.setSchema(Constants.GLOBAL_SCHEMA);
+        TranslationBO translationBO = translationBOServing("mylibrary");
+        SchemaBO schemaBO = mock(SchemaBO.class);
+        when(schemaBO.isLoaded("mylibrary")).thenReturn(true);
+        SchemaServlet servlet = staticServlet(translationBO, schemaBO);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        servlet.doGet(staticRequest("mylibrary.pt-BR.123.i18n.js", null), response);
+
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+        verify(translationBO).get("pt-BR");
+    }
+
+    @Test
+    void doGet_returnsNotFoundForAnUnknownLibrary() throws Exception {
+        SchemaThreadLocal.setSchema(Constants.GLOBAL_SCHEMA);
+        TranslationBO translationBO = mock(TranslationBO.class);
+        UserFieldBO userFieldBO = mock(UserFieldBO.class);
+        TabFieldsBO tabFieldsBO = mock(TabFieldsBO.class);
+        SchemaServlet servlet = staticServlet(translationBO, mock(SchemaBO.class));
+        servlet.setUserFields(userFieldBO);
+        servlet.setTabFieldsBO(tabFieldsBO);
+
+        for (String fileName :
+                List.of(
+                        "missing.pt-BR.123.i18n.js",
+                        "missing.circulation.123.user_fields.js",
+                        "missing.cataloging.biblio.123.form.js")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            servlet.doGet(staticRequest(fileName, null), response);
+
+            assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus(), fileName);
+        }
+        verifyNoInteractions(translationBO, userFieldBO, tabFieldsBO);
+        assertEquals(Constants.GLOBAL_SCHEMA, SchemaThreadLocal.get());
+    }
+
+    @Test
+    void doGet_returnsNotFoundForAnotherLibraryOnABoundHost() throws Exception {
+        SchemaThreadLocal.setSchema("mylibrary");
+        TranslationBO translationBO = mock(TranslationBO.class);
+        SchemaBO schemaBO = mock(SchemaBO.class);
+        when(schemaBO.isLoaded("otherlibrary")).thenReturn(true);
+        SchemaServlet servlet = staticServlet(translationBO, schemaBO);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        servlet.doGet(staticRequest("otherlibrary.pt-BR.123.i18n.js", "mylibrary"), response);
+
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
+        verifyNoInteractions(translationBO);
+    }
+
+    @Test
+    void doGet_returnsNotFoundForAMalformedFileName() throws Exception {
+        SchemaThreadLocal.setSchema("mylibrary");
+        TranslationBO translationBO = mock(TranslationBO.class);
+        TabFieldsBO tabFieldsBO = mock(TabFieldsBO.class);
+        SchemaServlet servlet = staticServlet(translationBO, mock(SchemaBO.class));
+        servlet.setTabFieldsBO(tabFieldsBO);
+
+        for (String fileName : List.of("mylibrary.i18n.js", "mylibrary.form.js")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            servlet.doGet(staticRequest(fileName, null), response);
+
+            assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus(), fileName);
+        }
+        verifyNoInteractions(translationBO, tabFieldsBO);
+    }
+
+    private static TranslationBO translationBOServing(String schema) {
+        TranslationsMap translationsMap = mock(TranslationsMap.class);
+        when(translationsMap.toJavascriptString()).thenReturn("translations");
+        TranslationBO translationBO = mock(TranslationBO.class);
+        when(translationBO.get("pt-BR"))
+                .thenAnswer(
+                        invocation -> {
+                            assertEquals(schema, SchemaThreadLocal.get());
+                            return translationsMap;
+                        });
+        return translationBO;
+    }
+
+    private static SchemaServlet staticServlet(TranslationBO translationBO, SchemaBO schemaBO)
+            throws Exception {
+        SchemaServlet servlet = new SchemaServlet();
+        servlet.setTranslationBO(translationBO);
+        servlet.setSchemaBO(schemaBO);
+        servlet.init(new MockServletConfig(new MockServletContext()));
+        return servlet;
+    }
+
+    private static MockHttpServletRequest staticRequest(String fileName, String boundSchema) {
+        String path = "/static/scripts/" + fileName;
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setServletPath(path);
+        if (boundSchema != null) {
+            request.addHeader(SchemaUtil.BOUND_SCHEMA_HEADER, boundSchema);
+        }
+        return request;
     }
 
     private static SchemaServlet servletWithNamedDispatcher(RequestDispatcher requestDispatcher)
