@@ -31,6 +31,7 @@ import biblivre.core.auth.AuthorizationPoints;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.file.DiskFile;
 import biblivre.core.file.HttpFileSender;
+import biblivre.core.schemas.SchemaBO;
 import biblivre.core.translations.LanguageBO;
 import biblivre.core.translations.TranslationBO;
 import biblivre.core.utils.Constants;
@@ -70,6 +71,8 @@ public class SchemaServlet extends HttpServlet {
     private TranslationBO translationBO;
 
     private ConfigurationBO configurationBO;
+
+    private SchemaBO schemaBO;
 
     private RequestParserHelper requestParserHelper;
 
@@ -276,7 +279,15 @@ public class SchemaServlet extends HttpServlet {
             String filename = StringUtils.substringAfterLast(path, "/");
             String[] params = StringUtils.split(filename, ".");
 
+            // <schema>.<language>[.<n>].i18n.js, <schema>.circulation[.<n>].user_fields.js and
+            // <schema>.cataloging.<record type>[.<n>].form.js, as written by JavascriptCache.
             String schema = params[0];
+
+            if (params.length < 4 || !isServableSchema(request, schema)) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+
+                return;
+            }
 
             IFCacheableJavascript javascript;
 
@@ -314,6 +325,23 @@ public class SchemaServlet extends HttpServlet {
                 };
 
         forwardToDispatcherServlet(wrapped, response);
+    }
+
+    /**
+     * Whether a cached script may be built for the library named in its file name.
+     *
+     * <p>The script URLs carry no library segment, so without a bound host the request itself
+     * resolves to the global schema and any loaded library may be served. On a bound host only that
+     * library may be served. An unknown name would otherwise become the connection's {@code
+     * search_path} and fail on the missing {@code translations} table.
+     */
+    private boolean isServableSchema(HttpServletRequest request, String schema) {
+        if (schema.equals(SchemaThreadLocal.get())) {
+            return true;
+        }
+
+        return StringUtils.isBlank(SchemaUtil.extractBoundSchema(request))
+                && schemaBO.isLoaded(schema);
     }
 
     private void forwardToDispatcherServlet(
@@ -377,6 +405,11 @@ public class SchemaServlet extends HttpServlet {
     @Autowired
     public void setConfigurationBO(ConfigurationBO configurationBO) {
         this.configurationBO = configurationBO;
+    }
+
+    @Autowired
+    public void setSchemaBO(SchemaBO schemaBO) {
+        this.schemaBO = schemaBO;
     }
 
     @Autowired
