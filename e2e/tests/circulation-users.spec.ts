@@ -90,7 +90,7 @@ async function clickRowAction(
   row: Locator,
   actionName: string,
 ) {
-  await row.getByRole('button', { name: /^All actions/ }).click()
+  await row.getByRole('button', { name: /^Todas as ações/ }).click()
   await page.getByRole('menuitem', { name: actionName, exact: true }).click()
 }
 
