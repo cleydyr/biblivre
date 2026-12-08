@@ -41,7 +41,7 @@
 		<webapp.dir>${basedir}/src/main/webapp</webapp.dir>
 		<error-prone.version>2.53.0</error-prone.version>
 		<maven.compiler.release>25</maven.compiler.release>
-		<openpdf.version>2.4.0</openpdf.version>
+		<openpdf.version>2.4.1</openpdf.version>
 		<tomcat.version>11.0.29</tomcat.version>
 		<skip.yarn>false</skip.yarn>
 	</properties>
