@@ -18,7 +18,7 @@ import org.marc4j.marc.Record;
 
 class IsbnLookupServiceTest {
 
-    private static final class FakeProvider implements IsbnMetadataProvider {
+    private static class FakeProvider implements IsbnMetadataProvider {
         private final String name;
         private final Function<String, Optional<Record>> answer;
         private final AtomicReference<String> lastIsbn = new AtomicReference<>();
@@ -276,5 +276,43 @@ class IsbnLookupServiceTest {
                                                         isbn -> Optional.empty()))));
 
         assertTrue(exception.getMessage().contains("base-url"));
+    }
+
+    @Test
+    void misconfiguredProvider_failsAtStartup() {
+        IsbnMetadataProvider misconfigured =
+                new FakeProvider("http", isbn -> Optional.empty()) {
+                    @Override
+                    public Optional<String> configurationError() {
+                        return Optional.of("needs a URL");
+                    }
+                };
+
+        IllegalStateException exception =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> new IsbnLookupService(properties("http"), List.of(misconfigured)));
+
+        assertEquals("needs a URL", exception.getMessage());
+    }
+
+    @Test
+    void misconfiguredProviderNotInUse_isIgnored() {
+        IsbnMetadataProvider misconfigured =
+                new FakeProvider("http", isbn -> Optional.empty()) {
+                    @Override
+                    public Optional<String> configurationError() {
+                        return Optional.of("needs a URL");
+                    }
+                };
+
+        IsbnLookupService service =
+                new IsbnLookupService(
+                        properties("open-library"),
+                        List.of(
+                                misconfigured,
+                                new FakeProvider("open-library", isbn -> Optional.empty())));
+
+        assertTrue(service.isEnabled());
     }
 }

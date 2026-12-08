@@ -134,6 +134,12 @@ public class IsbnLookupService {
                                 + byName.keySet());
             }
 
+            provider.configurationError()
+                    .ifPresent(
+                            error -> {
+                                throw new IllegalStateException(error);
+                            });
+
             resolved.add(provider);
         }
 
