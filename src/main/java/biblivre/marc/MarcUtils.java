@@ -272,7 +272,7 @@ public class MarcUtils {
             // written, so a missing value is not an error.
             String recordLength = pLeader.substring(0, 5);
 
-            if (recordLength.chars().allMatch(Character::isDigit)) {
+            if (StringUtils.isNumeric(recordLength)) {
                 leader.setRecordLength(Integer.parseInt(recordLength));
             }
 
