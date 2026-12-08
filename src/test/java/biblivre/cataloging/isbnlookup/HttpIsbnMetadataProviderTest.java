@@ -103,6 +103,20 @@ class HttpIsbnMetadataProviderTest {
     }
 
     @Test
+    void lookup_leaderWithBlankRecordLength_isRead() {
+        server.respond(
+                200,
+                response(
+                        "000      nam a22     4a 4500\n"
+                                + "020 __ |a 9788583110149\n"
+                                + "245 10 |a Um título"));
+
+        Record record = provider().lookup("9788583110149").orElseThrow();
+
+        assertEquals(List.of("Um título"), values(record, "245", 'a'));
+    }
+
+    @Test
     void lookup_readsIndicators() {
         server.respond(200, CANDOMBLE);
 

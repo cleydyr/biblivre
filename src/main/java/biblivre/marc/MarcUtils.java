@@ -268,7 +268,13 @@ public class MarcUtils {
             leader.setSubfieldCodeLength(2);
             leader.setImplDefined2(pLeader.substring(17, 20).toCharArray());
             leader.setEntryMap(pLeader.substring(20).toCharArray());
-            leader.setRecordLength(Integer.parseInt(pLeader.substring(0, 5)));
+            // Some sources leave the record length blank; it is recomputed when the record is
+            // written, so a missing value is not an error.
+            String recordLength = pLeader.substring(0, 5);
+
+            if (recordLength.chars().allMatch(Character::isDigit)) {
+                leader.setRecordLength(Integer.parseInt(recordLength));
+            }
 
         } else {
             leader = MarcUtils.createBasicLeader(materialType, status);
