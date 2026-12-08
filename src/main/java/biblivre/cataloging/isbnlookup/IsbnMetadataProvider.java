@@ -15,6 +15,14 @@ public interface IsbnMetadataProvider {
     String name();
 
     /**
+     * Why this provider cannot work with the current configuration, or empty when it can. Checked
+     * at startup for the providers named in the configuration.
+     */
+    default Optional<String> configurationError() {
+        return Optional.empty();
+    }
+
+    /**
      * Looks up a book by ISBN.
      *
      * @param isbn a normalized, checksum-valid ISBN-10 or ISBN-13 (digits, plus a trailing {@code

@@ -15,9 +15,10 @@ A funcionalidade vem **desabilitada**. Ela é configurada por servidor, em `appl
 
 | Propriedade | Variável de ambiente | Padrão | Descrição |
 |---|---|---|---|
-| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, ou um ou mais provedores separados por vírgula, consultados em ordem (ex.: `google-books,open-library,cbl`). Disponíveis: `google-books`, `open-library`, `cbl`, `isbndb` |
+| `biblivre.cataloging.isbn-lookup.provider` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_PROVIDER` | `none` | `none`, ou um ou mais provedores separados por vírgula, consultados em ordem (ex.: `google-books,open-library,cbl`). Disponíveis: `google-books`, `open-library`, `cbl`, `isbndb`, `http` |
 | `biblivre.cataloging.isbn-lookup.api-key` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_API_KEY` | vazio | Chave enviada ao provedor (obrigatória para `isbndb`) |
 | `biblivre.cataloging.isbn-lookup.base-url` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_BASE_URL` | URL do provedor | Substitui a URL do provedor (proxy, testes). Só pode ser usada com um único provedor |
+| `biblivre.cataloging.isbn-lookup.http-base-url` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_HTTP_BASE_URL` | vazio | URL do serviço consultado pelo provedor `http` (obrigatória para ele). Vale só para esse provedor, então pode ser combinada com os demais |
 | `biblivre.cataloging.isbn-lookup.connect-timeout` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_CONNECT_TIMEOUT` | `2s` | Tempo máximo para conectar |
 | `biblivre.cataloging.isbn-lookup.read-timeout` | `BIBLIVRE_CATALOGING_ISBN_LOOKUP_READ_TIMEOUT` | `5s` | Tempo máximo para a resposta |
 
@@ -83,6 +84,26 @@ Cobre os ISBNs atribuídos no Brasil, inclusive registros recentes que ainda nã
 
 O ano de publicação é o campo `Ano`. `Date` é a data em que o ISBN foi atribuído e não entra no registro. O assunto `Assunto não informado` ou `Não Utilizado` é ignorado. Quando `Profissoes` tem um item para cada nome em `Authors`, a função vai para a menção de responsabilidade (245 $c); 100 e 700 ficam só com o nome, na ordem devolvida. Se as duas listas tiverem tamanhos diferentes, a função é omitida. Havendo vários idiomas, só o primeiro que tem código ISO 639-2/B vai para 041 (por exemplo `português (Brasil)` vira `por`); nomes sem código bibliográfico, como Nheengatu e Libras, são ignorados. Coleção (`Colection`), formato (`Veiculacao`) e países (`Countries`) não são copiados: os países não são o local de publicação.
 
+### `http`
+
+Um serviço HTTP próprio que devolve registros MARC21 completos, por exemplo um intermediário para o catálogo de outra biblioteca. Não tem endereço padrão: informe-o em `BIBLIVRE_CATALOGING_ISBN_LOOKUP_HTTP_BASE_URL` (ex.: `http://localhost:8099`). Sem ele, a aplicação não inicia quando `http` está na lista de provedores.
+
+A consulta é `GET {url}/isbn/{isbn}`. A resposta é um JSON com a lista `resultados`; cada item traz o registro em `marc`, um campo por linha:
+
+```json
+{
+  "resultados": [
+    {
+      "marc": "000 00798cam a22002657  4500\n020 __ |a 9788534704236 (broch.)\n100 1_ |a Maurício, George.\n245 12 |a O candomblé bem explicado : |b (nações bantu, iorubá e fon)"
+    }
+  ]
+}
+```
+
+Cada linha é a tag, os dois indicadores (`_` para indicador em branco) e os subcampos, iniciados por `|`. As demais propriedades da resposta (como `capa`) são ignoradas. Uma lista vazia significa que o serviço não conhece o ISBN; uma resposta de erro (HTTP 4xx ou 5xx) conta como falha do provedor.
+
+Os campos do registro são copiados como vieram, com indicadores e pontuação, e não se limitam aos da tabela abaixo. Ficam de fora os que descrevem o exemplar da biblioteca de origem: os campos de controle (001 a 008), a localização (852) e os campos de uso local (09X, 59X, 69X e 9XX). Havendo vários resultados, vale o que tem o ISBN consultado em 020 $a.
+
 ## Campos MARC21 preenchidos
 
 | Campo | Conteúdo | Google Books | Open Library | ISBNdb | CBL |
@@ -97,6 +118,8 @@ O ano de publicação é o campo `Ano`. `Date` é a data em que o ISBN foi atrib
 | 520 $a | Resumo | sim | — | sim | — |
 | 650 $a | Assuntos (até 10, 2º indicador `4`) | sim | sim | sim | um assunto, quando informado |
 | 700 $a | Demais autores | sim | sim | sim | demais nomes |
+
+O provedor `http` não segue esta tabela: copia os campos do registro recebido.
 
 Os nomes de autor chegam na ordem direta ("George Orwell"). Ajuste para a forma de entrada da biblioteca ("Orwell, George") antes de salvar.
 

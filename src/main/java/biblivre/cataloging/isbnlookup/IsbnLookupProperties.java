@@ -20,8 +20,8 @@ public class IsbnLookupProperties {
 
     /**
      * {@code none} (disabled), or one or more of {@code google-books}, {@code open-library}, {@code
-     * cbl} and {@code isbndb}, separated by commas. Providers are tried in order: the next one is
-     * used when a provider fails or does not know the ISBN.
+     * cbl}, {@code isbndb} and {@code http}, separated by commas. Providers are tried in order: the
+     * next one is used when a provider fails or does not know the ISBN.
      */
     private String provider = DISABLED_PROVIDER;
 
@@ -33,6 +33,12 @@ public class IsbnLookupProperties {
 
     /** Overrides the provider's default base URL when set (proxies, tests). */
     private String baseUrl = "";
+
+    /**
+     * URL of the service the {@code http} provider calls ({@code GET {url}/isbn/{isbn}}). Unlike
+     * {@link #baseUrl}, it applies to that provider only, so it can be combined with others.
+     */
+    private String httpBaseUrl = "";
 
     private Duration connectTimeout = Duration.ofSeconds(2);
 
@@ -65,6 +71,10 @@ public class IsbnLookupProperties {
 
     public boolean hasBaseUrl() {
         return baseUrl != null && !baseUrl.isBlank();
+    }
+
+    public boolean hasHttpBaseUrl() {
+        return httpBaseUrl != null && !httpBaseUrl.isBlank();
     }
 
     public boolean hasApiKey() {
