@@ -7,8 +7,9 @@ import {
   useEuiTheme,
 } from '@elastic/eui'
 import { css } from '@emotion/react'
-import { Fragment, useId } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
+import { useLocation } from 'react-router-dom'
 
 import ExperimentalAppBadge from './components/ExperimentalAppBadge'
 import { SEARCH_INTELLIGENT_FEATURE, useFeatureFlag } from './config/features'
@@ -24,6 +25,17 @@ const hiddenRootItemStyles = css`
 
 const AppSideNavigation = () => {
   const rootItemId = useId()
+  const location = useLocation()
+  // EuiSideNav hides its items below the `s` breakpoint until this is true.
+  // Keying the open state to the path closes the menu after a navigation.
+  const [navigationOpenPathname, setNavigationOpenPathname] = useState<
+    string | null
+  >(null)
+  const isNavigationOpenOnMobile = navigationOpenPathname === location.pathname
+
+  const closeNavigationOnMobile = () => {
+    setNavigationOpenPathname(null)
+  }
 
   const items: EuiSideNavItemType<unknown>[] = [
     {
@@ -39,7 +51,10 @@ const AppSideNavigation = () => {
           </span>
         </EuiScreenReaderOnly>
       ),
-      items: filterEnabledItems(useNavigationItems()),
+      items: dismissMobileMenuOnNavigate(
+        filterEnabledItems(useNavigationItems()),
+        closeNavigationOnMobile,
+      ),
     },
   ]
 
@@ -60,7 +75,13 @@ const AppSideNavigation = () => {
             </EuiFlexItem>
           </EuiFlexGroup>
         }
+        isOpenOnMobile={isNavigationOpenOnMobile}
         items={items}
+        toggleOpenOnMobile={() => {
+          setNavigationOpenPathname((currentPathname) =>
+            currentPathname === location.pathname ? null : location.pathname,
+          )
+        }}
       />
     </Fragment>
   )
@@ -118,6 +139,26 @@ const useSideNavWidthGaugeStyles = () => {
       white-space: nowrap;
     `,
   }
+}
+
+// Accordion headings have no onClick. Destination items do, including when
+// the click stays on the current path and the menu would otherwise stay open.
+const dismissMobileMenuOnNavigate = (
+  items: EuiSideNavItemType<unknown>[],
+  dismiss: () => void,
+): EuiSideNavItemType<unknown>[] => {
+  return items.map((item) => ({
+    ...item,
+    onClick: item.onClick
+      ? (event) => {
+          item.onClick?.(event)
+          dismiss()
+        }
+      : item.onClick,
+    items: item.items
+      ? dismissMobileMenuOnNavigate(item.items, dismiss)
+      : item.items,
+  }))
 }
 
 const filterEnabledItems = (items: EuiSideNavItemType<unknown>[]) => {
