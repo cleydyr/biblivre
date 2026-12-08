@@ -48,6 +48,24 @@ class MarcUtilsTest {
     }
 
     @Test
+    void blankRecordLength_isIgnored() {
+        String humanReadableMarc =
+                """
+                000      nam a22     4a 4500
+                245 10|aFifty years of television
+                """;
+
+        Record record =
+                MarcUtils.marcToRecord(humanReadableMarc, MaterialType.BOOK, RecordStatus.NEW);
+
+        assertEquals(
+                "Fifty years of television",
+                record.getVariableField("245") instanceof DataField field
+                        ? field.getSubfield('a').getData()
+                        : null);
+    }
+
+    @Test
     void recordLength() {
         String humanReadableMarc =
                 """
