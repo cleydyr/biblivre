@@ -117,8 +117,10 @@ public final class HumanReadableMarcValidator {
 
     private static void validateDataField(
             String value, int valueStart, char splitter, LineReporter report) {
+        // setDataFields drops a data field that has no subfield data instead of throwing,
+        // so a short value and a blank one are warnings: the line is accepted and discarded.
         if (value.length() < 2) {
-            report.error(
+            report.warning(
                     MarcDiagnostic.Code.MISSING_INDICATORS,
                     valueStart,
                     valueStart + value.length());
@@ -138,7 +140,7 @@ public final class HumanReadableMarcValidator {
         int contentStart = valueStart + 2;
 
         if (StringUtils.isBlank(content)) {
-            report.error(MarcDiagnostic.Code.EMPTY_DATAFIELD, 0, valueStart + value.length());
+            report.warning(MarcDiagnostic.Code.EMPTY_DATAFIELD, 0, valueStart + value.length());
             return;
         }
 
