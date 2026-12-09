@@ -4,6 +4,7 @@ import biblivre.cataloging.bibliographic.BiblioRecordDTO;
 import biblivre.cataloging.isbnlookup.IsbnLookupException.Reason;
 import biblivre.core.auth.LoggedUserAuthorization;
 import biblivre.reports.generated.api.CatalogingApiDelegate;
+import biblivre.reports.generated.api.model.RestIsbnLookupEnabled;
 import biblivre.reports.generated.api.model.RestIsbnLookupResult;
 import biblivre.reports.generated.api.model.RestMarcDatafield;
 import biblivre.reports.generated.api.model.RestMarcSubfield;
@@ -27,8 +28,20 @@ public class CatalogingApiDelegateImpl implements CatalogingApiDelegate {
     }
 
     @Override
+    public ResponseEntity<RestIsbnLookupEnabled> getIsbnLookupEnabled() {
+        if (!isAuthorizedForIsbnLookup()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        RestIsbnLookupEnabled body = new RestIsbnLookupEnabled();
+        body.setEnabled(isbnLookupService.isEnabled());
+
+        return ResponseEntity.ok(body);
+    }
+
+    @Override
     public ResponseEntity<RestIsbnLookupResult> lookupBookByIsbn(String isbn) {
-        if (!loggedUserAuthorization.isAllowed("cataloging.bibliographic", "save")) {
+        if (!isAuthorizedForIsbnLookup()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
@@ -38,6 +51,10 @@ public class CatalogingApiDelegateImpl implements CatalogingApiDelegate {
             // Provider failures are logged by IsbnLookupService, one entry per provider tried.
             return ResponseEntity.status(statusFor(exception.getReason())).build();
         }
+    }
+
+    private boolean isAuthorizedForIsbnLookup() {
+        return loggedUserAuthorization.isAllowed("cataloging.bibliographic", "save");
     }
 
     static HttpStatus statusFor(Reason reason) {

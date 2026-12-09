@@ -52,6 +52,7 @@ import {
 import RecordFormEditor from '../form/RecordFormEditor'
 import { TitleValidationContext } from '../form/titleValidation'
 
+import IsbnLookup from './IsbnLookup'
 import MarcEditor from './MarcEditor'
 
 import type { FC } from 'react'
@@ -534,6 +535,17 @@ const RecordEditor: FC<EditorProps> = ({
       <EuiFlyoutBody>
         {tab === 'form' ? (
           <TitleValidationContext.Provider value={titleValidation}>
+            <IsbnLookup
+              formFields={formFields}
+              values={values}
+              onApply={(next) => {
+                onEdit(true)
+                dispatch({
+                  type: 'reset',
+                  values: withFormFields(next, fields),
+                })
+              }}
+            />
             <RecordFormEditor
               dispatch={editForm}
               fields={visibleFields}
