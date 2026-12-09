@@ -39,7 +39,16 @@ sudo -u postgres psql biblivre4 < sql/biblivre4.sql
 ```
 
 #### Deploying the WAR file
-Copy the generated Biblivre6.war file to the webapps folder inside the Tomcat installation. This will make Tomcat deploy the application automatically to the Biblivre6 context. So after deploying you can access the application at http://localhost:8080/Biblivre6.
+Biblivre is meant to run on Tomcat's default (root) context. Remove Tomcat's own `webapps/ROOT` folder, then copy the generated Biblivre6.war file to the webapps folder inside the Tomcat installation as `ROOT.war`:
+
+```
+rm -rf $CATALINA_HOME/webapps/ROOT
+cp target/Biblivre6.war $CATALINA_HOME/webapps/ROOT.war
+```
+
+Tomcat will deploy the application automatically to the root context, so after deploying you can access the application at http://localhost:8080/.
+
+Biblivre also works under another context path (for example, keeping the file name `Biblivre6.war` deploys it at http://localhost:8080/Biblivre6). At the root context, any other application deployed on the same Tomcat (such as `/manager` or `/docs`) takes precedence over a library with the same name, so remove those or avoid giving a library their names.
 
 The default user is admin and the default password is abracadabra.
 
