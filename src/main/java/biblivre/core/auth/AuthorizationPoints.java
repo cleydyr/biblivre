@@ -362,6 +362,7 @@ public class AuthorizationPoints implements Serializable {
         this.addAuthPoint(
                 "cataloging.bibliographic", "autocomplete", CATALOGING_BIBLIOGRAPHIC_LIST);
         this.addAuthPoint("cataloging.bibliographic", "convert", CATALOGING_BIBLIOGRAPHIC_SAVE);
+        this.addAuthPoint("cataloging.bibliographic", "validate", CATALOGING_BIBLIOGRAPHIC_SAVE);
         this.addAuthPoint("cataloging.bibliographic", "save", CATALOGING_BIBLIOGRAPHIC_SAVE);
         this.addAuthPoint("cataloging.bibliographic", "delete", CATALOGING_BIBLIOGRAPHIC_DELETE);
         this.addAuthPoint(

@@ -275,6 +275,8 @@ const RecordEditor: FC<EditorProps> = ({
     withFormFields(fromMarcJson(record?.json), fields),
   )
   const [marc, setMarc] = useState(record?.marc ?? '')
+  // Lines the server would reject, from the MARC editor's latest live check.
+  const [marcErrorCount, setMarcErrorCount] = useState(0)
   const visibleFields = withFilledFields(fields, formFields, values)
 
   const editForm = useCallback(
@@ -316,8 +318,18 @@ const RecordEditor: FC<EditorProps> = ({
     })
   }
 
+  const focusMarcEditor = () =>
+    requestAnimationFrame(() => document.getElementById(marcInputId)?.focus())
+
   const switchTab = async (next: RecordRepresentation) => {
     if (next === tab) {
+      return
+    }
+
+    // The conversion would fail on the lines the editor already flags.
+    if (tab === 'marc' && marcErrorCount > 0) {
+      focusMarcEditor()
+
       return
     }
 
@@ -365,6 +377,13 @@ const RecordEditor: FC<EditorProps> = ({
   }
 
   const submit = async (saveAsNew: boolean) => {
+    // The editor already says which lines the server would reject.
+    if (tab === 'marc' && marcErrorCount > 0) {
+      focusMarcEditor()
+
+      return
+    }
+
     const isTitleMissing =
       tab === 'form' ? !hasTitle(values) : !marcHasTitle(marc)
 
@@ -529,6 +548,14 @@ const RecordEditor: FC<EditorProps> = ({
             onChange={(value) => {
               onEdit(true)
               setMarc(value)
+            }}
+            onValidated={(diagnostics) => {
+              if (diagnostics) {
+                setMarcErrorCount(
+                  diagnostics.filter(({ severity }) => severity === 'error')
+                    .length,
+                )
+              }
             }}
           />
         )}

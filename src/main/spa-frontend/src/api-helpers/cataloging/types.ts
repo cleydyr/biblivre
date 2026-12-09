@@ -37,3 +37,36 @@ export type MessageResponse =
 
 export type ItemCountResponse =
   (SuccessfulResponse & { count: number }) | NonSuccessfulResponse
+
+/** Mirrors `biblivre.marc.MarcDiagnostic`. */
+export type MarcDiagnostic = {
+  /** 1-based line number. */
+  line: number
+  /** 0-based column where the problem starts in the line. */
+  from: number
+  /** 0-based column just past where it ends. */
+  to: number
+  /** `error` keeps the record from being saved; `warning` is saved, altered. */
+  severity: 'error' | 'warning'
+  code: MarcDiagnosticCode
+  /** Extra detail some messages need, such as the expected delimiter. */
+  argument?: string
+}
+
+export type MarcDiagnosticCode =
+  | 'line_ignored'
+  | 'invalid_tag'
+  | 'missing_tag_separator'
+  | 'empty_leader'
+  | 'invalid_leader_length'
+  | 'missing_indicators'
+  | 'invalid_indicator'
+  | 'empty_datafield'
+  | 'text_before_subfield'
+  | 'mixed_subfield_delimiter'
+  | 'empty_subfield'
+  | 'invalid_subfield_code'
+
+export type ValidateMarcResponse =
+  | (SuccessfulResponse & { diagnostics: MarcDiagnostic[] })
+  | NonSuccessfulResponse
