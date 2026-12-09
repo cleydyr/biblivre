@@ -2,15 +2,45 @@ package biblivre.cataloging.isbnlookup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import biblivre.cataloging.isbnlookup.IsbnLookupException.Reason;
+import biblivre.core.auth.LoggedUserAuthorization;
+import biblivre.reports.generated.api.model.RestIsbnLookupEnabled;
 import biblivre.reports.generated.api.model.RestIsbnLookupResult;
 import biblivre.reports.generated.api.model.RestMarcDatafield;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 class CatalogingApiDelegateImplTest {
+
+    @Test
+    void getIsbnLookupEnabled_reportsWhetherAProviderIsConfigured() {
+        IsbnLookupService service = mock(IsbnLookupService.class);
+        LoggedUserAuthorization authorization = mock(LoggedUserAuthorization.class);
+        when(authorization.isAllowed("cataloging.bibliographic", "save")).thenReturn(true);
+        when(service.isEnabled()).thenReturn(true);
+
+        ResponseEntity<RestIsbnLookupEnabled> response =
+                new CatalogingApiDelegateImpl(service, authorization).getIsbnLookupEnabled();
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(response.getBody().getEnabled());
+    }
+
+    @Test
+    void getIsbnLookupEnabled_forbidsUsersWhoCannotCatalogue() {
+        IsbnLookupService service = mock(IsbnLookupService.class);
+        LoggedUserAuthorization authorization = mock(LoggedUserAuthorization.class);
+
+        ResponseEntity<RestIsbnLookupEnabled> response =
+                new CatalogingApiDelegateImpl(service, authorization).getIsbnLookupEnabled();
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
 
     @Test
     void statusFor_mapsEveryReason() {

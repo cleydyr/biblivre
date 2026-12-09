@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as catalogingApi from '../../api-helpers/cataloging'
 import * as searchApi from '../../api-helpers/search'
+import { ResponseError } from '../../generated-sources'
 import { ToastProvider } from '../../toasts/ToastProvider'
 
 import RecordEditorFlyout from './RecordEditorFlyout'
@@ -21,6 +22,21 @@ vi.mock('../../api-helpers/cataloging', () => ({
 vi.mock('../../api-helpers/search', () => ({
   openBibliographicRecord: vi.fn(),
 }))
+
+const isbnLookup = vi.hoisted(() => ({
+  enabled: false,
+  lookupBook: vi.fn(),
+}))
+
+vi.mock('../../api-helpers/isbn-lookup/hooks', async () => {
+  const { useMutation } = await import('@tanstack/react-query')
+
+  return {
+    useIsbnLookupEnabled: () => ({ data: isbnLookup.enabled }),
+    useLookupBookByIsbnMutation: () =>
+      useMutation({ mutationFn: isbnLookup.lookupBook }),
+  }
+})
 
 const api = vi.mocked(catalogingApi)
 const openRecord = vi.mocked(searchApi.openBibliographicRecord)
@@ -69,6 +85,7 @@ function lastPayload(mock: ReturnType<typeof vi.fn>) {
 describe('RecordEditorFlyout', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    isbnLookup.enabled = false
     openRecord.mockResolvedValue({ success: true, data: existingRecord })
     api.saveBibliographicRecord.mockResolvedValue({
       success: true,
@@ -303,5 +320,143 @@ describe('RecordEditorFlyout', () => {
     ).toBeInTheDocument()
     await waitFor(() => expect(marc).toHaveFocus())
     expect(api.saveBibliographicRecord).not.toHaveBeenCalled()
+  })
+
+  describe('ISBN lookup', () => {
+    const book = {
+      isbn: '9788535914849',
+      provider: 'open-library',
+      marc: '',
+      datafields: [
+        {
+          tag: '020',
+          ind1: ' ',
+          ind2: ' ',
+          subfields: [{ code: 'a', value: '9788535914849' }],
+        },
+        {
+          tag: '245',
+          ind1: '1',
+          ind2: '0',
+          subfields: [{ code: 'a', value: '1984' }],
+        },
+      ],
+    }
+
+    beforeEach(() => {
+      isbnLookup.enabled = true
+      isbnLookup.lookupBook.mockResolvedValue(book)
+    })
+
+    it('is not offered when no provider is configured', async () => {
+      isbnLookup.enabled = false
+      renderFlyout()
+
+      await screen.findByRole('textbox', { name: /título principal/i })
+
+      expect(
+        screen.queryByRole('textbox', { name: 'Preencher por ISBN' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('fills a new record from the ISBN and saves it', async () => {
+      const { onSaved } = renderFlyout()
+
+      await userEvent.type(
+        await screen.findByRole('textbox', { name: 'Preencher por ISBN' }),
+        '978-85-359-1484-9{Enter}',
+      )
+
+      expect(
+        await screen.findByRole('textbox', { name: /título principal/i }),
+      ).toHaveValue('1984')
+      expect(isbnLookup.lookupBook).toHaveBeenCalledWith(
+        '9788535914849',
+        expect.anything(),
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Preencher por ISBN' }),
+      ).toHaveValue('9788535914849')
+      expect(
+        await screen.findByText(
+          'Campos preenchidos a partir do ISBN. Revise-os antes de salvar.',
+        ),
+      ).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+
+      const json = JSON.parse(lastPayload(api.saveBibliographicRecord).data)
+      expect(json['020'][0].a).toEqual(['9788535914849'])
+      expect(json['245'][0]).toMatchObject({
+        ind1: '1',
+        ind2: '0',
+        a: ['1984'],
+      })
+    })
+
+    it('asks before replacing fields that already have values', async () => {
+      renderFlyout({ recordId: 42 })
+
+      await screen.findByDisplayValue('Dom Casmurro')
+      await userEvent.type(
+        screen.getByRole('textbox', { name: 'Preencher por ISBN' }),
+        '9788535914849',
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+
+      expect(
+        await screen.findByText(
+          'Alguns campos encontrados para este ISBN já estão preenchidos e serão substituídos (245).',
+        ),
+      ).toBeInTheDocument()
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Manter os valores atuais' }),
+      )
+      expect(screen.getByDisplayValue('Dom Casmurro')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Substituir' }),
+      )
+
+      expect(await screen.findByDisplayValue('1984')).toBeInTheDocument()
+      expect(screen.queryByDisplayValue('Dom Casmurro')).not.toBeInTheDocument()
+    })
+
+    it('rejects a malformed ISBN without calling the provider', async () => {
+      renderFlyout()
+
+      await userEvent.type(
+        await screen.findByRole('textbox', { name: 'Preencher por ISBN' }),
+        '12345{Enter}',
+      )
+
+      expect(
+        await screen.findByText('Informe um ISBN válido com 10 ou 13 dígitos.'),
+      ).toBeInTheDocument()
+      expect(isbnLookup.lookupBook).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [404, 'ISBN não encontrado no provedor de metadados.'],
+      [
+        503,
+        'A consulta por ISBN está temporariamente indisponível. Preencha o registro manualmente.',
+      ],
+    ])('explains a %i from the provider', async (status, message) => {
+      isbnLookup.lookupBook.mockRejectedValue(
+        new ResponseError(new Response(null, { status }), `HTTP ${status}`),
+      )
+      renderFlyout()
+
+      await userEvent.type(
+        await screen.findByRole('textbox', { name: 'Preencher por ISBN' }),
+        '9788535914849{Enter}',
+      )
+
+      expect(await screen.findByText(message)).toBeInTheDocument()
+    })
   })
 })
