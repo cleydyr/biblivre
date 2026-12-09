@@ -204,7 +204,7 @@
 								<div class="center" style="margin-bottom: 10px;"><strong><i18n:text key="cataloging.bibliographic.no_attachments" /></strong></div>
 							{#/if}
 							{#foreach $T.attachments as attachment}
-								<li><a href="{$T.attachment.uri.substring(0,10) == "/biblivre3" ? "/Biblivre4" + $T.attachment.uri.substring(10) : $T.attachment.uri}" target="_blank">{$T.attachment.name}</a></li>
+								<li><a href="{$T.attachment.uri.substring(0,10) == "/biblivre3" ? "<%= request.getContextPath() %>" + $T.attachment.uri.substring(10) : $T.attachment.uri}" target="_blank">{$T.attachment.name}</a></li>
 							{#/for}
 						--></textarea>
 						<textarea id="biblivre_record_textarea"></textarea>

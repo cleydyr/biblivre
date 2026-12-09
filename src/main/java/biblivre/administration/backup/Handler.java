@@ -93,7 +93,7 @@ public class Handler extends AbstractHandler {
         put("id", dto.getId());
     }
 
-    // http://localhost:8080/Biblivre5/?controller=json&module=administration.backup&action=backup
+    // http://localhost:8080/?controller=json&module=administration.backup&action=backup
     public void backup(ExtendedRequest request, ExtendedResponse response) {
         Integer id = request.getInteger("id");
 
@@ -117,7 +117,7 @@ public class Handler extends AbstractHandler {
         put("id", dto.getId());
     }
 
-    // http://localhost:8080/Biblivre5/?controller=download&module=administration.backup&action=download&id=1
+    // http://localhost:8080/?controller=download&module=administration.backup&action=download&id=1
     public void download(ExtendedRequest request, ExtendedResponse response) {
         Integer id = request.getInteger("id");
 
@@ -164,7 +164,7 @@ public class Handler extends AbstractHandler {
         }
     }
 
-    // http://localhost:8080/Biblivre5/?controller=json&module=administration.backup&action=list
+    // http://localhost:8080/?controller=json&module=administration.backup&action=list
     public void list(ExtendedRequest request, ExtendedResponse response) {
         for (BackupDTO dto : backupBO.list()) {
             append("backups", dto.toJSONObject());
