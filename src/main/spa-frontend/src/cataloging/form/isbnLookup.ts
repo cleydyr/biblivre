@@ -74,7 +74,7 @@ export function filledTagsToReplace(
 ): string[] {
   return Object.keys(lookup)
     .filter((tag) => (values.datafields[tag] ?? []).some(hasValues))
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
 }
 
 /**
