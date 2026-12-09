@@ -34,7 +34,7 @@ const messages = defineMessages<MarcDiagnosticCode>({
   },
   missing_indicators: {
     defaultMessage:
-      'Informe os dois indicadores depois da tag (use _ para indicador vazio).',
+      'Faltam os dois indicadores (use _ para indicador vazio) e não há subcampo. Esta linha será descartada.',
     id: 'cataloging.marc.diagnostic.missing_indicators',
   },
   invalid_indicator: {
@@ -42,7 +42,7 @@ const messages = defineMessages<MarcDiagnosticCode>({
     id: 'cataloging.marc.diagnostic.invalid_indicator',
   },
   empty_datafield: {
-    defaultMessage: 'O campo precisa de ao menos um subcampo (ex.: |aTexto).',
+    defaultMessage: 'Campo sem subcampo (ex.: |aTexto): ele será descartado.',
     id: 'cataloging.marc.diagnostic.empty_datafield',
   },
   text_before_subfield: {
