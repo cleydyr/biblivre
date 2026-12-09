@@ -1,7 +1,9 @@
 package biblivre.administration.backup;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
@@ -74,6 +76,73 @@ class RestoreServiceTest {
 
         verify(statement).execute("SET statement_timeout = 0;");
         verify(statement, never()).execute(argThat(sql -> sql.startsWith("\\")));
+    }
+
+    @Test
+    void processRestore_skipsOwnershipAndPrivilegeStatements() throws Exception {
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        Statement statement = mock(Statement.class);
+
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.createStatement()).thenReturn(statement);
+
+        RestoreService service = new RestoreService();
+        service.setDataSource(dataSource);
+
+        Path dump = tempDir.resolve("single.schema.b5b");
+        Files.writeString(
+                dump,
+                """
+                CREATE SCHEMA single;
+
+                ALTER SCHEMA single OWNER TO pguser;
+
+                CREATE TABLE single.users (
+                    id integer NOT NULL
+                );
+
+                ALTER TABLE single.users OWNER TO pguser;
+
+                ALTER TABLE ONLY single.users
+                    ADD CONSTRAINT pk_users PRIMARY KEY (id);
+
+                REVOKE ALL ON SCHEMA single FROM PUBLIC;
+
+                GRANT ALL ON SCHEMA single TO pguser;
+
+                ALTER DEFAULT PRIVILEGES FOR ROLE pguser IN SCHEMA single GRANT ALL ON TABLES TO pguser;
+                """);
+
+        State.start();
+
+        service.processRestore(dump.toFile());
+
+        verify(statement).execute("CREATE SCHEMA single;");
+        verify(statement).execute(contains("CREATE TABLE single.users"));
+        verify(statement).execute(contains("ADD CONSTRAINT pk_users"));
+        verify(statement, never()).execute(contains("pguser"));
+        verify(statement, never()).execute(contains("REVOKE"));
+    }
+
+    @Test
+    void isOwnershipOrPrivilegeRelated_matchesOnlyOwnershipAndGrants() {
+        assertTrue(RestoreService.isOwnershipOrPrivilegeRelated("ALTER SCHEMA s OWNER TO pguser;"));
+        assertTrue(
+                RestoreService.isOwnershipOrPrivilegeRelated(
+                        "ALTER SEQUENCE s.seq OWNER TO \"Some Role\";"));
+        assertTrue(RestoreService.isOwnershipOrPrivilegeRelated("GRANT SELECT ON s.t TO r;"));
+        assertTrue(RestoreService.isOwnershipOrPrivilegeRelated("REVOKE ALL ON s.t FROM PUBLIC;"));
+
+        assertFalse(
+                RestoreService.isOwnershipOrPrivilegeRelated(
+                        "ALTER SEQUENCE s.seq OWNED BY s.t.id;"));
+        assertFalse(
+                RestoreService.isOwnershipOrPrivilegeRelated(
+                        "ALTER TABLE ONLY s.t ALTER COLUMN id SET DEFAULT 1;"));
+        assertFalse(
+                RestoreService.isOwnershipOrPrivilegeRelated(
+                        "INSERT INTO s.t VALUES ('GRANT x');"));
     }
 
     @Test

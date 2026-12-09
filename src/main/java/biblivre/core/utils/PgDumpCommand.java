@@ -95,6 +95,10 @@ public class PgDumpCommand {
         result.add(Option.FILE.toString());
         result.add(getFile().getAbsolutePath());
 
+        // Roles differ between databases, so a backup must not name them.
+        result.add(Option.NO_OWNER.toString());
+        result.add(Option.NO_PRIVILEGES.toString());
+
         if (isSchemaOnly()) {
             result.add(Option.SCHEMA_ONLY.toString());
         }
@@ -137,7 +141,9 @@ public class PgDumpCommand {
         EXCLUDE_TABLE,
         HOST,
         PORT,
-        TABLE;
+        TABLE,
+        NO_OWNER,
+        NO_PRIVILEGES;
 
         public String toString() {
             return "--" + this.name().replaceAll("_", "-").toLowerCase();
