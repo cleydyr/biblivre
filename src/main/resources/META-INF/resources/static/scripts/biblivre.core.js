@@ -19,6 +19,18 @@
  *
  */
 
+/*
+ * jQuery 1.7 installs an old-IE opacity hook when its style.opacity feature
+ * test fails, which happens in some embedded browsers. The hook calls
+ * style.removeAttribute('filter'), which only IE had, so any .css({ opacity })
+ * then throws "removeAttribute is not a function". Every browser that lacks
+ * that method supports opacity natively, so drop the hook there.
+ */
+if ($.cssHooks.opacity && !('removeAttribute' in document.documentElement.style)) {
+	delete $.cssHooks.opacity;
+	$.support.opacity = true;
+}
+
 /**
  * Translations
  * Translations will work with strings loaded from the i18n javascript file.
