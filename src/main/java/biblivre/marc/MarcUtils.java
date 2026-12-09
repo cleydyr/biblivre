@@ -339,11 +339,16 @@ public class MarcUtils {
                 continue;
             }
 
+            String dataFieldValue = value.length() > 2 ? value.substring(2).trim() : "";
+
+            if (StringUtils.isBlank(dataFieldValue)) {
+                // A data field with no subfields holds nothing; drop it instead of failing.
+                continue;
+            }
+
             DataField dataField = extractDatafield(factory, tag, value);
 
             record.addVariableField(dataField);
-
-            String dataFieldValue = value.substring(2).trim();
 
             SubfieldIterable iterable = new SubfieldIterable(dataFieldValue, splitter);
 

@@ -79,4 +79,24 @@ class MarcUtilsTest {
 
         assertEquals(92, record.getLeader().getRecordLength());
     }
+
+    @Test
+    void dataFieldWithoutSubfields_isDropped() {
+        String humanReadableMarc =
+                """
+                000 00000cam a2200000 a 4500
+                245 10|aFifty years of television
+                500 1
+                650 04
+                """;
+
+        Record record =
+                MarcUtils.marcToRecord(humanReadableMarc, MaterialType.BOOK, RecordStatus.NEW);
+
+        assertNull(record.getVariableField("500"));
+        assertNull(record.getVariableField("650"));
+        assertEquals(
+                "Fifty years of television",
+                ((DataField) record.getVariableField("245")).getSubfield('a').getData());
+    }
 }
