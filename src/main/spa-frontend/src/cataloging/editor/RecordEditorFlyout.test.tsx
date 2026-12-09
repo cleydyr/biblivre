@@ -17,6 +17,7 @@ import type { OpenResult } from '../../api-helpers/search/response-types'
 vi.mock('../../api-helpers/cataloging', () => ({
   saveBibliographicRecord: vi.fn(),
   convertBibliographicRecord: vi.fn(),
+  validateBibliographicMarc: vi.fn(),
 }))
 
 vi.mock('../../api-helpers/search', () => ({
@@ -87,6 +88,10 @@ describe('RecordEditorFlyout', () => {
     vi.clearAllMocks()
     isbnLookup.enabled = false
     openRecord.mockResolvedValue({ success: true, data: existingRecord })
+    api.validateBibliographicMarc.mockResolvedValue({
+      success: true,
+      diagnostics: [],
+    })
     api.saveBibliographicRecord.mockResolvedValue({
       success: true,
       message: 'Registro incluído com sucesso',
@@ -132,7 +137,7 @@ describe('RecordEditorFlyout', () => {
     const marc = await screen.findByRole('textbox', {
       name: 'Registro em MARC',
     })
-    expect(marc).toHaveValue('245 10|aDom Casmurro (convertido)')
+    expect(marc).toHaveTextContent('245 10|aDom Casmurro (convertido)')
     expect(lastPayload(api.convertBibliographicRecord)).toMatchObject({
       id: 42,
       from: 'form',
@@ -318,6 +323,46 @@ describe('RecordEditorFlyout', () => {
         'Informe o título principal (campo 245, subcampo a) para salvar o registro.',
       ),
     ).toBeInTheDocument()
+    await waitFor(() => expect(marc).toHaveFocus())
+    expect(api.saveBibliographicRecord).not.toHaveBeenCalled()
+  })
+
+  it('flags MARC lines the server rejects while typing and does not save them', async () => {
+    api.convertBibliographicRecord.mockResolvedValue({
+      success: true,
+      data: { ...existingRecord, marc: '245 10|aDom Casmurro\n650 1' },
+    })
+    api.validateBibliographicMarc.mockResolvedValue({
+      success: true,
+      diagnostics: [
+        {
+          line: 2,
+          from: 4,
+          to: 5,
+          severity: 'error',
+          code: 'missing_indicators',
+        },
+      ],
+    })
+    renderFlyout({ recordId: 42 })
+
+    await screen.findByDisplayValue('Dom Casmurro')
+    await userEvent.click(screen.getByRole('tab', { name: 'MARC' }))
+    const marc = await screen.findByRole('textbox', {
+      name: 'Registro em MARC',
+    })
+
+    expect(
+      await screen.findByText(
+        '1 linha impede salvar o registro. Passe o mouse sobre o trecho sublinhado para ver o motivo.',
+      ),
+    ).toBeInTheDocument()
+    expect(api.validateBibliographicMarc).toHaveBeenCalledWith(
+      '245 10|aDom Casmurro\n650 1',
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
     await waitFor(() => expect(marc).toHaveFocus())
     expect(api.saveBibliographicRecord).not.toHaveBeenCalled()
   })

@@ -258,7 +258,7 @@
 								<div class="center" style="margin-bottom: 10px;"><strong><i18n:text key="cataloging.bibliographic.no_attachments" /></strong></div>
 							{#/if}
 							{#foreach $T.attachments as attachment}
-								<li><a href="{($T.attachment.uri.substring(0,10) == "/biblivre3") ? ("/Biblivre5" + $T.attachment.uri.substring(10)) : ($T.attachment.uri)}" target="_blank">{$T.attachment.name}</a> <a class="xclose" onclick="CatalogingInput.removeAttachment(this, '{$T.attachment.name}', '{$T.attachment.uri}');">&times;</a></li>
+								<li><a href="{($T.attachment.uri.substring(0,10) == "/biblivre3") ? ("<%= request.getContextPath() %>" + $T.attachment.uri.substring(10)) : ($T.attachment.uri)}" target="_blank">{$T.attachment.name}</a> <a class="xclose" onclick="CatalogingInput.removeAttachment(this, '{$T.attachment.name}', '{$T.attachment.uri}');">&times;</a></li>
 							{#/for}
 						--></textarea>
 						<textarea id="biblivre_record_textarea"></textarea>
@@ -589,7 +589,7 @@
 				{#if $T.attachments && $T.attachments.length > 0}
 					<div class="ncspacer"></div>
 					{#foreach $T.attachments as attachment}
-						<li><a href="{($T.attachment.uri.substring(0,10) == "/biblivre3") ? ("/Biblivre5" + $T.attachment.uri.substring(10)) : ($T.attachment.uri)}" target="_blank">{$T.attachment.name}</a></li>
+						<li><a href="{($T.attachment.uri.substring(0,10) == "/biblivre3") ? ("<%= request.getContextPath() %>" + $T.attachment.uri.substring(10)) : ($T.attachment.uri)}" target="_blank">{$T.attachment.name}</a></li>
 					{#/for}
 				{#/if}
 			</div>
@@ -697,7 +697,7 @@
 								{#if $T.record.attachments && $T.record.attachments.length > 0}
 									<div class="ncspacer"></div>
 									{#foreach $T.record.attachments as attachment}
-										<li><a href="{($T.attachment.uri.substring(0,10) == "/biblivre3") ? ("/Biblivre5" + $T.attachment.uri.substring(10)) : ($T.attachment.uri)}" target="_blank">{$T.attachment.name}</a></li>
+										<li><a href="{($T.attachment.uri.substring(0,10) == "/biblivre3") ? ("<%= request.getContextPath() %>" + $T.attachment.uri.substring(10)) : ($T.attachment.uri)}" target="_blank">{$T.attachment.name}</a></li>
 									{#/for}
 								{#/if}
 							</div>

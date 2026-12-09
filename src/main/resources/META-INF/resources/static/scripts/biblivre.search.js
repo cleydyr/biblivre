@@ -580,7 +580,11 @@ Search.prototype.nextResult = function() {
 
 	if (next.size()) {
 		next.find('div.buttons a[rel=open_item]').trigger('click');
-	} else if (this.lastPagingParameters.page != this.lastSearchResultCounts.pageCount) {
+	} else if (
+		this.lastPagingParameters &&
+		this.lastSearchResultCounts &&
+		this.lastPagingParameters.page != this.lastSearchResultCounts.pageCount
+	) {
 		this.lastPagingParameters.page++;
 		this.paginate(this.lastPagingParameters, function() {
 			me.root.find('.search_results div.buttons a[rel=open_item]:first').click();
@@ -600,7 +604,7 @@ Search.prototype.previousResult = function() {
 
 	if (prev.size()) {
 		prev.find('div.buttons a[rel=open_item]').trigger('click');
-	} else if (this.lastPagingParameters.page > 1) {
+	} else if (this.lastPagingParameters && this.lastPagingParameters.page > 1) {
 		this.lastPagingParameters.page--;
 		this.paginate(this.lastPagingParameters, function() {
 			me.root.find('.search_results div.buttons a[rel=open_item]:last').click();

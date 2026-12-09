@@ -16,6 +16,12 @@ type CatalogingConvertPayload = ParametrizedLegacyEndpointPayload<
   'id' | 'from' | 'data' | 'material_type' | 'database'
 >
 
+type CatalogingValidatePayload = ParametrizedLegacyEndpointPayload<
+  Module,
+  typeof ACTIONS.VALIDATE,
+  'data'
+>
+
 type CatalogingDeletePayload = ParametrizedLegacyEndpointPayload<
   Module,
   typeof ACTIONS.DELETE,
@@ -38,6 +44,7 @@ declare module '../../registry' {
   interface ParametrizedLegacyEndpointPayloadRegistry {
     CatalogingSavePayload: CatalogingSavePayload
     CatalogingConvertPayload: CatalogingConvertPayload
+    CatalogingValidatePayload: CatalogingValidatePayload
     CatalogingDeletePayload: CatalogingDeletePayload
     CatalogingMoveRecordsPayload: CatalogingMoveRecordsPayload
     CatalogingItemCountPayload: CatalogingItemCountPayload
