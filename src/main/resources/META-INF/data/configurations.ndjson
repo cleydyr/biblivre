@@ -11,5 +11,5 @@
 {"key":"general.psql_path","value":"","type":"string","required":false}
 {"key":"general.pg_dump_path","value":"","type":"string","required":false}
 {"key":"general.backup_path","value":"","type":"string","required":false}
-{"key":"general.subtitle","value":"Versão 5.0 Beta","type":"string","required":false}
+{"key":"general.subtitle","value":"Versão 6.0 Alpha","type":"string","required":false}
 {"key":"general.title","value":"Biblivre V","type":"string","required":true}
