@@ -1,4 +1,4 @@
-import { EuiBasicTable } from '@elastic/eui'
+import { EuiBasicTable, EuiFlexGroup, EuiFlexItem } from '@elastic/eui'
 import { Fragment, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
@@ -6,11 +6,12 @@ import ExportSelectedRecordsButton from './ExportSelectedRecordsButton'
 
 import type {
   Criteria,
+  DefaultItemAction,
   EuiBasicTableColumn,
   EuiTableSelectionType,
   Pagination,
 } from '@elastic/eui'
-import type { FC } from 'react'
+import type { FC, ReactNode } from 'react'
 
 import type { BibliographicRecord } from '../api-helpers/search/response-types'
 
@@ -20,6 +21,13 @@ type Props = {
   pagination: Pagination | undefined
   onChange: (criteria: Criteria<BibliographicRecord>) => void
   onRecordDetailsClick: (record: BibliographicRecord) => void
+  /** Row actions shown after "Ver detalhes". */
+  recordActions?: Array<DefaultItemAction<BibliographicRecord>>
+  /** Extra buttons for the selected records, next to the MARC export. */
+  renderSelectionActions?: (
+    selectedRecords: BibliographicRecord[],
+    clearSelection: () => void,
+  ) => ReactNode
 }
 
 export const BibliographicSearchResultsTable: FC<Props> = ({
@@ -28,6 +36,8 @@ export const BibliographicSearchResultsTable: FC<Props> = ({
   pagination,
   onChange,
   onRecordDetailsClick,
+  recordActions = [],
+  renderSelectionActions,
 }) => {
   const { formatMessage } = useIntl()
   const [selectedRecords, setSelectedRecords] = useState<BibliographicRecord[]>(
@@ -39,17 +49,25 @@ export const BibliographicSearchResultsTable: FC<Props> = ({
     selected: selectedRecords,
   }
 
-  const columns = useBibliographicSearchColumns(onRecordDetailsClick)
+  const columns = useBibliographicSearchColumns(
+    onRecordDetailsClick,
+    recordActions,
+  )
 
   return (
     <Fragment>
       {selectedRecords.length > 0 && (
-        <div>
-          <ExportSelectedRecordsButton
-            selectedRecords={selectedRecords}
-            onExportSuccess={() => setSelectedRecords([])}
-          />
-        </div>
+        <EuiFlexGroup wrap gutterSize='s' responsive={false}>
+          <EuiFlexItem grow={false}>
+            <ExportSelectedRecordsButton
+              selectedRecords={selectedRecords}
+              onExportSuccess={() => setSelectedRecords([])}
+            />
+          </EuiFlexItem>
+          {renderSelectionActions?.(selectedRecords, () =>
+            setSelectedRecords([]),
+          )}
+        </EuiFlexGroup>
       )}
       <EuiBasicTable
         columns={columns}
@@ -77,6 +95,7 @@ export const BibliographicSearchResultsTable: FC<Props> = ({
 
 function useBibliographicSearchColumns(
   onRecordDetailsClick: (record: BibliographicRecord) => void,
+  recordActions: Array<DefaultItemAction<BibliographicRecord>>,
 ): Array<EuiBasicTableColumn<BibliographicRecord>> {
   const { formatMessage } = useIntl()
 
@@ -155,20 +174,20 @@ function useBibliographicSearchColumns(
       ),
       actions: [
         {
-          name: (
-            <FormattedMessage
-              defaultMessage='Ver detalhes'
-              id='search.bibliographic.actions.details'
-            />
-          ),
+          name: formatMessage({
+            defaultMessage: 'Ver detalhes',
+            id: 'search.bibliographic.actions.details',
+          }),
           icon: 'folderOpen',
           type: 'icon',
+          isPrimary: true,
           onClick: onRecordDetailsClick,
           description: formatMessage({
             defaultMessage: 'Ver detalhes do registro',
             id: 'search.bibliographic.actions.details.description',
           }),
         },
+        ...recordActions,
       ],
     },
   ]

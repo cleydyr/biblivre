@@ -15,7 +15,7 @@ import {
   prepareSearchExcelExport,
 } from '../api-helpers/search'
 import { FIELDS } from '../api-helpers/search/constants'
-import { getSearchMode, getSearchTerms } from '../api-helpers/search/lib'
+import { buildSearchParameters } from '../api-helpers/search/lib'
 import FeatureFlag from '../components/FeatureFlag'
 import { SEARCH_EXCEL_EXPORT_FEATURE } from '../config/features'
 
@@ -24,8 +24,9 @@ import BibliographicSearchResultsTable from './BibliographicSearchResultsTable'
 import { getPagination, isFirstResult, isLastResult } from './lib'
 import BibliographicRecordFlyout from './RecordFlyout'
 
-import type { FC } from 'react'
+import type { ComponentProps, FC, ReactNode } from 'react'
 
+import type { RecordDatabase } from '../api-helpers/cataloging/types'
 import type { SearchResponse } from '../api-helpers/search/response-types'
 import type {
   BibliographicMaterial,
@@ -45,7 +46,14 @@ type Props = {
   sort: EncodedQueryField | undefined
   onSortChange: (sort: EncodedQueryField) => void
   onPageChange: (page: number) => void
-}
+  /** Database searched; defaults to the main catalogue. */
+  database?: RecordDatabase
+  /** Replaces the generic prompt shown when the search finds nothing. */
+  noResultsPrompt?: ReactNode
+} & Pick<
+  ComponentProps<typeof BibliographicSearchResultsTable>,
+  'recordActions' | 'renderSelectionActions'
+>
 
 const BibliographicSearchResults: FC<Props> = ({
   searchResults,
@@ -58,6 +66,10 @@ const BibliographicSearchResults: FC<Props> = ({
   sort,
   onSortChange,
   onPageChange,
+  database = 'main',
+  recordActions,
+  renderSelectionActions,
+  noResultsPrompt,
 }) => {
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [excelExportError, setExcelExportError] = useState(false)
@@ -94,6 +106,10 @@ const BibliographicSearchResults: FC<Props> = ({
   }
 
   if (isSearchSuccess && searchResults?.success === false) {
+    if (noResultsPrompt) {
+      return noResultsPrompt
+    }
+
     return (
       <EuiEmptyPrompt
         body={
@@ -202,12 +218,12 @@ const BibliographicSearchResults: FC<Props> = ({
                 setExcelExportError(false)
                 setIsExportingExcel(true)
                 try {
-                  const search_parameters = JSON.stringify({
-                    database: 'main',
-                    material_type: materialType,
-                    search_mode: getSearchMode(terms, searchMode),
-                    ...getSearchTerms(terms),
-                  })
+                  const search_parameters = buildSearchParameters(
+                    materialType,
+                    terms,
+                    searchMode,
+                    database,
+                  )
                   const sortParam =
                     sort === undefined ? FIELDS.TITLE : String(sort)
                   const res = await prepareSearchExcelExport(
@@ -249,6 +265,8 @@ const BibliographicSearchResults: FC<Props> = ({
         isLoading={isSearchFetching}
         items={searchResults.search.data}
         pagination={getPagination(searchResults)}
+        recordActions={recordActions}
+        renderSelectionActions={renderSelectionActions}
         onChange={(criteria) => {
           onPageChange(criteria.page?.index ?? 0)
         }}
