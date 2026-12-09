@@ -88,7 +88,8 @@ public class RestoreService {
                 String executableStatement = stripPsqlMetaCommands(statement);
 
                 if (executableStatement.isBlank()
-                        || isFunctionOrTriggerRelated(executableStatement)) {
+                        || isFunctionOrTriggerRelated(executableStatement)
+                        || isOwnershipOrPrivilegeRelated(executableStatement)) {
                     continue;
                 }
 
@@ -107,6 +108,15 @@ public class RestoreService {
 
     public static boolean isFunctionOrTriggerRelated(String statement) {
         return Arrays.stream(FILTERED_OUT_STATEMENT_PREFIXES).anyMatch(statement::startsWith);
+    }
+
+    /**
+     * Ownership and grants name roles of the database the backup came from, which the target
+     * database may not have. Skipping them leaves restored objects owned by the restoring user.
+     */
+    public static boolean isOwnershipOrPrivilegeRelated(String statement) {
+        return OWNER_TO_PATTERN.matcher(statement).find()
+                || PRIVILEGE_STATEMENT_PATTERN.matcher(statement).find();
     }
 
     static String stripPsqlMetaCommands(String statement) {
@@ -461,12 +471,19 @@ public class RestoreService {
 
     private static boolean ignoreLine(String line) {
         return line.startsWith("ALTER LARGE OBJECT")
+                || isOwnershipOrPrivilegeRelated(line)
                 || line.startsWith("BEGIN;")
                 || line.startsWith("COMMIT;");
     }
 
     private static final String[] FILTERED_OUT_STATEMENT_PREFIXES =
             new String[] {"CREATE FUNCTION", "ALTER FUNCTION", "CREATE TRIGGER"};
+
+    private static final Pattern OWNER_TO_PATTERN =
+            Pattern.compile("^ALTER\\s.*\\sOWNER\\s+TO\\s", Pattern.DOTALL);
+
+    private static final Pattern PRIVILEGE_STATEMENT_PATTERN =
+            Pattern.compile("^(GRANT|REVOKE|ALTER\\s+DEFAULT\\s+PRIVILEGES)\\s");
 
     private static final Pattern LO_OPEN_COMMAND_PATTERN =
             Pattern.compile("(.*lo_open\\(')(.*?)(',.*)");
