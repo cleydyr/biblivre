@@ -9,6 +9,7 @@ import type {
   RecordDatabase,
   RecordPayload,
   SaveRecordResponse,
+  ValidateMarcResponse,
 } from './types'
 
 function toRecordParams({
@@ -50,6 +51,20 @@ export function convertBibliographicRecord(
     module: CATALOGING_BIBLIOGRAPHIC_MODULE,
     action: ACTIONS.CONVERT,
     ...toRecordParams(payload),
+  })
+}
+
+/**
+ * Checks human-readable MARC without converting or saving it. The server
+ * answers with the lines `convert` and `save` would reject or misread.
+ */
+export function validateBibliographicMarc(
+  marc: string,
+): Promise<ValidateMarcResponse> {
+  return fetchJSONFromLegacyEndpoint({
+    module: CATALOGING_BIBLIOGRAPHIC_MODULE,
+    action: ACTIONS.VALIDATE,
+    data: marc,
   })
 }
 

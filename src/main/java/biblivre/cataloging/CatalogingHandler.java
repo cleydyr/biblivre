@@ -6,8 +6,11 @@ import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.enums.ActionResult;
 import biblivre.core.exceptions.ValidationException;
+import biblivre.marc.HumanReadableMarcValidator;
+import biblivre.marc.MarcDiagnostic;
 import biblivre.marc.MaterialType;
 import biblivre.marc.RecordStatus;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.marc4j.MarcReader;
 import org.marc4j.marc.Record;
@@ -124,6 +127,22 @@ public abstract class CatalogingHandler extends AbstractHandler {
         populateFields(dto, recordJSON);
 
         put("data", recordJSON);
+    }
+
+    /**
+     * Checks human-readable MARC without converting or saving it, answering with the problems
+     * {@code convert} and {@code save} would run into, line by line.
+     */
+    public void validate(ExtendedRequest request, ExtendedResponse response) {
+        String data = request.getString("data");
+
+        JSONArray diagnostics = new JSONArray();
+
+        for (MarcDiagnostic diagnostic : HumanReadableMarcValidator.validate(data)) {
+            diagnostics.put(diagnostic.toJSONObject());
+        }
+
+        put("diagnostics", diagnostics);
     }
 
     private void hydrateRecord(RecordDTO recordDTO, ExtendedRequest request) {

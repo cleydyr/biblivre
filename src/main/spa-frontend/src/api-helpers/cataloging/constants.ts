@@ -3,6 +3,7 @@ export const CATALOGING_BIBLIOGRAPHIC_MODULE = 'cataloging.bibliographic'
 export const ACTIONS = {
   SAVE: 'save',
   CONVERT: 'convert',
+  VALIDATE: 'validate',
   DELETE: 'delete',
   MOVE_RECORDS: 'move_records',
   ITEM_COUNT: 'item_count',

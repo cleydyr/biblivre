@@ -6,6 +6,7 @@ import {
   deleteBibliographicRecord,
   moveBibliographicRecords,
   saveBibliographicRecord,
+  validateBibliographicMarc,
 } from '.'
 
 function sentParams(fetchMock: ReturnType<typeof vi.fn>) {
@@ -59,6 +60,16 @@ describe('bibliographic cataloguing endpoints', () => {
       action: 'convert',
       id: '12',
       from: 'marc',
+    })
+  })
+
+  it('validates MARC text without converting or saving it', async () => {
+    await validateBibliographicMarc('245 10|aDom Casmurro')
+
+    expect(sentParams(fetchMock)).toMatchObject({
+      module: 'cataloging.bibliographic',
+      action: 'validate',
+      data: '245 10|aDom Casmurro',
     })
   })
 
