@@ -1,10 +1,12 @@
 import {
-  EuiButton,
+  EuiBadge,
   EuiConfirmModal,
   EuiFieldText,
   EuiFlexGroup,
-  EuiFlexItem,
+  EuiFormAppend,
   EuiFormRow,
+  EuiPanel,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui'
 import { useState } from 'react'
@@ -61,6 +63,7 @@ const IsbnLookup: FC<Props> = (props) => {
 const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
   const { formatMessage } = useIntl()
   const { showToast } = useToasts()
+  const { euiTheme } = useEuiTheme()
   const inputId = useGeneratedHtmlId({ prefix: 'isbn-lookup' })
   const confirmTitleId = useGeneratedHtmlId({ prefix: 'isbn-lookup-confirm' })
   const [isbn, setIsbn] = useState('')
@@ -168,50 +171,67 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
   }
 
   return (
-    <form noValidate css={{ marginBottom: 24 }} onSubmit={submit}>
-      <EuiFlexGroup alignItems='flexEnd' gutterSize='s' responsive={false}>
-        <EuiFlexItem>
-          <EuiFormRow
-            fullWidth
-            helpText={
-              <FormattedMessage
-                defaultMessage='Deixe em branco para usar o ISBN do campo 020.'
-                id='cataloging.isbn_lookup.help'
-              />
-            }
-            label={
+    <EuiPanel
+      color='subdued'
+      css={{ marginBottom: euiTheme.size.l }}
+      hasShadow={false}
+      paddingSize='m'
+    >
+      <form noValidate onSubmit={submit}>
+        <EuiFormRow
+          fullWidth
+          css={{ maxWidth: 480 }}
+          helpText={
+            <FormattedMessage
+              defaultMessage='Busca os dados do livro e preenche o formulário. Deixe em branco para usar o ISBN do campo 020.'
+              id='cataloging.isbn_lookup.help'
+            />
+          }
+          label={
+            <EuiFlexGroup
+              alignItems='center'
+              component='span'
+              gutterSize='s'
+              responsive={false}
+            >
               <FormattedMessage
                 defaultMessage='Preencher por ISBN'
                 id='cataloging.isbn_lookup.label'
               />
+              {/* Visual cue only; the field's name stays "Preencher por ISBN". */}
+              <EuiBadge aria-hidden color='accent'>
+                <FormattedMessage
+                  defaultMessage='Novo'
+                  id='cataloging.isbn_lookup.badge.new'
+                />
+              </EuiBadge>
+            </EuiFlexGroup>
+          }
+        >
+          <EuiFieldText
+            fullWidth
+            append={
+              <EuiFormAppend
+                disabled={lookup.isPending}
+                element='button'
+                iconLeft='magnify'
+                type='submit'
+              >
+                <FormattedMessage
+                  defaultMessage='Buscar'
+                  id='cataloging.isbn_lookup.search'
+                />
+              </EuiFormAppend>
             }
-          >
-            <EuiFieldText
-              fullWidth
-              disabled={lookup.isPending}
-              id={inputId}
-              inputMode='numeric'
-              value={isbn}
-              onChange={(event) => setIsbn(event.target.value)}
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          {/* Keeps the button level with the field, above the help text. */}
-          <EuiFormRow hasEmptyLabelSpace helpText={' '}>
-            <EuiButton
-              iconType='magnify'
-              isLoading={lookup.isPending}
-              type='submit'
-            >
-              <FormattedMessage
-                defaultMessage='Buscar'
-                id='cataloging.isbn_lookup.search'
-              />
-            </EuiButton>
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+            disabled={lookup.isPending}
+            id={inputId}
+            inputMode='numeric'
+            isLoading={lookup.isPending}
+            value={isbn}
+            onChange={(event) => setIsbn(event.target.value)}
+          />
+        </EuiFormRow>
+      </form>
       {pending && (
         <EuiConfirmModal
           aria-labelledby={confirmTitleId}
@@ -243,7 +263,7 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
           />
         </EuiConfirmModal>
       )}
-    </form>
+    </EuiPanel>
   )
 }
 
