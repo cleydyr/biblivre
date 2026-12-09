@@ -92,7 +92,7 @@ public class Handler extends AbstractHandler {
         }
     }
 
-    // http://localhost:8080/Biblivre5/?controller=download&module=cataloging.export&action=download_report&file_name={export_id}
+    // http://localhost:8080/?controller=download&module=cataloging.export&action=download_report&file_name={export_id}
     public void downloadReport(ExtendedRequest request, ExtendedResponse response) {
 
         String report_name = request.getString("file_name");
