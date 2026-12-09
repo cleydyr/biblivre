@@ -43,6 +43,10 @@
 		<maven.compiler.release>25</maven.compiler.release>
 		<openpdf.version>2.4.0</openpdf.version>
 		<tomcat.version>11.0.29</tomcat.version>
+		<!-- CVE-2026-135284: Spring Boot 4.2.0 manages kotlin 2.4.21 (kotlin-stdlib arrives via
+			flagsmith-java-client → okhttp-jvm 5.0.0); fixed in 2.5.0. Drop this override once
+			Boot manages >= 2.5.0. -->
+		<kotlin.version>2.5.0</kotlin.version>
 		<skip.yarn>false</skip.yarn>
 	</properties>
 	<dependencyManagement>
@@ -454,9 +458,12 @@
 						<excludeVulnerabilityId>CVE-2026-6009</excludeVulnerabilityId>
 						<!-- jasperreports 6.21.5; fixed in 7.0.7 (major 6→7 deferred) -->
 						<excludeVulnerabilityId>CVE-2026-47838</excludeVulnerabilityId>
-						<!-- Sonatype false positive on spring-security-web 7.1.x; advisory is 6.5.x only -->
+						<!-- Sonatype false positive on spring-security-web 7.2.0; advisory is 6.5.x only -->
 						<excludeVulnerabilityId>CVE-2026-47842</excludeVulnerabilityId>
-						<!-- OSS Index residual on spring-security-crypto 7.1.x (OSS fix); AesBytesEncryptor unused -->
+						<!-- OSS Index residual on spring-security-crypto 7.2.0 (OSS fix); AesBytesEncryptor unused -->
+						<excludeVulnerabilityId>CVE-2026-142546</excludeVulnerabilityId>
+						<!-- jackson-databind TokenBuffer DoS (3.1.8 and 2.21.8); fix merged upstream
+							(FasterXML/jackson-databind#6482) but 3.1.10 / 2.21.10 not yet released -->
 					</excludeVulnerabilityIds>
 				</configuration>
 			</plugin>
