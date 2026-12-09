@@ -34,7 +34,7 @@ class HumanReadableMarcValidatorTest {
     }
 
     @Test
-    void missingIndicators_isAnErrorOnThatLine() {
+    void missingIndicators_warnsThatTheLineIsDropped() {
         List<MarcDiagnostic> diagnostics =
                 HumanReadableMarcValidator.validate("245 10|aTitle\n  650 1\n");
 
@@ -43,7 +43,7 @@ class HumanReadableMarcValidatorTest {
         MarcDiagnostic diagnostic = diagnostics.get(0);
 
         assertEquals(2, diagnostic.line());
-        assertEquals(Severity.ERROR, diagnostic.severity());
+        assertEquals(Severity.WARNING, diagnostic.severity());
         assertEquals(Code.MISSING_INDICATORS, diagnostic.code());
         // Columns count the leading blanks as typed.
         assertEquals(6, diagnostic.from());
@@ -51,8 +51,12 @@ class HumanReadableMarcValidatorTest {
     }
 
     @Test
-    void datafieldWithoutContent_isAnError() {
-        assertCodes("245 10", Code.EMPTY_DATAFIELD);
+    void datafieldWithoutContent_warnsThatTheFieldIsDropped() {
+        List<MarcDiagnostic> diagnostics = HumanReadableMarcValidator.validate("245 10");
+
+        assertEquals(1, diagnostics.size());
+        assertEquals(Code.EMPTY_DATAFIELD, diagnostics.get(0).code());
+        assertEquals(Severity.WARNING, diagnostics.get(0).severity());
     }
 
     @Test
