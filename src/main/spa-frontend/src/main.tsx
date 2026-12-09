@@ -24,10 +24,16 @@ import {
   getFlagsmithEnvironmentId,
 } from './config/flagsmith-env.ts'
 import { initSpaMonitoring, reportQueryError } from './monitoring/spa.ts'
+import { installStaleChunkReload } from './monitoring/stale-chunk-reload.ts'
 import AppWithTheme from './AppWithTheme.tsx'
 import { i18n } from './i18n.ts'
 
 initSpaMonitoring()
+installStaleChunkReload({
+  target: window,
+  storage: sessionStorage,
+  reload: () => window.location.reload(),
+})
 
 // Create a client
 const queryClient = new QueryClient({
