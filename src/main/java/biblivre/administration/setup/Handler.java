@@ -140,7 +140,81 @@ public class Handler extends AbstractHandler {
         }
     }
 
-    private Map<String, String> breakString(String string) {
+    /**
+     * Maps each backup schema to be restored to its destination schema. May mark the operation as
+     * purge-all when every library on the server is to be replaced.
+     */
+    static Map<String, String> resolveRestoreSchemas(
+            BackupScope restoreScope,
+            RestoreOperation restoreOperation,
+            String selectedBackupSchema,
+            String currentSchema,
+            String type,
+            String schemasMap) {
+        Map<String, String> restoreSchemas = new HashMap<>();
+        Set<String> backupSchemas = restoreOperation.getSchemas().keySet();
+
+        if (restoreScope == BackupScope.SINGLE_SCHEMA
+                && backupSchemas.contains(Constants.GLOBAL_SCHEMA)
+                && restoreOperation.getBackupScope() == BackupScope.MULTI_SCHEMA
+                && StringUtils.isBlank(selectedBackupSchema)) {
+            // A multi-library backup restored into a single-library install (e.g. the first-run
+            // wizard). Its global schema turns multi-library mode on and lists every library, so
+            // restore all of them under their original names instead of keeping just one.
+            return replaceAllSchemas(restoreOperation);
+        }
+
+        if (restoreScope == BackupScope.SINGLE_SCHEMA
+                && backupSchemas.contains(Constants.GLOBAL_SCHEMA)) {
+            // Se o backup possui schema global e multi bibliotecas não está habilitado,
+            // restaura o global também
+            restoreSchemas.put(Constants.GLOBAL_SCHEMA, Constants.GLOBAL_SCHEMA);
+        }
+
+        if (restoreScope == BackupScope.SINGLE_SCHEMA
+                || restoreScope == BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA) {
+            // Schema de destino é o schema atual e só um schema de origem pode ter sido
+            // selecionado
+            if (StringUtils.isNotBlank(selectedBackupSchema)) {
+                // Se o usuário selecionou, usa o selecionado
+                restoreSchemas.put(selectedBackupSchema, currentSchema);
+            } else {
+                // Se o usuário não selecionou, use o que encontrar. Geralmente só vai ter um,
+                // já que origem MULTI SCHEMA requer seleção acima
+
+                for (String s : backupSchemas) {
+                    if (!s.equals(Constants.GLOBAL_SCHEMA)) {
+                        restoreSchemas.put(s, currentSchema);
+                        break;
+                    }
+                }
+            }
+        } else {
+            // O destino é multi bibliotecas. Usar o que o usuário selecionou na tela.
+            if ("complete".equals(type)) {
+                return replaceAllSchemas(restoreOperation);
+            }
+
+            restoreSchemas.putAll(breakString(schemasMap));
+        }
+
+        return restoreSchemas;
+    }
+
+    private static Map<String, String> replaceAllSchemas(RestoreOperation restoreOperation) {
+        // Marcar para excluir todos os schemas
+        restoreOperation.setPurgeAll(true);
+
+        Map<String, String> restoreSchemas = new HashMap<>();
+
+        for (String s : restoreOperation.getSchemas().keySet()) {
+            restoreSchemas.put(s, s);
+        }
+
+        return restoreSchemas;
+    }
+
+    private static Map<String, String> breakString(String string) {
         Map<String, String> ret = new HashMap<>();
 
         if (StringUtils.isBlank(string)) {
@@ -244,46 +318,14 @@ public class Handler extends AbstractHandler {
 
             State.writeLog(backupScope.toString() + " => " + restoreScope.toString());
 
-            Map<String, String> restoreSchemas = new HashMap<>();
-
-            if (restoreScope == BackupScope.SINGLE_SCHEMA
-                    && restoreOperation.getSchemas().containsKey(Constants.GLOBAL_SCHEMA)) {
-                // Se o backup possui schema global e multi bibliotecas não está habilitado,
-                // restaura o global também
-                restoreSchemas.put(Constants.GLOBAL_SCHEMA, Constants.GLOBAL_SCHEMA);
-            }
-
-            if (restoreScope == BackupScope.SINGLE_SCHEMA
-                    || restoreScope == BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA) {
-                // Schema de destino é o schema atual e só um schema de origem pode ter sido
-                // selecionado
-                if (StringUtils.isNotBlank(selectedBackupSchema)) {
-                    // Se o usuário selecionou, usa o selecionado
-                    restoreSchemas.put(selectedBackupSchema, currentSchema);
-                } else {
-                    // Se o usuário não selecionou, use o que encontrar. Geralmente só vai ter um,
-                    // já que origem MULTI SCHEMA requer seleção acima
-
-                    for (String s : restoreOperation.getSchemas().keySet()) {
-                        if (!s.equals(Constants.GLOBAL_SCHEMA)) {
-                            restoreSchemas.put(s, currentSchema);
-                            break;
-                        }
-                    }
-                }
-            } else {
-                // O destino é multi bibliotecas. Usar o que o usuário selecionou na tela.
-                if (type.equals("complete")) {
-                    // Marcar para excluir todos os schemas
-                    restoreOperation.setPurgeAll(true);
-
-                    for (String s : restoreOperation.getSchemas().keySet()) {
-                        restoreSchemas.put(s, s);
-                    }
-                } else {
-                    restoreSchemas.putAll(this.breakString(schemasMap));
-                }
-            }
+            Map<String, String> restoreSchemas =
+                    resolveRestoreSchemas(
+                            restoreScope,
+                            restoreOperation,
+                            selectedBackupSchema,
+                            currentSchema,
+                            type,
+                            schemasMap);
 
             // Validando se schemas de origem existem no backup e se esquemas de destino são válidos
             Set<String> uniqueCheck = new HashSet<>();

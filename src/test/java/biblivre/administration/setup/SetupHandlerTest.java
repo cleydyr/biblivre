@@ -17,6 +17,8 @@ import biblivre.core.HandlerContext;
 import biblivre.core.HandlerContextThreadLocal;
 import java.io.File;
 import java.util.List;
+import java.util.Map;
+import org.apache.commons.lang3.tuple.Pair;
 import org.json.JSONArray;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +76,90 @@ class SetupHandlerTest {
 
         assertFalse(handler.getJson().getBoolean("success"));
         assertFalse(handler.getJson().has("restores"));
+    }
+
+    @Test
+    void resolveRestoreSchemas_multiLibraryBackupOnSingleLibraryInstall_restoresEveryLibrary() {
+        RestoreOperation operation = multiLibraryBackup();
+
+        Map<String, String> restoreSchemas =
+                Handler.resolveRestoreSchemas(
+                        BackupScope.SINGLE_SCHEMA, operation, null, "single", "partial", null);
+
+        assertEquals(
+                Map.of("global", "global", "single", "single", "gba", "gba", "bckv", "bckv"),
+                restoreSchemas);
+        assertTrue(operation.isPurgeAll());
+    }
+
+    @Test
+    void resolveRestoreSchemas_singleLibraryBackupOnSingleLibraryInstall_restoresIntoCurrent() {
+        RestoreOperation operation = new RestoreOperation();
+        operation.setBackupScope(BackupScope.SINGLE_SCHEMA);
+        operation.setSchemas(
+                Map.of("global", Pair.of("G", "g"), "mylib", Pair.of("My library", "sub")));
+
+        Map<String, String> restoreSchemas =
+                Handler.resolveRestoreSchemas(
+                        BackupScope.SINGLE_SCHEMA, operation, null, "single", "partial", null);
+
+        assertEquals(Map.of("global", "global", "mylib", "single"), restoreSchemas);
+        assertFalse(operation.isPurgeAll());
+    }
+
+    @Test
+    void resolveRestoreSchemas_selectedLibraryOnSingleLibraryInstall_restoresOnlyThatOne() {
+        RestoreOperation operation = multiLibraryBackup();
+
+        Map<String, String> restoreSchemas =
+                Handler.resolveRestoreSchemas(
+                        BackupScope.SINGLE_SCHEMA, operation, "gba", "single", "partial", null);
+
+        assertEquals(Map.of("global", "global", "gba", "single"), restoreSchemas);
+        assertFalse(operation.isPurgeAll());
+    }
+
+    @Test
+    void resolveRestoreSchemas_completeRestoreFromGlobal_replacesAllLibraries() {
+        RestoreOperation operation = multiLibraryBackup();
+
+        Map<String, String> restoreSchemas =
+                Handler.resolveRestoreSchemas(
+                        BackupScope.MULTI_SCHEMA, operation, null, "global", "complete", null);
+
+        assertEquals(
+                Map.of("global", "global", "single", "single", "gba", "gba", "bckv", "bckv"),
+                restoreSchemas);
+        assertTrue(operation.isPurgeAll());
+    }
+
+    @Test
+    void resolveRestoreSchemas_partialRestoreFromGlobal_usesTheChosenMapping() {
+        RestoreOperation operation = multiLibraryBackup();
+
+        Map<String, String> restoreSchemas =
+                Handler.resolveRestoreSchemas(
+                        BackupScope.MULTI_SCHEMA,
+                        operation,
+                        null,
+                        "global",
+                        "partial",
+                        "gba:gba,bckv:bckv2");
+
+        assertEquals(Map.of("gba", "gba", "bckv", "bckv2"), restoreSchemas);
+        assertFalse(operation.isPurgeAll());
+    }
+
+    private static RestoreOperation multiLibraryBackup() {
+        RestoreOperation operation = new RestoreOperation();
+        operation.setBackupScope(BackupScope.MULTI_SCHEMA);
+        operation.setSchemas(
+                Map.of(
+                        "global", Pair.of("Biblivre V", "sub"),
+                        "single", Pair.of("Biblivre V", "sub"),
+                        "gba", Pair.of("Biblivre V", "sub"),
+                        "bckv", Pair.of("Biblivre V", "sub")));
+        return operation;
     }
 
     private static RestoreOperation restoreOperation(String fileName) {
