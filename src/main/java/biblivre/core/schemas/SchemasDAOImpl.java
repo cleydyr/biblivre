@@ -69,6 +69,11 @@ public class SchemasDAOImpl extends AbstractDAO implements SchemaDAO {
     }
 
     @Override
+    public void invalidateCache() {
+        schemas = null;
+    }
+
+    @Override
     public boolean delete(SchemaDTO dto) {
         return withTransactionContext(
                 con -> {

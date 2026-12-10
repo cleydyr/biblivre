@@ -113,7 +113,15 @@ public class RestoreBO {
 
             countRestoreSteps(restoreOperation, tempExplodedBackup, extension);
 
-            boolean restoreBackup = restoreBackup(restoreOperation, tempExplodedBackup);
+            boolean restoreBackup;
+
+            try {
+                restoreBackup = restoreBackup(restoreOperation, tempExplodedBackup);
+            } finally {
+                // The restore rewrites global.schemas with plain SQL, bypassing SchemaDAO, so its
+                // cached library list is stale either way.
+                schemaDAO.invalidateCache();
+            }
 
             FileUtils.deleteQuietly(tempExplodedBackup);
 
