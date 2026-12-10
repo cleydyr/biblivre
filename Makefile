@@ -15,6 +15,13 @@ DOCKER_COMPOSE_FILE := docker-compose.yml
 E2E_COMPOSE_FILE := $(CURDIR)/docker-compose.e2e.yml
 E2E_BASE_URL := http://localhost:8090
 DOCKER_COMPOSE := docker compose
+# Extra instance with its own DB container, volume, and ports (see dev-isolated).
+# Defaults to the checkout's directory name, so each worktree gets its own database.
+ISOLATED_NAME ?= $(notdir $(CURDIR))
+ISOLATED_DB_PORT ?= 5434
+ISOLATED_APP_PORT ?= 8093
+ISOLATED_DB_CONTAINER = biblivre-$(ISOLATED_NAME)-db
+ISOLATED_DB_VOLUME = biblivre_$(subst -,_,$(ISOLATED_NAME))_db_data
 
 # Colors for output
 RED := \033[0;31m
@@ -22,7 +29,7 @@ GREEN := \033[0;32m
 YELLOW := \033[1;33m
 NC := \033[0m # No Color
 
-.PHONY: help dev dev-spa debug build test clean format check docker-up docker-down spa-dev spa-stop spa-setup frontend-dev frontend-stop frontend-build e2e e2e-build e2e-run e2e-up e2e-down e2e-wait e2e-test smoke
+.PHONY: help dev dev-spa dev-isolated dev-isolated-db dev-isolated-db-stop dev-isolated-clean debug build test clean format check docker-up docker-down spa-dev spa-stop spa-setup frontend-dev frontend-stop frontend-build e2e e2e-build e2e-run e2e-up e2e-down e2e-wait e2e-test smoke
 
 help: ## Show this help message
 	@echo "$(GREEN)Biblivre Development Shortcuts$(NC)"
@@ -275,6 +282,58 @@ db-reset: ## Reset database to initial state
 		timeout=$$((timeout-2)); \
 	done; \
 	echo "$(GREEN)Database reset complete!$(NC)"
+
+dev-isolated: ## Run an extra instance on its own DB container (vars: ISOLATED_NAME, ISOLATED_DB_PORT, ISOLATED_APP_PORT)
+	@if lsof -nP -iTCP:$(ISOLATED_APP_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+		echo "$(RED)Port $(ISOLATED_APP_PORT) is already in use; pick another with ISOLATED_APP_PORT=<port>$(NC)"; \
+		exit 1; \
+	fi
+	@$(MAKE) dev-isolated-db
+	@echo "$(GREEN)Starting Biblivre at http://localhost:$(ISOLATED_APP_PORT) on database $(ISOLATED_DB_CONTAINER) (port $(ISOLATED_DB_PORT))...$(NC)"
+	@set -a; [ -f .env.dev ] && . ./.env.dev; set +a; \
+	export MAVEN_OPTS="$(MAVEN_OPTS)" BIBLIVRE_CORS_ENABLED=true \
+		DATABASE_HOST_NAME=localhost DATABASE_PORT=$(ISOLATED_DB_PORT) \
+		PGDATABASE=biblivre4 PGUSER=biblivre PGPASSWORD=abracadabra \
+		SERVER_PORT=$(ISOLATED_APP_PORT) && \
+	mvn spring-boot:run -Dspring-boot.run.profiles=developer $(SPRING_BOOT_RUN_ARGS)
+
+dev-isolated-db: ## Start only the isolated instance's DB container (created on first run)
+	@if docker ps --format '{{.Names}}' | grep -qx '$(ISOLATED_DB_CONTAINER)'; then \
+		echo "$(YELLOW)Database container $(ISOLATED_DB_CONTAINER) is already running$(NC)"; \
+	elif docker ps -a --format '{{.Names}}' | grep -qx '$(ISOLATED_DB_CONTAINER)'; then \
+		echo "$(YELLOW)Starting existing container $(ISOLATED_DB_CONTAINER)...$(NC)"; \
+		docker start $(ISOLATED_DB_CONTAINER) >/dev/null || exit 1; \
+	else \
+		if lsof -nP -iTCP:$(ISOLATED_DB_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+			echo "$(RED)Port $(ISOLATED_DB_PORT) is already in use; pick another with ISOLATED_DB_PORT=<port>$(NC)"; \
+			exit 1; \
+		fi; \
+		echo "$(YELLOW)Creating container $(ISOLATED_DB_CONTAINER) on port $(ISOLATED_DB_PORT) (volume $(ISOLATED_DB_VOLUME))...$(NC)"; \
+		docker run -d --name $(ISOLATED_DB_CONTAINER) -p $(ISOLATED_DB_PORT):5432 \
+			-e POSTGRES_USER=biblivre -e POSTGRES_PASSWORD=abracadabra -e POSTGRES_DB=biblivre4 \
+			-v "$(CURDIR)/sql/biblivre4.sql:/docker-entrypoint-initdb.d/populate-initial-data.sql:ro" \
+			-v $(ISOLATED_DB_VOLUME):/var/lib/postgresql \
+			$${BIBLIVRE_POSTGRES_IMAGE:-pgvector/pgvector:pg18} >/dev/null || exit 1; \
+	fi; \
+	echo "$(YELLOW)Waiting for database to be ready...$(NC)"; \
+	timeout=120; \
+	while [ $$timeout -gt 0 ] && ! docker exec $(ISOLATED_DB_CONTAINER) pg_isready -h 127.0.0.1 -U biblivre -d biblivre4 >/dev/null 2>&1; do \
+		sleep 2; \
+		timeout=$$((timeout-2)); \
+	done; \
+	if [ $$timeout -le 0 ]; then \
+		echo "$(RED)Database failed to start within 120 seconds$(NC)"; \
+		exit 1; \
+	fi; \
+	echo "$(GREEN)Database is ready on port $(ISOLATED_DB_PORT)$(NC)"
+
+dev-isolated-db-stop: ## Stop the isolated instance's DB container (keeps its data)
+	@docker stop $(ISOLATED_DB_CONTAINER)
+
+dev-isolated-clean: ## Remove the isolated instance's DB container and volume (deletes its data)
+	@echo "$(RED)Removing $(ISOLATED_DB_CONTAINER) and volume $(ISOLATED_DB_VOLUME)...$(NC)"
+	@docker rm -f $(ISOLATED_DB_CONTAINER) >/dev/null 2>&1 || true
+	@docker volume rm $(ISOLATED_DB_VOLUME) >/dev/null 2>&1 || true
 
 db-setup: ## Set up local PostgreSQL database (manual installation)
 	@echo "$(GREEN)Setting up database...$(NC)"
