@@ -17,6 +17,7 @@ import {
 import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
+import BarcodeScannerButton from '../../components/BarcodeScannerButton'
 import HoldingLendingSummary from '../return/HoldingLendingSummary'
 
 import {
@@ -102,25 +103,37 @@ const HoldingSearch: FC<Omit<Props, 'reader'> & { reader: LendingReader }> = ({
     onSearch,
   } = holdingSearch
 
+  const handleScan = (text: string) => {
+    setQuery(text)
+    void onSearch(1, undefined, text)
+  }
+
   return (
     <EuiPanel hasBorder>
-      <EuiFieldSearch
-        autoFocus
-        fullWidth
-        isClearable
-        aria-label={formatMessage({
-          defaultMessage: 'Buscar exemplar',
-          id: 'circulation.lending.page.holding.search_label',
-        })}
-        isLoading={isLoading}
-        placeholder={formatMessage({
-          defaultMessage: 'Tombo, título ou autor (Enter para buscar)',
-          id: 'circulation.lending.page.holding.search_placeholder',
-        })}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onSearch={() => void onSearch(1)}
-      />
+      <EuiFlexGroup alignItems='center' gutterSize='s' responsive={false}>
+        <EuiFlexItem>
+          <EuiFieldSearch
+            autoFocus
+            fullWidth
+            isClearable
+            aria-label={formatMessage({
+              defaultMessage: 'Buscar exemplar',
+              id: 'circulation.lending.page.holding.search_label',
+            })}
+            isLoading={isLoading}
+            placeholder={formatMessage({
+              defaultMessage: 'Tombo, título ou autor (Enter para buscar)',
+              id: 'circulation.lending.page.holding.search_placeholder',
+            })}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onSearch={() => void onSearch(1)}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <BarcodeScannerButton onScan={handleScan} />
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size='s' />
       <EuiSwitch
         compressed

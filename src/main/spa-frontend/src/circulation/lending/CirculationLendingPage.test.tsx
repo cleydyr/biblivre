@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as circulationApi from '../../api-helpers/circulation'
 import * as lendingApi from '../../api-helpers/lending'
+import { emitScan, resetScanner, scannerState } from '../../test/zxingMock'
 import { ToastProvider } from '../../toasts/ToastProvider'
 import {
   holdingFixture,
@@ -21,6 +22,8 @@ import type {
   LendingReader,
   LendingUserSearchResponse,
 } from '../../api-helpers/lending/response-types'
+
+vi.mock('@zxing/browser', () => import('../../test/zxingMock'))
 
 vi.mock('../../api-helpers/lending', () => ({
   searchReadersForLending: vi.fn(),
@@ -143,6 +146,7 @@ const holdingCard = async (title: string) => {
 
 describe('CirculationLendingPage', () => {
   beforeEach(() => {
+    resetScanner()
     api.searchReadersForLending.mockResolvedValue(
       paged([readerRow()]) as LendingUserSearchResponse,
     )
@@ -255,6 +259,58 @@ describe('CirculationLendingPage', () => {
         userId: 3,
       })
     })
+  })
+
+  it('searches readers with a scanned, unpadded user card id', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Escanear código de barras' }),
+    )
+    await waitFor(() => {
+      expect(scannerState.callback).not.toBeNull()
+    })
+    emitScan('0000000003')
+
+    await waitFor(() => {
+      expect(api.searchReadersForLending).toHaveBeenCalledWith({
+        query: '3',
+        page: 1,
+      })
+    })
+    expect(
+      screen.getByRole('searchbox', { name: 'Buscar leitor' }),
+    ).toHaveValue('3')
+  })
+
+  it('lends right away when a scanned holding label matches one holding', async () => {
+    const user = userEvent.setup()
+    const bag = availableBag(21, '123')
+    api.searchHoldingsForReturn.mockResolvedValue(
+      paged([bag]) as LendingHoldingSearchResponse,
+    )
+    api.lendHolding.mockResolvedValue({ success: true, data: lentBag(bag) })
+    renderPage()
+
+    await selectReader(user)
+    await user.click(
+      screen.getByRole('button', { name: 'Escanear código de barras' }),
+    )
+    await waitFor(() => {
+      expect(scannerState.callback).not.toBeNull()
+    })
+    emitScan('0000000123')
+
+    await waitFor(() => {
+      expect(api.lendHolding).toHaveBeenCalledWith({
+        holdingId: 21,
+        userId: 3,
+      })
+    })
+    expect(api.searchHoldingsForReturn).toHaveBeenCalledWith(
+      expect.objectContaining({ query: '123', page: 1 }),
+    )
   })
 
   it('warns when every free copy is reserved for other readers', async () => {

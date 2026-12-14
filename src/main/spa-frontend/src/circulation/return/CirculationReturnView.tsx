@@ -1,10 +1,13 @@
 import {
   EuiFieldSearch,
   EuiFlexGroup,
+  EuiFlexItem,
   EuiFormRow,
   EuiPanel,
 } from '@elastic/eui'
 import { FormattedMessage, useIntl } from 'react-intl'
+
+import BarcodeScannerButton from '../../components/BarcodeScannerButton'
 
 import LastReturnPanel from './LastReturnPanel'
 import ReturnSlipPanel from './ReturnSlipPanel'
@@ -66,42 +69,56 @@ const CirculationReturnView: FC<Props> = ({
     onSearch()
   }
 
+  // onSearch does not write its argument back into the query state.
+  const handleScan = (text: string) => {
+    setQuery(text)
+    onSearch(text)
+  }
+
   return (
     <EuiFlexGroup direction='column' gutterSize='l'>
       <EuiPanel paddingSize='m'>
         <form onSubmit={handleSubmit}>
-          <EuiFormRow
-            fullWidth
-            label={
-              <FormattedMessage
-                defaultMessage='Tombo, título ou autor'
-                id='circulation.return.search.label'
-              />
-            }
-          >
-            <EuiFieldSearch
-              autoFocus
-              fullWidth
-              compressed={false}
-              disabled={isBusy}
-              inputRef={(node) => {
-                searchInputRef.current = node
-              }}
-              isLoading={isBusy}
-              placeholder={formatMessage({
-                defaultMessage: 'Escaneie o tombo ou busque por título/autor',
-                id: 'circulation.return.search.placeholder',
-              })}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  onSearch()
+          <EuiFlexGroup alignItems='flexEnd' gutterSize='s' responsive={false}>
+            <EuiFlexItem>
+              <EuiFormRow
+                fullWidth
+                label={
+                  <FormattedMessage
+                    defaultMessage='Tombo, título ou autor'
+                    id='circulation.return.search.label'
+                  />
                 }
-              }}
-            />
-          </EuiFormRow>
+              >
+                <EuiFieldSearch
+                  autoFocus
+                  fullWidth
+                  compressed={false}
+                  disabled={isBusy}
+                  inputRef={(node) => {
+                    searchInputRef.current = node
+                  }}
+                  isLoading={isBusy}
+                  placeholder={formatMessage({
+                    defaultMessage:
+                      'Escaneie o tombo ou busque por título/autor',
+                    id: 'circulation.return.search.placeholder',
+                  })}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      onSearch()
+                    }
+                  }}
+                />
+              </EuiFormRow>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <BarcodeScannerButton onScan={handleScan} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </form>
       </EuiPanel>
 
