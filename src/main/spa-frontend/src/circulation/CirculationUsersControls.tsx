@@ -13,6 +13,7 @@ import { useMemo } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useUserSearchableFields } from '../api-helpers/user-searchable-fields/hooks'
+import BarcodeScannerButton from '../components/BarcodeScannerButton'
 import {
   getLegacyTranslation,
   getLegacyUserFieldTranslation,
@@ -43,6 +44,12 @@ const CirculationUsersControls: FC<CirculationUsersControlsProps> = ({
   const { formatMessage } = useIntl()
 
   const { query, searchField, isAdvancedSearch } = searchConfig
+
+  const handleScan = (text: string) => {
+    const scannedConfig = { ...searchConfig, query: text }
+    onSearchConfigChange(scannedConfig)
+    onSearchUsers(scannedConfig)
+  }
 
   const { data: searchableFields = [], isLoading: isFieldsLoading } =
     useUserSearchableFields()
@@ -75,6 +82,7 @@ const CirculationUsersControls: FC<CirculationUsersControlsProps> = ({
                   id: 'circulation.users.search.placeholder',
                 })}
                 size={32}
+                value={query}
                 onChange={(e) => {
                   onSearchConfigChange({
                     ...searchConfig,
@@ -82,6 +90,9 @@ const CirculationUsersControls: FC<CirculationUsersControlsProps> = ({
                   })
                 }}
               />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <BarcodeScannerButton size='s' onScan={handleScan} />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiFormRow

@@ -143,9 +143,11 @@ const useCirculationLending = () => {
     setHoldingResults((current) => applyBagToResults(current, bag))
   }
 
-  const searchReaders = async (page = 1) => {
+  // queryOverride lets callers (e.g. a barcode scan) search with a value that
+  // was just set but is not yet visible in readerQuery state.
+  const searchReaders = async (page = 1, queryOverride?: string) => {
     const response = await readerSearchMutation.mutateAsync({
-      query: readerQuery.trim(),
+      query: (queryOverride ?? readerQuery).trim(),
       page,
     })
 
@@ -204,8 +206,12 @@ const useCirculationLending = () => {
     }
   }
 
-  const searchHoldings = async (page = 1, includeLentOnly = onlyLent) => {
-    const query = holdingQuery.trim()
+  const searchHoldings = async (
+    page = 1,
+    includeLentOnly = onlyLent,
+    queryOverride?: string,
+  ) => {
+    const query = (queryOverride ?? holdingQuery).trim()
     const response = await holdingSearchMutation.mutateAsync({
       query,
       holding_list_lendings: includeLentOnly,

@@ -22,6 +22,7 @@ import {
 import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
+import BarcodeScannerButton from '../../components/BarcodeScannerButton'
 import { formatCirculationDate, getUserPhotoUrl } from '../lib'
 import { UserStatusBadge } from '../UserBadges'
 
@@ -91,6 +92,11 @@ const ReaderSearch: FC<{
     isLoading,
     onSearch,
   } = readerSearch
+
+  const handleScan = (text: string) => {
+    setQuery(text)
+    void onSearch(1, text)
+  }
 
   const selectLabel = (name: string) =>
     formatMessage(
@@ -168,23 +174,30 @@ const ReaderSearch: FC<{
 
   return (
     <EuiPanel hasBorder>
-      <EuiFieldSearch
-        autoFocus
-        fullWidth
-        isClearable
-        aria-label={formatMessage({
-          defaultMessage: 'Buscar leitor',
-          id: 'circulation.lending.page.reader.search_label',
-        })}
-        isLoading={isLoading}
-        placeholder={formatMessage({
-          defaultMessage: 'Nome ou matrícula (Enter para buscar)',
-          id: 'circulation.lending.page.reader.search_placeholder',
-        })}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onSearch={() => void onSearch(1)}
-      />
+      <EuiFlexGroup alignItems='center' gutterSize='s' responsive={false}>
+        <EuiFlexItem>
+          <EuiFieldSearch
+            autoFocus
+            fullWidth
+            isClearable
+            aria-label={formatMessage({
+              defaultMessage: 'Buscar leitor',
+              id: 'circulation.lending.page.reader.search_label',
+            })}
+            isLoading={isLoading}
+            placeholder={formatMessage({
+              defaultMessage: 'Nome ou matrícula (Enter para buscar)',
+              id: 'circulation.lending.page.reader.search_placeholder',
+            })}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onSearch={() => void onSearch(1)}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <BarcodeScannerButton onScan={handleScan} />
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size='m' />
       {results === null ? (
         <EuiText color='subdued' size='s'>

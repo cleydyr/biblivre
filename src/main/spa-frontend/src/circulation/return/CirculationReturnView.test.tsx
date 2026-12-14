@@ -1,7 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IntlProvider } from 'react-intl'
 import { describe, expect, it, vi } from 'vitest'
+
+import { emitScan, resetScanner, scannerState } from '../../test/zxingMock'
 
 import CirculationReturnView from './CirculationReturnView'
 import { openHoldingLendingBag } from './testFixtures'
@@ -9,6 +11,8 @@ import { openHoldingLendingBag } from './testFixtures'
 import type { HoldingLendingBag } from '../../api-helpers/circulation/response-types'
 
 import type { LastReturnState, ReturnSlipItem } from './useCirculationReturn'
+
+vi.mock('@zxing/browser', () => import('../../test/zxingMock'))
 
 const defaultProps = () => ({
   query: '',
@@ -55,6 +59,23 @@ describe('CirculationReturnView', () => {
     await user.type(screen.getByRole('searchbox'), '{Enter}')
 
     expect(props.onSearch).toHaveBeenCalled()
+  })
+
+  it('searches a scanned, unpadded accession number', async () => {
+    resetScanner()
+    const user = userEvent.setup()
+    const { props } = renderView()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Escanear código de barras' }),
+    )
+    await waitFor(() => {
+      expect(scannerState.callback).not.toBeNull()
+    })
+    emitScan('0000000123')
+
+    expect(props.setQuery).toHaveBeenCalledWith('123')
+    expect(props.onSearch).toHaveBeenCalledWith('123')
   })
 
   it('composes search results and the Return slip', () => {

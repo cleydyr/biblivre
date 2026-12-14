@@ -265,13 +265,15 @@ const useCirculationUsersControlsAndTable = () => {
       isAdvancedSearch: false,
     })
 
-  const onSearchUsers = () => {
+  // configOverride lets callers (e.g. a barcode scan) search with a config
+  // that was just set but is not yet visible in searchConfig state.
+  const onSearchUsers = (configOverride?: CirculationSearchControlConfig) => {
     setUsePaginatedResults(false)
     setUserStatusOverrides({})
     setRemovedUserIds([])
     setCreatedUsers([])
     setSavedUsersById({})
-    searchUsers(toCirculationSearchPayload(searchConfig))
+    searchUsers(toCirculationSearchPayload(configOverride ?? searchConfig))
     latchSubmitted()
   }
 
