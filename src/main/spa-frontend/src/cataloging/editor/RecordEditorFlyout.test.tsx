@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as catalogingApi from '../../api-helpers/cataloging'
 import * as searchApi from '../../api-helpers/search'
 import { ResponseError } from '../../generated-sources'
+import { emitScan, resetScanner, scannerState } from '../../test/zxingMock'
 import { ToastProvider } from '../../toasts/ToastProvider'
 
 import RecordEditorFlyout from './RecordEditorFlyout'
@@ -19,6 +20,8 @@ vi.mock('../../api-helpers/cataloging', () => ({
   convertBibliographicRecord: vi.fn(),
   validateBibliographicMarc: vi.fn(),
 }))
+
+vi.mock('@zxing/browser', () => import('../../test/zxingMock'))
 
 vi.mock('../../api-helpers/search', () => ({
   openBibliographicRecord: vi.fn(),
@@ -468,6 +471,51 @@ describe('RecordEditorFlyout', () => {
 
       expect(await screen.findByDisplayValue('1984')).toBeInTheDocument()
       expect(screen.queryByDisplayValue('Dom Casmurro')).not.toBeInTheDocument()
+    })
+
+    it('looks up a scanned ISBN', async () => {
+      resetScanner()
+      renderFlyout()
+
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: 'Escanear código de barras',
+        }),
+      )
+      await waitFor(() => {
+        expect(scannerState.callback).not.toBeNull()
+      })
+      emitScan('9788535914849')
+
+      expect(
+        await screen.findByRole('textbox', { name: /título principal/i }),
+      ).toHaveValue('1984')
+      expect(isbnLookup.lookupBook).toHaveBeenCalledWith(
+        '9788535914849',
+        expect.anything(),
+      )
+    })
+
+    it('keeps the leading zero of a scanned ISBN-10', async () => {
+      resetScanner()
+      renderFlyout()
+
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: 'Escanear código de barras',
+        }),
+      )
+      await waitFor(() => {
+        expect(scannerState.callback).not.toBeNull()
+      })
+      emitScan('0306406152')
+
+      await waitFor(() => {
+        expect(isbnLookup.lookupBook).toHaveBeenCalledWith(
+          '0306406152',
+          expect.anything(),
+        )
+      })
     })
 
     it('rejects a malformed ISBN without calling the provider', async () => {

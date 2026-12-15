@@ -16,6 +16,7 @@ import {
   useIsbnLookupEnabled,
   useLookupBookByIsbnMutation,
 } from '../../api-helpers/isbn-lookup/hooks'
+import BarcodeScannerButton from '../../components/BarcodeScannerButton'
 import { ResponseError } from '../../generated-sources'
 import { useToasts } from '../../toasts/useToasts'
 import {
@@ -44,6 +45,8 @@ type PendingLookup = {
   result: IsbnLookupResult
   filledTags: string[]
 }
+
+const trimScannedText = (text: string) => text.trim()
 
 /**
  * Fills the form from a book found by ISBN. Shown only when the deployment has
@@ -103,15 +106,13 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
     })
   }
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-
+  const runLookup = (input: string) => {
     if (lookup.isPending) {
       return
     }
 
     // The box wins; otherwise the first ISBN already typed in the form.
-    const normalized = normalizeIsbn(isbn.trim() || firstIsbnInForm(values))
+    const normalized = normalizeIsbn(input.trim() || firstIsbnInForm(values))
 
     if (!looksLikeIsbn(normalized)) {
       showWarning(invalidIsbnMessage)
@@ -170,6 +171,20 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
     })
   }
 
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    runLookup(isbn)
+  }
+
+  const handleScan = (text: string) => {
+    if (lookup.isPending) {
+      return
+    }
+
+    setIsbn(text)
+    runLookup(text)
+  }
+
   return (
     <EuiPanel
       color='subdued'
@@ -210,8 +225,17 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
         >
           <EuiFieldText
             fullWidth
-            append={
+            append={[
+              // Book barcodes are the ISBN itself (EAN-13). Keep leading
+              // zeros: they are significant in an ISBN-10.
+              <BarcodeScannerButton
+                key='scan'
+                display='empty'
+                normalize={trimScannedText}
+                onScan={handleScan}
+              />,
               <EuiFormAppend
+                key='search'
                 disabled={lookup.isPending}
                 element='button'
                 iconLeft='magnify'
@@ -221,8 +245,8 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
                   defaultMessage='Buscar'
                   id='cataloging.isbn_lookup.search'
                 />
-              </EuiFormAppend>
-            }
+              </EuiFormAppend>,
+            ]}
             disabled={lookup.isPending}
             id={inputId}
             inputMode='numeric'
