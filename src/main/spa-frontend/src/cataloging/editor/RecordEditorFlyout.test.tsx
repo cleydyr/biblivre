@@ -518,18 +518,43 @@ describe('RecordEditorFlyout', () => {
       })
     })
 
-    it('rejects a malformed ISBN without calling the provider', async () => {
+    it('flags a malformed ISBN in the field without calling the provider', async () => {
       renderFlyout()
 
-      await userEvent.type(
-        await screen.findByRole('textbox', { name: 'Preencher por ISBN' }),
-        '12345{Enter}',
-      )
+      const field = await screen.findByRole('textbox', {
+        name: 'Preencher por ISBN',
+      })
 
-      expect(
-        await screen.findByText('Informe um ISBN válido com 10 ou 13 dígitos.'),
-      ).toBeInTheDocument()
+      await userEvent.type(field, '12345{Enter}')
+
+      expect(field).toBeInvalid()
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining('Informe um ISBN válido com 10 ou 13 dígitos.'),
+      )
       expect(isbnLookup.lookupBook).not.toHaveBeenCalled()
+
+      // Editing the ISBN clears the error until the next search.
+      await userEvent.type(field, '6')
+
+      expect(field).toBeValid()
+    })
+
+    it('flags an ISBN the server rejects in the field', async () => {
+      isbnLookup.lookupBook.mockRejectedValue(
+        new ResponseError(new Response(null, { status: 400 }), 'HTTP 400'),
+      )
+      renderFlyout()
+
+      const field = await screen.findByRole('textbox', {
+        name: 'Preencher por ISBN',
+      })
+
+      await userEvent.type(field, '9788535914840{Enter}')
+
+      await waitFor(() => expect(field).toBeInvalid())
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining('Informe um ISBN válido com 10 ou 13 dígitos.'),
+      )
     })
 
     it.each([
