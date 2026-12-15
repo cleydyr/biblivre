@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import biblivre.core.BuildIdentity;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.login.LoggedUser;
 import biblivre.login.LoginDTO;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.info.BuildProperties;
+import org.springframework.boot.info.GitProperties;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 class ClientMonitoringServiceTest {
@@ -36,8 +38,14 @@ class ClientMonitoringServiceTest {
         Properties build = new Properties();
         build.setProperty("version", "6.0.0");
 
+        Properties git = new Properties();
+        git.setProperty("commit.id", "97a3f3094aa1b2c3d4e5f60718293a4b5c6d7e8f");
+
         return new ClientMonitoringService(
-                properties, new BuildProperties(build), httpClient, Clock.systemUTC());
+                properties,
+                new BuildIdentity(new BuildProperties(build), new GitProperties(git)),
+                httpClient,
+                Clock.systemUTC());
     }
 
     @AfterEach
@@ -67,7 +75,7 @@ class ClientMonitoringServiceTest {
 
         assertEquals(DSN, config.getString("dsn"));
         assertEquals("/Biblivre6/api/v2/client-errors", config.getString("tunnel"));
-        assertEquals("biblivre@6.0.0", config.getString("release"));
+        assertEquals("biblivre@6.0.0+97a3f30", config.getString("release"));
         assertEquals("staging", config.getString("environment"));
         assertEquals("bib1", config.getString("schema"));
         assertEquals("42", config.getString("userId"));

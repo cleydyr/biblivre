@@ -16,6 +16,7 @@ import {
   useIsbnLookupEnabled,
   useLookupBookByIsbnMutation,
 } from '../../api-helpers/isbn-lookup/hooks'
+import BarcodeScannerButton from '../../components/BarcodeScannerButton'
 import { ResponseError } from '../../generated-sources'
 import { useToasts } from '../../toasts/useToasts'
 import {
@@ -45,6 +46,8 @@ type PendingLookup = {
   filledTags: string[]
 }
 
+const trimScannedText = (text: string) => text.trim()
+
 /**
  * Fills the form from a book found by ISBN. Shown only when the deployment has
  * a metadata provider configured.
@@ -68,6 +71,8 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
   const confirmTitleId = useGeneratedHtmlId({ prefix: 'isbn-lookup-confirm' })
   const [isbn, setIsbn] = useState('')
   const [pending, setPending] = useState<PendingLookup>()
+  // Format errors show in the field, not in a toast, as EUI recommends.
+  const [isInvalid, setIsInvalid] = useState(false)
   const lookup = useLookupBookByIsbnMutation()
 
   const showWarning = (title: string) =>
@@ -103,18 +108,16 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
     })
   }
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-
+  const runLookup = (input: string) => {
     if (lookup.isPending) {
       return
     }
 
     // The box wins; otherwise the first ISBN already typed in the form.
-    const normalized = normalizeIsbn(isbn.trim() || firstIsbnInForm(values))
+    const normalized = normalizeIsbn(input.trim() || firstIsbnInForm(values))
 
     if (!looksLikeIsbn(normalized)) {
-      showWarning(invalidIsbnMessage)
+      setIsInvalid(true)
 
       return
     }
@@ -137,7 +140,7 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
           error instanceof ResponseError ? error.response.status : undefined
 
         if (status === 400) {
-          showWarning(invalidIsbnMessage)
+          setIsInvalid(true)
         } else if (status === 404) {
           showWarning(
             formatMessage({
@@ -170,6 +173,21 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
     })
   }
 
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    runLookup(isbn)
+  }
+
+  const handleScan = (text: string) => {
+    if (lookup.isPending) {
+      return
+    }
+
+    setIsbn(text)
+    setIsInvalid(false)
+    runLookup(text)
+  }
+
   return (
     <EuiPanel
       color='subdued'
@@ -181,12 +199,14 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
         <EuiFormRow
           fullWidth
           css={{ maxWidth: 480 }}
+          error={invalidIsbnMessage}
           helpText={
             <FormattedMessage
               defaultMessage='Busca os dados do livro e preenche o formulário. Deixe em branco para usar o ISBN do campo 020.'
               id='cataloging.isbn_lookup.help'
             />
           }
+          isInvalid={isInvalid}
           label={
             <EuiFlexGroup
               alignItems='center'
@@ -210,8 +230,17 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
         >
           <EuiFieldText
             fullWidth
-            append={
+            append={[
+              // Book barcodes are the ISBN itself (EAN-13). Keep leading
+              // zeros: they are significant in an ISBN-10.
+              <BarcodeScannerButton
+                key='scan'
+                display='empty'
+                normalize={trimScannedText}
+                onScan={handleScan}
+              />,
               <EuiFormAppend
+                key='search'
                 disabled={lookup.isPending}
                 element='button'
                 iconLeft='magnify'
@@ -221,14 +250,18 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
                   defaultMessage='Buscar'
                   id='cataloging.isbn_lookup.search'
                 />
-              </EuiFormAppend>
-            }
+              </EuiFormAppend>,
+            ]}
             disabled={lookup.isPending}
             id={inputId}
             inputMode='numeric'
+            isInvalid={isInvalid}
             isLoading={lookup.isPending}
             value={isbn}
-            onChange={(event) => setIsbn(event.target.value)}
+            onChange={(event) => {
+              setIsbn(event.target.value)
+              setIsInvalid(false)
+            }}
           />
         </EuiFormRow>
       </form>

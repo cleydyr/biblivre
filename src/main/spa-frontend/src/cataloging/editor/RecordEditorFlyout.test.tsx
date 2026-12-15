@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as catalogingApi from '../../api-helpers/cataloging'
 import * as searchApi from '../../api-helpers/search'
 import { ResponseError } from '../../generated-sources'
+import { emitScan, resetScanner, scannerState } from '../../test/zxingMock'
 import { ToastProvider } from '../../toasts/ToastProvider'
 
 import RecordEditorFlyout from './RecordEditorFlyout'
@@ -25,6 +26,8 @@ vi.mock('../../api-helpers/cataloging', () => ({
 vi.mock('../../api-helpers/holding', () => ({
   listHoldings: vi.fn().mockResolvedValue({ success: true, list: {} }),
 }))
+
+vi.mock('@zxing/browser', () => import('../../test/zxingMock'))
 
 vi.mock('../../api-helpers/search', () => ({
   openBibliographicRecord: vi.fn(),
@@ -478,18 +481,88 @@ describe('RecordEditorFlyout', () => {
       expect(screen.queryByDisplayValue('Dom Casmurro')).not.toBeInTheDocument()
     })
 
-    it('rejects a malformed ISBN without calling the provider', async () => {
+    it('looks up a scanned ISBN', async () => {
+      resetScanner()
       renderFlyout()
 
-      await userEvent.type(
-        await screen.findByRole('textbox', { name: 'Preencher por ISBN' }),
-        '12345{Enter}',
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: 'Escanear código de barras',
+        }),
       )
+      await waitFor(() => {
+        expect(scannerState.callback).not.toBeNull()
+      })
+      emitScan('9788535914849')
 
       expect(
-        await screen.findByText('Informe um ISBN válido com 10 ou 13 dígitos.'),
-      ).toBeInTheDocument()
+        await screen.findByRole('textbox', { name: /título principal/i }),
+      ).toHaveValue('1984')
+      expect(isbnLookup.lookupBook).toHaveBeenCalledWith(
+        '9788535914849',
+        expect.anything(),
+      )
+    })
+
+    it('keeps the leading zero of a scanned ISBN-10', async () => {
+      resetScanner()
+      renderFlyout()
+
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: 'Escanear código de barras',
+        }),
+      )
+      await waitFor(() => {
+        expect(scannerState.callback).not.toBeNull()
+      })
+      emitScan('0306406152')
+
+      await waitFor(() => {
+        expect(isbnLookup.lookupBook).toHaveBeenCalledWith(
+          '0306406152',
+          expect.anything(),
+        )
+      })
+    })
+
+    it('flags a malformed ISBN in the field without calling the provider', async () => {
+      renderFlyout()
+
+      const field = await screen.findByRole('textbox', {
+        name: 'Preencher por ISBN',
+      })
+
+      await userEvent.type(field, '12345{Enter}')
+
+      expect(field).toBeInvalid()
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining('Informe um ISBN válido com 10 ou 13 dígitos.'),
+      )
       expect(isbnLookup.lookupBook).not.toHaveBeenCalled()
+
+      // Editing the ISBN clears the error until the next search.
+      await userEvent.type(field, '6')
+
+      expect(field).toBeValid()
+    })
+
+    it('flags an ISBN the server rejects in the field', async () => {
+      isbnLookup.lookupBook.mockRejectedValue(
+        new ResponseError(new Response(null, { status: 400 }), 'HTTP 400'),
+      )
+      renderFlyout()
+
+      const field = await screen.findByRole('textbox', {
+        name: 'Preencher por ISBN',
+      })
+
+      await userEvent.type(field, '9788535914840{Enter}')
+
+      await waitFor(() => expect(field).toBeInvalid())
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining('Informe um ISBN válido com 10 ou 13 dígitos.'),
+      )
     })
 
     it.each([
