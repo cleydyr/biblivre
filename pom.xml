@@ -47,6 +47,11 @@
 			flagsmith-java-client → okhttp-jvm 5.0.0); fixed in 2.5.0. Drop this override once
 			Boot manages >= 2.5.0. -->
 		<kotlin.version>2.5.0</kotlin.version>
+		<!-- CVE-2026-142546: Boot 4.2.0 manages Jackson 3.1.8 and 2.21.8. Fixed in 3.1.10 and
+			2.21.10. 2.21.10 also includes CVE-2026-142548 (2.x only). Drop once Boot manages
+			these versions. -->
+		<jackson-bom.version>3.1.10</jackson-bom.version>
+		<jackson-2-bom.version>2.21.10</jackson-2-bom.version>
 		<skip.yarn>false</skip.yarn>
 	</properties>
 	<dependencyManagement>
@@ -461,9 +466,6 @@
 						<!-- Sonatype false positive on spring-security-web 7.2.0; advisory is 6.5.x only -->
 						<excludeVulnerabilityId>CVE-2026-47842</excludeVulnerabilityId>
 						<!-- OSS Index residual on spring-security-crypto 7.2.0 (OSS fix); AesBytesEncryptor unused -->
-						<excludeVulnerabilityId>CVE-2026-142546</excludeVulnerabilityId>
-						<!-- jackson-databind TokenBuffer DoS (3.1.8 and 2.21.8); fix merged upstream
-							(FasterXML/jackson-databind#6482) but 3.1.10 / 2.21.10 not yet released -->
 					</excludeVulnerabilityIds>
 				</configuration>
 			</plugin>
