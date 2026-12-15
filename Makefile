@@ -329,29 +329,7 @@ dev-isolated-db: ## Start only the isolated instance's DB container (created on 
 	echo "$(GREEN)Database is ready on port $(ISOLATED_DB_PORT)$(NC)"
 
 dev-isolated-list: ## List DB containers created by dev-isolated and the app using each
-	@containers=$$(docker ps -a --filter label=biblivre.dev-isolated --format '{{.Names}}'); \
-	if [ -z "$$containers" ]; then \
-		echo "$(YELLOW)No dev-isolated instances found$(NC)"; \
-		exit 0; \
-	fi; \
-	printf "%-24s %-36s %-8s %-10s %s\n" NAME CONTAINER DB_PORT STATE APP; \
-	for c in $$containers; do \
-		name=$$(docker inspect -f '{{index .Config.Labels "biblivre.dev-isolated"}}' $$c); \
-		state=$$(docker inspect -f '{{.State.Status}}' $$c); \
-		port=$$(docker inspect -f '{{with index .HostConfig.PortBindings "5432/tcp"}}{{(index . 0).HostPort}}{{end}}' $$c); \
-		app="-"; \
-		if [ "$$state" = running ] && [ -n "$$port" ]; then \
-			urls=""; \
-			for pid in $$(lsof -nP -a -c java -iTCP:$$port -sTCP:ESTABLISHED -t 2>/dev/null | sort -u); do \
-				for p in $$(lsof -nP -a -p $$pid -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1 {sub(/.*:/, "", $$9); print $$9}' | sort -un); do \
-					[ "$$p" = 35729 ] && continue; \
-					urls="$$urls http://localhost:$$p"; \
-				done; \
-			done; \
-			[ -n "$$urls" ] && app="$${urls# }"; \
-		fi; \
-		printf "%-24s %-36s %-8s %-10s %s\n" "$$name" "$$c" "$$port" "$$state" "$$app"; \
-	done
+	@./scripts/dev-isolated-list.sh
 
 dev-isolated-db-stop: ## Stop the isolated instance's DB container (keeps its data)
 	@docker stop $(ISOLATED_DB_CONTAINER)
