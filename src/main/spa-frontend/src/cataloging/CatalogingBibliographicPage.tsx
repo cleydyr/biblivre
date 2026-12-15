@@ -24,8 +24,10 @@ import type {
   SearchQueryTerms,
 } from '../api-helpers/search/types'
 
+import type { RecordEditorView } from './editor/RecordEditorFlyout'
+
 /** `recordId` undefined catalogues a new record. */
-type EditorState = { recordId?: number } | null
+type EditorState = { recordId?: number; view?: RecordEditorView } | null
 
 const CatalogingBibliographicPage = () => {
   const { formatMessage } = useIntl()
@@ -66,6 +68,20 @@ const CatalogingBibliographicPage = () => {
       isPrimary: true,
       available: () => database !== 'trash',
       onClick: (record) => setEditor({ recordId: record.id }),
+    },
+    {
+      name: formatMessage({
+        defaultMessage: 'Exemplares',
+        id: 'cataloging.bibliographic.actions.holdings',
+      }),
+      description: formatMessage({
+        defaultMessage: 'Ver e cadastrar exemplares',
+        id: 'cataloging.bibliographic.actions.holdings.description',
+      }),
+      icon: 'document',
+      type: 'icon',
+      available: () => database !== 'trash',
+      onClick: (record) => setEditor({ recordId: record.id, view: 'holdings' }),
     },
     {
       name: formatMessage({
@@ -179,10 +195,20 @@ const CatalogingBibliographicPage = () => {
       </EuiFlexGroup>
       {editor && (
         <RecordEditorFlyout
+          // A new record reopens as saved, so the next step, adding its
+          // holdings, is one click away; the key resets the editor for it.
+          key={editor.recordId ?? 'new'}
           database={database}
+          initialView={editor.view}
           recordId={editor.recordId}
           onClose={() => setEditor(null)}
-          onSaved={() => setEditor(null)}
+          onSaved={(saved) =>
+            setEditor(
+              editor.recordId === undefined
+                ? { recordId: saved.id, view: 'holdings' }
+                : null,
+            )
+          }
         />
       )}
       {recordToDelete && (
