@@ -68,6 +68,8 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
   const confirmTitleId = useGeneratedHtmlId({ prefix: 'isbn-lookup-confirm' })
   const [isbn, setIsbn] = useState('')
   const [pending, setPending] = useState<PendingLookup>()
+  // Format errors show in the field, not in a toast, as EUI recommends.
+  const [isInvalid, setIsInvalid] = useState(false)
   const lookup = useLookupBookByIsbnMutation()
 
   const showWarning = (title: string) =>
@@ -114,7 +116,7 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
     const normalized = normalizeIsbn(isbn.trim() || firstIsbnInForm(values))
 
     if (!looksLikeIsbn(normalized)) {
-      showWarning(invalidIsbnMessage)
+      setIsInvalid(true)
 
       return
     }
@@ -137,7 +139,7 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
           error instanceof ResponseError ? error.response.status : undefined
 
         if (status === 400) {
-          showWarning(invalidIsbnMessage)
+          setIsInvalid(true)
         } else if (status === 404) {
           showWarning(
             formatMessage({
@@ -181,12 +183,14 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
         <EuiFormRow
           fullWidth
           css={{ maxWidth: 480 }}
+          error={invalidIsbnMessage}
           helpText={
             <FormattedMessage
               defaultMessage='Busca os dados do livro e preenche o formulário. Deixe em branco para usar o ISBN do campo 020.'
               id='cataloging.isbn_lookup.help'
             />
           }
+          isInvalid={isInvalid}
           label={
             <EuiFlexGroup
               alignItems='center'
@@ -226,9 +230,13 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
             disabled={lookup.isPending}
             id={inputId}
             inputMode='numeric'
+            isInvalid={isInvalid}
             isLoading={lookup.isPending}
             value={isbn}
-            onChange={(event) => setIsbn(event.target.value)}
+            onChange={(event) => {
+              setIsbn(event.target.value)
+              setIsInvalid(false)
+            }}
           />
         </EuiFormRow>
       </form>
