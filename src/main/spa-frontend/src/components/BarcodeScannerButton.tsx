@@ -24,9 +24,18 @@ import type { FC } from 'react'
 type Props = {
   onScan: (text: string) => void
   size?: 's' | 'm'
+  /** 'empty' fits the button inside a field's append. */
+  display?: 'base' | 'empty'
+  /** Turns the decoded text into what onScan receives. */
+  normalize?: (text: string) => string
 }
 
-const BarcodeScannerButton: FC<Props> = ({ onScan, size = 'm' }) => {
+const BarcodeScannerButton: FC<Props> = ({
+  onScan,
+  size = 'm',
+  display = 'base',
+  normalize = normalizeScannedText,
+}) => {
   const { formatMessage } = useIntl()
   const [isOpen, setIsOpen] = useState(false)
   const [cameraError, setCameraError] = useState(false)
@@ -35,10 +44,12 @@ const BarcodeScannerButton: FC<Props> = ({ onScan, size = 'm' }) => {
   )
   const modalTitleId = useGeneratedHtmlId()
   const onScanRef = useRef(onScan)
+  const normalizeRef = useRef(normalize)
 
   useEffect(() => {
     onScanRef.current = onScan
-  }, [onScan])
+    normalizeRef.current = normalize
+  }, [onScan, normalize])
 
   useEffect(() => {
     if (!isOpen || !videoElement) {
@@ -64,7 +75,7 @@ const BarcodeScannerButton: FC<Props> = ({ onScan, size = 'm' }) => {
           if (result && !finished) {
             stop()
             setIsOpen(false)
-            onScanRef.current(normalizeScannedText(result.getText()))
+            onScanRef.current(normalizeRef.current(result.getText()))
           }
         },
       )
@@ -100,7 +111,7 @@ const BarcodeScannerButton: FC<Props> = ({ onScan, size = 'm' }) => {
       <EuiToolTip disableScreenReaderOutput content={label}>
         <EuiButtonIcon
           aria-label={label}
-          display='base'
+          display={display}
           iconType={BarcodeIcon}
           size={size}
           onClick={open}
