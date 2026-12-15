@@ -14,10 +14,16 @@ import RecordEditorFlyout from './RecordEditorFlyout'
 
 import type { OpenResult } from '../../api-helpers/search/response-types'
 
+import type { RecordEditorView } from './RecordEditorFlyout'
+
 vi.mock('../../api-helpers/cataloging', () => ({
   saveBibliographicRecord: vi.fn(),
   convertBibliographicRecord: vi.fn(),
   validateBibliographicMarc: vi.fn(),
+}))
+
+vi.mock('../../api-helpers/holding', () => ({
+  listHoldings: vi.fn().mockResolvedValue({ success: true, list: {} }),
 }))
 
 vi.mock('../../api-helpers/search', () => ({
@@ -51,7 +57,9 @@ const existingRecord = {
   json: { '245': [{ ind1: '1', ind2: '0', a: ['Dom Casmurro'] }] },
 } as unknown as OpenResult
 
-function renderFlyout(props: { recordId?: number } = {}) {
+function renderFlyout(
+  props: { recordId?: number; initialView?: RecordEditorView } = {},
+) {
   const onSaved = vi.fn()
   const onClose = vi.fn()
 
@@ -503,5 +511,36 @@ describe('RecordEditorFlyout', () => {
 
       expect(await screen.findByText(message)).toBeInTheDocument()
     })
+  })
+
+  it('offers holdings only once the record is saved', async () => {
+    renderFlyout()
+
+    await screen.findByRole('textbox', { name: /título principal/i })
+
+    expect(
+      screen.queryByRole('tab', { name: /exemplares/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens on the holdings and keeps record edits when going back', async () => {
+    renderFlyout({ recordId: 42, initialView: 'holdings' })
+
+    expect(
+      await screen.findByText('Nenhum exemplar cadastrado'),
+    ).toBeInTheDocument()
+    // Holdings are saved on their own, so the record's save buttons go.
+    expect(
+      screen.queryByRole('button', { name: 'Salvar' }),
+    ).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Formulário' }))
+    await userEvent.type(await screen.findByDisplayValue('Dom Casmurro'), '!')
+    await userEvent.click(screen.getByRole('tab', { name: /exemplares/i }))
+    await screen.findByText('Nenhum exemplar cadastrado')
+    await userEvent.click(screen.getByRole('tab', { name: 'Formulário' }))
+
+    expect(await screen.findByDisplayValue('Dom Casmurro!')).toBeInTheDocument()
+    expect(api.convertBibliographicRecord).not.toHaveBeenCalled()
   })
 })

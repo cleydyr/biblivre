@@ -10,6 +10,7 @@ import {
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiFormRow,
+  EuiNotificationBadge,
   EuiSpacer,
   EuiTab,
   EuiTabs,
@@ -51,6 +52,7 @@ import {
 } from '../form/model'
 import RecordFormEditor from '../form/RecordFormEditor'
 import { TitleValidationContext } from '../form/titleValidation'
+import HoldingsPanel from '../holdings/HoldingsPanel'
 
 import IsbnLookup from './IsbnLookup'
 import MarcEditor from './MarcEditor'
@@ -69,9 +71,14 @@ import type { RecordFormAction } from '../form/model'
 
 const DEFAULT_MATERIAL_TYPE: CatalogingMaterialType = 'book'
 
+/** What the editor shows: the record itself or its holdings. */
+export type RecordEditorView = 'record' | 'holdings'
+
 type Props = {
   /** Record to edit; omit to catalogue a new record. */
   recordId?: number
+  /** Opens a saved record on its holdings instead of the record. */
+  initialView?: RecordEditorView
   /** Database new records are saved to. */
   database: RecordDatabase
   onClose: () => void
@@ -80,6 +87,7 @@ type Props = {
 
 const RecordEditorFlyout: FC<Props> = ({
   recordId,
+  initialView = 'record',
   database,
   onClose,
   onSaved,
@@ -90,8 +98,11 @@ const RecordEditorFlyout: FC<Props> = ({
   const isNew = recordId === undefined
 
   // Unsaved edits are guarded here, so every way out (Esc, the close button,
-  // Cancelar) asks before discarding them.
-  const [isDirty, setDirty] = useState(false)
+  // Cancelar) asks before discarding them. The record and a holding being
+  // edited are saved apart, so saving one must not clear the other.
+  const [isRecordDirty, setRecordDirty] = useState(false)
+  const [isHoldingDirty, setHoldingDirty] = useState(false)
+  const isDirty = isRecordDirty || isHoldingDirty
   const [isConfirmingClose, setConfirmingClose] = useState(false)
 
   useUnsavedChangesWarning(isDirty)
@@ -167,9 +178,11 @@ const RecordEditorFlyout: FC<Props> = ({
         key={loaded?.id ?? 'new'}
         database={loaded ? toRecordDatabase(loaded.database) : database}
         formFields={formFields.data}
+        initialView={initialView}
         record={loaded}
         titleId={titleId}
-        onEdit={setDirty}
+        onEdit={setRecordDirty}
+        onHoldingEdit={setHoldingDirty}
         onRequestClose={requestClose}
         onSaved={onSaved}
       />
@@ -205,10 +218,17 @@ const RecordEditorFlyout: FC<Props> = ({
           onCancel={() => setConfirmingClose(false)}
           onConfirm={onClose}
         >
-          <FormattedMessage
-            defaultMessage='As alterações feitas neste registro serão perdidas.'
-            id='cataloging.editor.discard.body'
-          />
+          {isHoldingDirty ? (
+            <FormattedMessage
+              defaultMessage='As alterações feitas neste registro e no exemplar em edição serão perdidas.'
+              id='cataloging.editor.discard.body.holding'
+            />
+          ) : (
+            <FormattedMessage
+              defaultMessage='As alterações feitas neste registro serão perdidas.'
+              id='cataloging.editor.discard.body'
+            />
+          )}
         </EuiConfirmModal>
       )}
     </EuiFlyout>
@@ -236,9 +256,12 @@ type EditorProps = {
   record: OpenResult | undefined
   database: RecordDatabase
   formFields: CataloguingFormField[]
+  initialView: RecordEditorView
   titleId: string
   /** Called with `true` once the record is edited. */
   onEdit: (isDirty: boolean) => void
+  /** Called with `true` while a holding has unsaved edits. */
+  onHoldingEdit: (isDirty: boolean) => void
   onRequestClose: () => void
   onSaved: (record: OpenResult) => void
 }
@@ -247,8 +270,10 @@ const RecordEditor: FC<EditorProps> = ({
   record,
   database,
   formFields,
+  initialView,
   titleId,
   onEdit,
+  onHoldingEdit,
   onRequestClose,
   onSaved,
 }) => {
@@ -262,6 +287,11 @@ const RecordEditor: FC<EditorProps> = ({
   const fields = getFormFieldsForMaterial(formFields, materialType)
 
   const [tab, setTab] = useState<RecordRepresentation>('form')
+  // Only a saved record has holdings.
+  const [view, setView] = useState<RecordEditorView>(
+    record ? initialView : 'record',
+  )
+  const isHoldingsView = view === 'holdings'
   // Set once a save is attempted without a title; the error then follows
   // the field until it is filled in.
   const [showTitleError, setShowTitleError] = useState(false)
@@ -323,6 +353,9 @@ const RecordEditor: FC<EditorProps> = ({
     requestAnimationFrame(() => document.getElementById(marcInputId)?.focus())
 
   const switchTab = async (next: RecordRepresentation) => {
+    // Back from the holdings, the record is as it was left.
+    setView('record')
+
     if (next === tab) {
       return
     }
@@ -441,6 +474,12 @@ const RecordEditor: FC<EditorProps> = ({
     </EuiButtonEmpty>
   )
 
+  const closeButton = (
+    <EuiButtonEmpty iconType='cross' onClick={onRequestClose}>
+      <FormattedMessage defaultMessage='Fechar' id='cataloging.editor.close' />
+    </EuiButtonEmpty>
+  )
+
   const saveAsNewButton = record && (
     <EuiButton
       fullWidth={isNarrow}
@@ -467,6 +506,65 @@ const RecordEditor: FC<EditorProps> = ({
     </EuiButton>
   )
 
+  const recordBody =
+    tab === 'form' ? (
+      <TitleValidationContext.Provider value={titleValidation}>
+        <IsbnLookup
+          formFields={formFields}
+          values={values}
+          onApply={(next) => {
+            onEdit(true)
+            dispatch({
+              type: 'reset',
+              values: withFormFields(next, fields),
+            })
+          }}
+        />
+        <RecordFormEditor
+          dispatch={editForm}
+          fields={visibleFields}
+          values={values}
+        />
+      </TitleValidationContext.Provider>
+    ) : (
+      <MarcEditor
+        id={marcInputId}
+        isTitleMissing={showTitleError && !marcHasTitle(marc)}
+        value={marc}
+        onChange={(value) => {
+          onEdit(true)
+          setMarc(value)
+        }}
+        onValidated={(diagnostics) => {
+          if (diagnostics) {
+            setMarcErrorCount(
+              diagnostics.filter(({ severity }) => severity === 'error').length,
+            )
+          }
+        }}
+      />
+    )
+
+  const recordButtons = isNarrow ? (
+    // On phones the buttons stack full width, saving first, so the
+    // main action is the easiest to reach and none is pushed off.
+    <EuiFlexGroup direction='column' gutterSize='s'>
+      {saveButton}
+      {saveAsNewButton}
+      {cancelButton}
+    </EuiFlexGroup>
+  ) : (
+    <EuiFlexGroup justifyContent='spaceBetween'>
+      <EuiFlexItem grow={false}>{cancelButton}</EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiFlexGroup gutterSize='s' responsive={false}>
+          {saveAsNewButton}
+          {saveButton}
+        </EuiFlexGroup>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  )
+
   return (
     <Fragment>
       <EuiFlyoutHeader hasBorder>
@@ -491,6 +589,7 @@ const RecordEditor: FC<EditorProps> = ({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFormRow
+              css={isHoldingsView ? { visibility: 'hidden' } : undefined}
               display='rowCompressed'
               label={
                 <FormattedMessage
@@ -512,7 +611,7 @@ const RecordEditor: FC<EditorProps> = ({
         <EuiTabs bottomBorder={false} css={{ marginBottom: -1 }}>
           <EuiTab
             disabled={isBusy}
-            isSelected={tab === 'form'}
+            isSelected={!isHoldingsView && tab === 'form'}
             onClick={() => switchTab('form')}
           >
             <FormattedMessage
@@ -522,7 +621,7 @@ const RecordEditor: FC<EditorProps> = ({
           </EuiTab>
           <EuiTab
             disabled={isBusy}
-            isSelected={tab === 'marc'}
+            isSelected={!isHoldingsView && tab === 'marc'}
             onClick={() => switchTab('marc')}
           >
             <FormattedMessage
@@ -530,67 +629,42 @@ const RecordEditor: FC<EditorProps> = ({
               id='bibliographic-record.flyout.marc'
             />
           </EuiTab>
+          {record && (
+            <EuiTab
+              append={
+                <EuiNotificationBadge color='subdued'>
+                  {record.holdings_count}
+                </EuiNotificationBadge>
+              }
+              disabled={isBusy}
+              isSelected={isHoldingsView}
+              onClick={() => setView('holdings')}
+            >
+              <FormattedMessage
+                defaultMessage='Exemplares'
+                id='cataloging.editor.tab.holdings'
+              />
+            </EuiTab>
+          )}
         </EuiTabs>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {tab === 'form' ? (
-          <TitleValidationContext.Provider value={titleValidation}>
-            <IsbnLookup
-              formFields={formFields}
-              values={values}
-              onApply={(next) => {
-                onEdit(true)
-                dispatch({
-                  type: 'reset',
-                  values: withFormFields(next, fields),
-                })
-              }}
-            />
-            <RecordFormEditor
-              dispatch={editForm}
-              fields={visibleFields}
-              values={values}
-            />
-          </TitleValidationContext.Provider>
-        ) : (
-          <MarcEditor
-            id={marcInputId}
-            isTitleMissing={showTitleError && !marcHasTitle(marc)}
-            value={marc}
-            onChange={(value) => {
-              onEdit(true)
-              setMarc(value)
-            }}
-            onValidated={(diagnostics) => {
-              if (diagnostics) {
-                setMarcErrorCount(
-                  diagnostics.filter(({ severity }) => severity === 'error')
-                    .length,
-                )
-              }
-            }}
+        {isHoldingsView && record ? (
+          <HoldingsPanel
+            database={database}
+            record={record}
+            onEdit={onHoldingEdit}
           />
+        ) : (
+          recordBody
         )}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        {isNarrow ? (
-          // On phones the buttons stack full width, saving first, so the
-          // main action is the easiest to reach and none is pushed off.
-          <EuiFlexGroup direction='column' gutterSize='s'>
-            {saveButton}
-            {saveAsNewButton}
-            {cancelButton}
-          </EuiFlexGroup>
+        {isHoldingsView ? (
+          // Holdings are saved on their own; the record keeps any edits.
+          <EuiFlexGroup justifyContent='flexStart'>{closeButton}</EuiFlexGroup>
         ) : (
-          <EuiFlexGroup justifyContent='spaceBetween'>
-            <EuiFlexItem grow={false}>{cancelButton}</EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiFlexGroup gutterSize='s' responsive={false}>
-                {saveAsNewButton}
-                {saveButton}
-              </EuiFlexGroup>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+          recordButtons
         )}
       </EuiFlyoutFooter>
     </Fragment>
