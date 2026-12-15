@@ -18,6 +18,11 @@
       "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    {
+      "description": "Automerge patch bumps once every status check passes. Renovate uses GitHub auto-merge, so the required checks in branch protection (build, e2e) still gate the merge.",
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
     }
   ]
 }
