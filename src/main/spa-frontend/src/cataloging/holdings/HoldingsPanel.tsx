@@ -21,6 +21,7 @@ import {
 import LoadingState from '../../components/LoadingState'
 import { useToasts } from '../../toasts/useToasts'
 
+import AutomaticHoldingsModal from './AutomaticHoldingsModal'
 import HoldingEditor from './HoldingEditor'
 import { availabilityLabel, holdingLocation } from './labels'
 
@@ -53,6 +54,7 @@ const HoldingsPanel: FC<Props> = ({ record, database, onEdit }) => {
 
   const [editor, setEditor] = useState<EditorState>(null)
   const [holdingToDelete, setHoldingToDelete] = useState<Holding | null>(null)
+  const [isGenerating, setGenerating] = useState(false)
 
   const closeEditor = () => {
     onEdit(false)
@@ -220,16 +222,30 @@ const HoldingsPanel: FC<Props> = ({ record, database, onEdit }) => {
     </EuiButton>
   )
 
+  // Generated copies are numbered from "ex. 1", so generating is offered
+  // only before the record has any holding, as in the legacy screen.
+  const generateButton = (
+    <EuiButton iconType='document' onClick={() => setGenerating(true)}>
+      <FormattedMessage
+        defaultMessage='Gerar exemplares'
+        id='cataloging.holdings.generate'
+      />
+    </EuiButton>
+  )
+
   let content: ReactNode
 
   if (list.length === 0) {
     content = (
       <EuiEmptyPrompt
-        actions={newHoldingButton}
+        actions={[
+          <span key='generate'>{generateButton}</span>,
+          <span key='new'>{newHoldingButton}</span>,
+        ]}
         body={
           <p>
             <FormattedMessage
-              defaultMessage='Cadastre os exemplares que a biblioteca tem desta obra para que possam ser emprestados.'
+              defaultMessage='Cadastre os exemplares que a biblioteca tem desta obra para que possam ser emprestados. Para vários exemplares de uma vez, use “Gerar exemplares”.'
               id='cataloging.holdings.empty.body'
             />
           </p>
@@ -305,6 +321,13 @@ const HoldingsPanel: FC<Props> = ({ record, database, onEdit }) => {
   return (
     <Fragment>
       {content}
+      {isGenerating && (
+        <AutomaticHoldingsModal
+          database={database}
+          recordId={record.id}
+          onClose={() => setGenerating(false)}
+        />
+      )}
       {holdingToDelete && (
         <EuiConfirmModal
           aria-labelledby={deleteTitleId}

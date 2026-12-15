@@ -20,6 +20,7 @@ vi.mock('../../api-helpers/holding', () => ({
   saveHolding: vi.fn(),
   convertHolding: vi.fn(),
   deleteHolding: vi.fn(),
+  createAutomaticHoldings: vi.fn(),
 }))
 
 vi.mock('../../api-helpers/cataloging', () => ({
@@ -115,6 +116,10 @@ describe('HoldingsPanel', () => {
     expect(within(table).getByText('Indisponível')).toBeInTheDocument()
     expect(within(table).getByText('869.3 A474d v.2 ex.1')).toBeInTheDocument()
     expect(api.listHoldings).toHaveBeenCalledWith(42)
+    // Generating is offered only before the record has holdings.
+    expect(
+      screen.queryByRole('button', { name: 'Gerar exemplares' }),
+    ).not.toBeInTheDocument()
   })
 
   it('adds a holding from the form, with its availability', async () => {
@@ -207,5 +212,70 @@ describe('HoldingsPanel', () => {
     expect(
       await screen.findByText('Registro excluído com sucesso'),
     ).toBeInTheDocument()
+  })
+
+  it('generates copies of every volume at once', async () => {
+    api.createAutomaticHoldings.mockResolvedValue({
+      success: true,
+      list: { data: Array.from({ length: 6 }, (_, id) => holding({ id })) },
+    })
+
+    renderPanel()
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Gerar exemplares' }),
+    )
+
+    const copies = screen.getByRole('spinbutton', {
+      name: 'Exemplares de cada volume',
+    })
+    await userEvent.clear(copies)
+    await userEvent.type(copies, '2')
+    await userEvent.click(
+      screen.getByRole('radio', { name: 'Todos os volumes, do 1 ao último' }),
+    )
+    await userEvent.type(
+      screen.getByRole('spinbutton', { name: 'Quantidade de volumes' }),
+      '3',
+    )
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Tipo de aquisição' }),
+      'Doação',
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Gerar 6 exemplares' }),
+    )
+
+    await waitFor(() =>
+      expect(api.createAutomaticHoldings).toHaveBeenCalledWith({
+        recordId: 42,
+        database: 'main',
+        holdingCount: 2,
+        volumeCount: 3,
+        library: '',
+        acquisitionType: 'Doação',
+        acquisitionDate: '',
+      }),
+    )
+    expect(await screen.findByText('6 exemplares gerados')).toBeInTheDocument()
+  })
+
+  it('asks for a volume when one was chosen but not given', async () => {
+    renderPanel()
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Gerar exemplares' }),
+    )
+    await userEvent.click(
+      screen.getByRole('radio', { name: 'Um volume específico da obra' }),
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Gerar 1 exemplar' }),
+    )
+
+    expect(
+      await screen.findByText('Informe um número inteiro maior que zero.'),
+    ).toBeInTheDocument()
+    expect(api.createAutomaticHoldings).not.toHaveBeenCalled()
   })
 })
