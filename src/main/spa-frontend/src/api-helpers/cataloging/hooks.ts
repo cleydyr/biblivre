@@ -22,7 +22,7 @@ export const catalogingQueryKeys = {
 }
 
 /** Turns the legacy `success: false` answer into a rejected promise. */
-function unwrap<T extends SuccessfulResponse>(
+export function unwrap<T extends SuccessfulResponse>(
   response: T | NonSuccessfulResponse,
 ): T {
   if (!response.success) {
@@ -36,7 +36,7 @@ function unwrap<T extends SuccessfulResponse>(
  * Any write can change search results, opened records and database counts,
  * so it invalidates all of them.
  */
-function useInvalidateCatalogingQueries() {
+export function useInvalidateCatalogingQueries() {
   const queryClient = useQueryClient()
 
   return () =>
