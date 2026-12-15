@@ -19,12 +19,14 @@
  ******************************************************************************/
 package biblivre.core.controllers;
 
+import biblivre.core.BuildIdentity;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.configurations.FlagsProvider;
 import biblivre.core.monitoring.ClientMonitoringService;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.utils.Constants;
+import biblivre.view.taglibs.StaticAssetUrl;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -40,6 +42,7 @@ public class SchemaFilter implements Filter {
     private ConfigurationBO configurationBO;
     private FlagsProvider flagsProvider;
     private ClientMonitoringService clientMonitoringService;
+    private BuildIdentity buildIdentity;
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -114,6 +117,10 @@ public class SchemaFilter implements Filter {
         request.setAttribute("configurations", configurationBO);
 
         request.setAttribute("flagsProvider", flagsProvider);
+
+        if (buildIdentity != null && buildIdentity.assetVersion() != null) {
+            request.setAttribute(StaticAssetUrl.VERSION_ATTRIBUTE, buildIdentity.assetVersion());
+        }
 
         boolean clientMonitoringEnabled = clientMonitoringService.isEnabled();
         request.setAttribute("clientMonitoringEnabled", clientMonitoringEnabled);
@@ -198,5 +205,10 @@ public class SchemaFilter implements Filter {
     @Autowired
     public void setClientMonitoringService(ClientMonitoringService clientMonitoringService) {
         this.clientMonitoringService = clientMonitoringService;
+    }
+
+    @Autowired
+    public void setBuildIdentity(BuildIdentity buildIdentity) {
+        this.buildIdentity = buildIdentity;
     }
 }

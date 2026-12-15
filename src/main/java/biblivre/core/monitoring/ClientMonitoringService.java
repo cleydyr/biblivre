@@ -1,5 +1,6 @@
 package biblivre.core.monitoring;
 
+import biblivre.core.BuildIdentity;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.utils.HtmlSafeJson;
 import biblivre.login.LoggedUser;
@@ -13,9 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONObject;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.info.BuildProperties;
 import org.springframework.stereotype.Service;
 
 /**
@@ -39,23 +38,22 @@ public class ClientMonitoringService {
 
     @Autowired
     public ClientMonitoringService(
-            ClientMonitoringProperties properties,
-            ObjectProvider<BuildProperties> buildProperties) {
+            ClientMonitoringProperties properties, BuildIdentity buildIdentity) {
         this(
                 properties,
-                buildProperties.getIfAvailable(),
+                buildIdentity,
                 HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build(),
                 Clock.systemUTC());
     }
 
     ClientMonitoringService(
             ClientMonitoringProperties properties,
-            BuildProperties buildProperties,
+            BuildIdentity buildIdentity,
             HttpClient httpClient,
             Clock clock) {
         this.properties = properties;
         this.dsn = parseDsn(properties.dsn());
-        this.release = buildProperties != null ? "biblivre@" + buildProperties.getVersion() : null;
+        this.release = buildIdentity.release();
         this.httpClient = httpClient;
         this.clock = clock;
     }
