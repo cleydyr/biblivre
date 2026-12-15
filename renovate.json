@@ -12,6 +12,12 @@
       "matchPackageNames": ["minimatch"],
       "matchDepTypes": ["resolutions"],
       "allowedVersions": "<4.0.0"
+    },
+    {
+      "description": "Do not open PRs for React major upgrades; those migrations are done by hand.",
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     }
   ]
 }
