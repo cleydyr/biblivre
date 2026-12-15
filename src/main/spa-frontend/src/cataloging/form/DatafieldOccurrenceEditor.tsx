@@ -15,6 +15,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 
 import { indicatorLabel, indicatorValueLabel, subfieldLabel } from './labels'
 import { getIndicatorOptions } from './model'
+import { MarcRecordTypeContext } from './recordType'
 import { REQUIRED_TITLE } from './sections'
 import { TitleValidationContext } from './titleValidation'
 
@@ -104,6 +105,7 @@ const IndicatorSelects: FC<Props> = ({
   dispatch,
 }) => {
   const tag = field.datafield
+  const recordType = useContext(MarcRecordTypeContext)
   const indicators = (['ind1', 'ind2'] as const).flatMap((indicator) => {
     const options = getIndicatorOptions(field, indicator)
 
@@ -125,13 +127,13 @@ const IndicatorSelects: FC<Props> = ({
           <EuiFlexItem key={indicator}>
             <EuiFormRow
               display='rowCompressed'
-              label={`${indicatorLabel(tag, index)} (#${index})`}
+              label={`${indicatorLabel(tag, index, recordType)} (#${index})`}
             >
               <EuiSelect
                 compressed
                 options={options.map((value) => ({
                   value,
-                  text: indicatorValueLabel(tag, index, value),
+                  text: indicatorValueLabel(tag, index, value, recordType),
                 }))}
                 value={occurrence[indicator] ?? options[0]}
                 onChange={(event) =>
@@ -169,10 +171,12 @@ const SubfieldInputs: FC<SubfieldInputsProps> = ({
 }) => {
   const { formatMessage } = useIntl()
   const titleValidation = useContext(TitleValidationContext)
+  const recordType = useContext(MarcRecordTypeContext)
   const code = subfield.subfield
-  const label = subfieldLabel(tag, code)
+  const label = subfieldLabel(tag, code, recordType)
   // Only the first title proper is required; repeated 245s are optional.
   const isRequired =
+    recordType === 'bibliographic' &&
     tag === REQUIRED_TITLE.tag &&
     code === REQUIRED_TITLE.code &&
     occurrenceIndex === 0

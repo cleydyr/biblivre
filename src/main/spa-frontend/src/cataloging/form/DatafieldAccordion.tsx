@@ -11,12 +11,13 @@ import {
   EuiTitle,
   EuiToolTip,
 } from '@elastic/eui'
-import { Fragment, memo } from 'react'
+import { Fragment, memo, useContext } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import DatafieldOccurrenceEditor from './DatafieldOccurrenceEditor'
 import { datafieldLabel } from './labels'
 import { hasValues } from './model'
+import { MarcRecordTypeContext } from './recordType'
 
 import type { Dispatch, FC } from 'react'
 
@@ -40,7 +41,7 @@ const DatafieldAccordion: FC<Props> = ({
 }) => {
   const { formatMessage } = useIntl()
   const tag = field.datafield
-  const label = datafieldLabel(tag)
+  const label = datafieldLabel(tag, useContext(MarcRecordTypeContext))
   const filledCount = occurrences.filter(hasValues).length
 
   const removeOccurrenceLabel = (index: number) =>
