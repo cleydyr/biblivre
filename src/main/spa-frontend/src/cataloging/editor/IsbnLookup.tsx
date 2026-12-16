@@ -9,6 +9,7 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui'
+import { BarcodeFormat } from '@zxing/library'
 import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
@@ -47,6 +48,9 @@ type PendingLookup = {
 }
 
 const trimScannedText = (text: string) => text.trim()
+
+// Book barcodes encode the ISBN as EAN-13 (978/979 prefix).
+const ISBN_BARCODE_FORMATS = [BarcodeFormat.EAN_13]
 
 /**
  * Fills the form from a book found by ISBN. Shown only when the deployment has
@@ -236,6 +240,7 @@ const IsbnLookupForm: FC<Props> = ({ values, formFields, onApply }) => {
               <BarcodeScannerButton
                 key='scan'
                 display='empty'
+                formats={ISBN_BARCODE_FORMATS}
                 normalize={trimScannedText}
                 onScan={handleScan}
               />,

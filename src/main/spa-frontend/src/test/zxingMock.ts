@@ -16,9 +16,14 @@ export const scannerState = {
   callback: null as DecodeCallback | null,
   controls: { stop: vi.fn() },
   cameraError: null as Error | null,
+  hints: null as Map<unknown, unknown> | null,
 }
 
 export class BrowserMultiFormatReader {
+  constructor(hints?: Map<unknown, unknown>) {
+    scannerState.hints = hints ?? null
+  }
+
   decodeFromConstraints(
     _constraints: MediaStreamConstraints,
     _video: HTMLVideoElement,
@@ -38,6 +43,7 @@ export const resetScanner = () => {
   scannerState.callback = null
   scannerState.controls = { stop: vi.fn() }
   scannerState.cameraError = null
+  scannerState.hints = null
 }
 
 export const emitScan = (text: string) => {

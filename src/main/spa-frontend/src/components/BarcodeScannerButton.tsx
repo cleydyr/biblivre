@@ -12,6 +12,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui'
 import { BrowserMultiFormatReader } from '@zxing/browser'
+import { BarcodeFormat, DecodeHintType } from '@zxing/library'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
@@ -28,6 +29,27 @@ type Props = {
   display?: 'base' | 'empty'
   /** Turns the decoded text into what onScan receives. */
   normalize?: (text: string) => string
+  /**
+   * Barcode formats to look for. Fewer formats make each attempt cheaper.
+   * Defaults to Code 39, which Biblivre prints on user cards and labels.
+   */
+  formats?: BarcodeFormat[]
+}
+
+const DEFAULT_FORMATS = [BarcodeFormat.CODE_39]
+
+// zxing waits 500 ms after every frame without a barcode by default, which
+// skips sharp frames once the camera has focused.
+const SCAN_OPTIONS = { delayBetweenScanAttempts: 100 }
+
+// More pixels keep thin bars readable a bit farther from the lens, where
+// cameras with fixed or slow focus are sharper.
+const VIDEO_CONSTRAINTS: MediaStreamConstraints = {
+  video: {
+    facingMode: 'environment',
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+  },
 }
 
 const BarcodeScannerButton: FC<Props> = ({
@@ -35,6 +57,7 @@ const BarcodeScannerButton: FC<Props> = ({
   size = 'm',
   display = 'base',
   normalize = normalizeScannedText,
+  formats = DEFAULT_FORMATS,
 }) => {
   const { formatMessage } = useIntl()
   const [isOpen, setIsOpen] = useState(false)
@@ -45,11 +68,13 @@ const BarcodeScannerButton: FC<Props> = ({
   const modalTitleId = useGeneratedHtmlId()
   const onScanRef = useRef(onScan)
   const normalizeRef = useRef(normalize)
+  const formatsRef = useRef(formats)
 
   useEffect(() => {
     onScanRef.current = onScan
     normalizeRef.current = normalize
-  }, [onScan, normalize])
+    formatsRef.current = formats
+  }, [onScan, normalize, formats])
 
   useEffect(() => {
     if (!isOpen || !videoElement) {
@@ -64,10 +89,13 @@ const BarcodeScannerButton: FC<Props> = ({
       controls?.stop()
     }
 
-    const reader = new BrowserMultiFormatReader()
+    const reader = new BrowserMultiFormatReader(
+      new Map([[DecodeHintType.POSSIBLE_FORMATS, formatsRef.current]]),
+      SCAN_OPTIONS,
+    )
     reader
       .decodeFromConstraints(
-        { video: { facingMode: 'environment' } },
+        VIDEO_CONSTRAINTS,
         videoElement,
         (result, _error, callbackControls) => {
           controls = callbackControls
