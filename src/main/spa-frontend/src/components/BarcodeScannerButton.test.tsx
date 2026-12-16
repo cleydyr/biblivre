@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { BarcodeFormat, DecodeHintType } from '@zxing/library'
 import { IntlProvider } from 'react-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,12 +11,12 @@ import { normalizeScannedText } from './normalizeScannedText'
 
 vi.mock('@zxing/browser', () => import('../test/zxingMock'))
 
-const renderButton = () => {
+const renderButton = (formats?: BarcodeFormat[]) => {
   const onScan = vi.fn()
 
   render(
     <IntlProvider locale='pt-BR' messages={{}}>
-      <BarcodeScannerButton onScan={onScan} />
+      <BarcodeScannerButton formats={formats} onScan={onScan} />
     </IntlProvider>,
   )
 
@@ -63,6 +64,30 @@ describe('BarcodeScannerButton', () => {
     expect(scannerState.controls.stop).toHaveBeenCalled()
     expect(onScan).toHaveBeenCalledWith('123')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('looks for Code 39 only by default', async () => {
+    const user = userEvent.setup()
+    renderButton()
+
+    await openScanner(user)
+    await waitForDecoding()
+
+    expect(scannerState.hints?.get(DecodeHintType.POSSIBLE_FORMATS)).toEqual([
+      BarcodeFormat.CODE_39,
+    ])
+  })
+
+  it('looks for the formats it is given', async () => {
+    const user = userEvent.setup()
+    renderButton([BarcodeFormat.EAN_13])
+
+    await openScanner(user)
+    await waitForDecoding()
+
+    expect(scannerState.hints?.get(DecodeHintType.POSSIBLE_FORMATS)).toEqual([
+      BarcodeFormat.EAN_13,
+    ])
   })
 
   it('keeps non-numeric scans unchanged', async () => {
