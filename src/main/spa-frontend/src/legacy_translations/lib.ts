@@ -42,14 +42,21 @@ export function getLegacyUserFieldTranslation(fieldKey: string) {
   return fieldKey
 }
 
-export function getLegacyMarcDatafieldTranslation(field: MarcField) {
+/** Kind of MARC record a field belongs to; it picks the translation keys. */
+export type MarcRecordType = 'bibliographic' | 'holding'
+
+export function getLegacyMarcDatafieldTranslation(
+  field: MarcField,
+  recordType: MarcRecordType = 'bibliographic',
+) {
+  // Libraries can relabel bibliographic fields only.
   const customKey = `cataloging.tab.record.custom.field_label.biblio_${field}`
 
-  if (customKey in translations) {
+  if (recordType === 'bibliographic' && customKey in translations) {
     return translations[customKey as keyof typeof translations]
   }
 
-  const key = `marc.bibliographic.datafield.${field}`
+  const key = `marc.${recordType}.datafield.${field}`
 
   if (key in translations) {
     return translations[key as keyof typeof translations]
@@ -61,8 +68,9 @@ export function getLegacyMarcDatafieldTranslation(field: MarcField) {
 export function getLegacySubfieldTranslation(
   datafield: MarcDatafield,
   subfield: MarcSubfield,
+  recordType: MarcRecordType = 'bibliographic',
 ) {
-  const key = `marc.bibliographic.datafield.${datafield}.subfield.${subfield}`
+  const key = `marc.${recordType}.datafield.${datafield}.subfield.${subfield}`
 
   if (key in translations) {
     return translations[key as keyof typeof translations]
@@ -74,8 +82,9 @@ export function getLegacySubfieldTranslation(
 export function getLegacyIndicatorTranslation(
   datafield: MarcDatafield,
   indicator: FieldIndicatorIndex,
+  recordType: MarcRecordType = 'bibliographic',
 ) {
-  const key = `marc.bibliographic.datafield.${datafield}.indicator.${indicator}`
+  const key = `marc.${recordType}.datafield.${datafield}.indicator.${indicator}`
 
   if (key in translations) {
     return translations[key as keyof typeof translations]
@@ -88,8 +97,9 @@ export function getLegacyIndicatorValueTranslation(
   datafield: MarcDatafield,
   indicator: FieldIndicatorIndex,
   value: Digit,
+  recordType: MarcRecordType = 'bibliographic',
 ) {
-  const key = `marc.bibliographic.datafield.${datafield}.indicator.${indicator}.${value}`
+  const key = `marc.${recordType}.datafield.${datafield}.indicator.${indicator}.${value}`
 
   if (key in translations) {
     return translations[key as keyof typeof translations]

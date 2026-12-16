@@ -6,13 +6,14 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui'
-import { useDeferredValue, useState } from 'react'
+import { useContext, useDeferredValue, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import DatafieldAccordion from './DatafieldAccordion'
 import FormTip from './FormTip'
 import { matchesFilter } from './labels'
 import { hasValues } from './model'
+import { MarcRecordTypeContext } from './recordType'
 import { groupIntoSections, isCoreField } from './sections'
 
 import type { Dispatch, FC } from 'react'
@@ -33,6 +34,7 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
   const [filter, setFilter] = useState('')
   const deferredFilter = useDeferredValue(filter)
   const isFiltering = deferredFilter.trim() !== ''
+  const recordType = useContext(MarcRecordTypeContext)
 
   // Fields that had values when the form opened go first in their section.
   // Fixed at mount so a field does not jump away while it is being typed in.
@@ -47,10 +49,29 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
       ),
   )
 
-  const sections = groupIntoSections(
-    fields.filter((field) => matchesFilter(field, deferredFilter)),
-    initiallyFilled,
+  const matchingFields = fields.filter((field) =>
+    matchesFilter(field, deferredFilter, recordType),
   )
+
+  // A holding has a handful of fields, so they are listed open, without the
+  // sections and the tip that help with the long bibliographic form.
+  if (recordType === 'holding') {
+    return (
+      <EuiFlexGroup direction='column' gutterSize='s'>
+        {matchingFields.map((field) => (
+          <DatafieldAccordion
+            key={field.datafield}
+            isOpenByDefault
+            dispatch={dispatch}
+            field={field}
+            occurrences={values.datafields[field.datafield] ?? []}
+          />
+        ))}
+      </EuiFlexGroup>
+    )
+  }
+
+  const sections = groupIntoSections(matchingFields, initiallyFilled)
 
   return (
     <EuiFlexGroup direction='column' gutterSize='l'>

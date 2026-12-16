@@ -1,0 +1,274 @@
+[
+  {
+    "material_type": ["holdings"],
+    "datafield": "090",
+    "collapsed": false,
+    "repeatable": false,
+    "subfields": [
+      {
+        "subfield": "a",
+        "datafield": "090",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 187
+      },
+      {
+        "subfield": "b",
+        "datafield": "090",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 188
+      },
+      {
+        "subfield": "c",
+        "datafield": "090",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 189
+      },
+      {
+        "subfield": "d",
+        "datafield": "090",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 190
+      }
+    ],
+    "sortOrder": 90
+  },
+  {
+    "material_type": ["holdings"],
+    "datafield": "541",
+    "collapsed": false,
+    "repeatable": true,
+    "subfields": [
+      {
+        "subfield": "3",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 592
+      },
+      {
+        "subfield": "a",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 638
+      },
+      {
+        "subfield": "b",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 639
+      },
+      {
+        "subfield": "c",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 640
+      },
+      {
+        "subfield": "d",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 641
+      },
+      {
+        "subfield": "e",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 642
+      },
+      {
+        "subfield": "f",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 643
+      },
+      {
+        "subfield": "h",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 645
+      },
+      {
+        "subfield": "n",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 651
+      },
+      {
+        "subfield": "o",
+        "datafield": "541",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 652
+      }
+    ],
+    "sortOrder": 541,
+    "indicator1": ["_", "0", "1"]
+  },
+  {
+    "material_type": ["holdings"],
+    "datafield": "852",
+    "collapsed": false,
+    "repeatable": true,
+    "subfields": [
+      {
+        "subfield": "a",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 949
+      },
+      {
+        "subfield": "b",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 950
+      },
+      {
+        "subfield": "c",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 951
+      },
+      {
+        "subfield": "e",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 953
+      },
+      {
+        "subfield": "j",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 958
+      },
+      {
+        "subfield": "n",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 962
+      },
+      {
+        "subfield": "q",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 965
+      },
+      {
+        "subfield": "x",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 972
+      },
+      {
+        "subfield": "z",
+        "datafield": "852",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 974
+      }
+    ],
+    "sortOrder": 852,
+    "indicator1": ["_", "0", "1", "2", "4", "5", "6", "8"],
+    "indicator2": ["0", "1", "2"]
+  },
+  {
+    "material_type": ["holdings"],
+    "datafield": "856",
+    "collapsed": false,
+    "repeatable": true,
+    "subfields": [
+      {
+        "subfield": "d",
+        "datafield": "856",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 956
+      },
+      {
+        "subfield": "f",
+        "datafield": "856",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 958
+      },
+      {
+        "subfield": "u",
+        "datafield": "856",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 973
+      },
+      {
+        "subfield": "y",
+        "datafield": "856",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": true,
+        "sortOrder": 977
+      }
+    ],
+    "sortOrder": 856
+  },
+  {
+    "material_type": ["holdings"],
+    "datafield": "949",
+    "collapsed": false,
+    "repeatable": false,
+    "subfields": [
+      {
+        "subfield": "a",
+        "datafield": "949",
+        "autocomplete_type": "disabled",
+        "collapsed": false,
+        "repeatable": false,
+        "sortOrder": 1046
+      }
+    ],
+    "sortOrder": 949
+  }
+]
