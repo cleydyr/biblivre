@@ -10,7 +10,7 @@ import {
   EuiSpacer,
   useGeneratedHtmlId,
 } from '@elastic/eui'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 
 import LibraryHeading from './components/LibraryHeading'
@@ -20,7 +20,6 @@ import type { FC } from 'react'
 import type { SchemaListItem } from './api-helpers/types'
 
 type Props = {
-  isOpen: boolean
   schemas: SchemaListItem[]
   initialSchemaId: string | null
   onClose: () => void
@@ -38,8 +37,9 @@ function resolveSelectedSchemaId(
   return schemas[0]?.schema ?? ''
 }
 
+// Render only while open: the selection is initialised on mount, so each
+// opening starts from the active schema.
 const SchemaSelectionModal: FC<Props> = ({
-  isOpen,
   schemas,
   initialSchemaId,
   onClose,
@@ -49,16 +49,6 @@ const SchemaSelectionModal: FC<Props> = ({
     resolveSelectedSchemaId(initialSchemaId, schemas),
   )
   const modalTitleId = useGeneratedHtmlId()
-
-  useEffect(() => {
-    if (isOpen) {
-      setSelectedId(resolveSelectedSchemaId(initialSchemaId, schemas))
-    }
-  }, [initialSchemaId, isOpen, schemas])
-
-  if (!isOpen) {
-    return null
-  }
 
   return (
     <EuiModal aria-labelledby={modalTitleId} onClose={onClose}>
