@@ -157,8 +157,6 @@ const MarcCodeEditor: FC<Props> = ({
     onValidated,
   })
 
-  callbacks.current = { onChange, validate, formatDiagnostic, onValidated }
-
   const attributes = {
     ...(id && { id }),
     ...(ariaLabel && { 'aria-label': ariaLabel }),
@@ -170,7 +168,12 @@ const MarcCodeEditor: FC<Props> = ({
   }
   const attributesRef = useRef(attributes)
 
-  attributesRef.current = attributes
+  // Refresh the refs after each render. This runs before the effects below,
+  // so the attribute nudge already sees the new values.
+  useEffect(() => {
+    callbacks.current = { onChange, validate, formatDiagnostic, onValidated }
+    attributesRef.current = attributes
+  })
 
   useEffect(() => {
     const extensions: Extension[] = [
