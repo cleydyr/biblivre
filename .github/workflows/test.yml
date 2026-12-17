@@ -77,9 +77,41 @@ jobs:
             "/user/packages/container/${PACKAGE_NAME}/visibility" \
             -f visibility=public || true
 
+  # OSS Index audit in its own job so the OSSINDEX_* secrets never share a
+  # runner with Yarn installs, frontend builds or tests. The goal is invoked
+  # directly: Maven only resolves dependencies here, no build plugins run.
+  dependency-audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # Consumed by ~/.m2/settings.xml written by setup-java (${env.OSSINDEX_*}).
+      OSSINDEX_USERNAME: ${{ secrets.OSSINDEX_USERNAME }}
+      OSSINDEX_TOKEN: ${{ secrets.OSSINDEX_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "zulu"
+          java-version: "25"
+          cache: "maven"
+          # These inputs are environment variable names, not secret values.
+          # The job env above maps OSSINDEX_* from secrets.
+          server-id: ossindex
+          server-username-env-var: OSSINDEX_USERNAME
+          server-password-env-var: OSSINDEX_TOKEN
+
+      - name: Audit dependencies with OSS Index
+        run: mvn -B -ntp org.sonatype.ossindex.maven:ossindex-maven-plugin:audit
+
   build:
     needs: mirror-images
     runs-on: ubuntu-latest
+    # No repository secrets in this job: it runs Yarn installs and PR code.
     permissions:
       contents: read
       packages: read # pull mirrored images from GHCR
@@ -89,9 +121,6 @@ jobs:
       BABEL_ENV: production
       BUILD_PATH: ../resources/META-INF/resources/static/
       PUBLIC_URL: /static/
-      # Consumed by ~/.m2/settings.xml written by setup-java (${env.OSSINDEX_*}).
-      OSSINDEX_USERNAME: ${{ secrets.OSSINDEX_USERNAME }}
-      OSSINDEX_TOKEN: ${{ secrets.OSSINDEX_TOKEN }}
       # Docker Hub's shared githubactions quota rejects unauthenticated pulls.
       # The mirror-images job publishes these names; mirror-container-images.yml
       # refreshes them weekly.
@@ -107,11 +136,6 @@ jobs:
           distribution: "zulu"
           java-version: "25"
           cache: "maven"
-          # These inputs are environment variable names, not secret values.
-          # The job env above maps OSSINDEX_* from secrets.
-          server-id: ossindex
-          server-username-env-var: OSSINDEX_USERNAME
-          server-password-env-var: OSSINDEX_TOKEN
 
       # Node/Corepack come from pom; Yarn version from packageManager (Yarn Berry via Corepack).
       - name: Get frontend toolchain versions
@@ -162,7 +186,8 @@ jobs:
         run: |
           docker pull "$BIBLIVRE_TEST_POSTGRES_IMAGE" >/tmp/docker-pull-pg16.log 2>&1 &
           docker compose -f docker-compose.dev.yml up -d database >/tmp/docker-compose-smoke-db.log 2>&1 &
-          mvn -B -ntp clean package -Pgithub-ci
+          # The dependency-audit job runs OSS Index with credentials.
+          mvn -B -ntp clean package -Pgithub-ci -Dossindex.skip=true
           wait || true
           echo "---- docker pull pg16 ----"
           cat /tmp/docker-pull-pg16.log || true
@@ -294,7 +319,7 @@ jobs:
           retention-days: 7
 
   docker:
-    needs: [build, e2e]
+    needs: [dependency-audit, build, e2e]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
