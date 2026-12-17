@@ -65,7 +65,9 @@
 			<select name="database" id="database_selection_combo" class="combo combo_auto_size" onchange="Core.trigger(CatalogingInput.type + 'cataloging-database-change');">
 				<option value="main"><i18n:text key="cataloging.database.main" /></option>
 				<option value="work"><i18n:text key="cataloging.database.work" /></option>
-				<option value="private"><i18n:text key="cataloging.database.private" /></option>
+				<c:if test="${requestScope.privateDatabaseAccess}">
+					<option value="private"><i18n:text key="cataloging.database.private" /></option>
+				</c:if>
 				<option value="trash"><i18n:text key="cataloging.database.trash" /></option>
 			</select>
 

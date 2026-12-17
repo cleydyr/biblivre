@@ -3,6 +3,7 @@ package biblivre.core.controllers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import biblivre.administration.permissions.PermissionBO;
@@ -13,6 +14,7 @@ import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.RequestParserHelper;
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.exceptions.AuthorizationException;
 import biblivre.core.exceptions.ValidationException;
 import biblivre.core.translations.LanguageBO;
 import biblivre.core.translations.TranslationBO;
@@ -92,6 +94,46 @@ class ControllerProcessRequestLoggingTest {
     }
 
     @Test
+    void handlerAuthorizationDenialIsLoggedAsWarningWithoutStackTrace() throws Exception {
+        RecordingController controller =
+                controllerFor(HANDLER_MODULE, "deny", new ExplodingHandler(), Map.of());
+
+        controller.processRequest();
+
+        assertEquals(1, appender.list.size());
+        ILoggingEvent event = appender.list.getFirst();
+        assertEquals(Level.WARN, event.getLevel());
+        assertEquals(
+                "Handler loggingprobe.deny denied: error.no_permission",
+                event.getFormattedMessage());
+        assertNull(event.getThrowableProxy());
+        assertTrue(controller.authorizationError);
+        assertNull(controller.errorKey);
+    }
+
+    @Test
+    void validatorAuthorizationDenialIsLoggedAsWarningWithoutStackTrace() throws Exception {
+        RecordingController controller =
+                controllerFor(
+                        VALIDATOR_MODULE,
+                        "deny",
+                        new ExplodingHandler(),
+                        Map.of("biblivre.loggingfixture.Validator", new Validator()));
+
+        controller.processRequest();
+
+        assertEquals(1, appender.list.size());
+        ILoggingEvent event = appender.list.getFirst();
+        assertEquals(Level.WARN, event.getLevel());
+        assertEquals(
+                "Validator loggingfixture.deny denied: error.no_permission",
+                event.getFormattedMessage());
+        assertNull(event.getThrowableProxy());
+        assertTrue(controller.authorizationError);
+        assertNull(controller.errorKey);
+    }
+
+    @Test
     void validatorFailureLogsTheTargetExceptionWithModuleAndAction() throws Exception {
         RecordingController controller =
                 controllerFor(
@@ -162,12 +204,15 @@ class ControllerProcessRequestLoggingTest {
     private static final class RecordingController extends Controller {
         private String errorKey;
         private Throwable error;
+        private boolean authorizationError;
 
         @Override
         protected void doReturn() {}
 
         @Override
-        protected void doAuthorizationError() {}
+        protected void doAuthorizationError() {
+            this.authorizationError = true;
+        }
 
         @Override
         protected void doLockedStateError() {}
@@ -192,6 +237,10 @@ class ControllerProcessRequestLoggingTest {
 
         public void reject(ExtendedRequest request, ExtendedResponse response) {
             throw new ValidationException("cataloging.lending.error.limit_exceeded");
+        }
+
+        public void deny(ExtendedRequest request, ExtendedResponse response) {
+            throw new AuthorizationException();
         }
     }
 }

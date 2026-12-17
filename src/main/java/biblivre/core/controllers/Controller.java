@@ -143,9 +143,10 @@ public abstract class Controller {
             Throwable handlerException = e.getTargetException();
             if (handlerException instanceof AuthorizationException) {
                 this.doAuthorizationError();
-            } else {
-                this.doError("error.runtime_error", handlerException);
+                logAuthorizationDenial("Validator", module, action, handlerException);
+                return;
             }
+            this.doError("error.runtime_error", handlerException);
             logInvocationFailure("Validator", module, action, handlerException, e);
             return;
         } catch (Exception e) {
@@ -167,6 +168,11 @@ public abstract class Controller {
 
             if (handlerException instanceof AuthorizationException) {
                 this.doAuthorizationError();
+                // A permission gate inside the handler (e.g. private database access) refused
+                // the user. The client already gets the authorization error; this is not a
+                // server failure.
+                logAuthorizationDenial("Handler", module, action, handlerException);
+                return;
             } else if (handlerException instanceof ValidationException) {
                 this.doWarning(handlerException.getMessage(), handlerException);
                 // Business-rule rejections (e.g. lending limit reached) are expected outcomes
@@ -207,6 +213,11 @@ public abstract class Controller {
 
     protected void doError() throws ServletException, IOException {
         this.doError("error.void", null);
+    }
+
+    private static void logAuthorizationDenial(
+            String component, String module, String action, Throwable exception) {
+        log.warn("{} {}.{} denied: {}", component, module, action, exception.getMessage());
     }
 
     private void logInvocationFailure(

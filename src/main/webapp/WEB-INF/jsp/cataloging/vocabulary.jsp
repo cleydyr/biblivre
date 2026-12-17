@@ -47,7 +47,9 @@
 			<select name="database" id="database_selection_combo" class="combo combo_auto_size" onchange="Core.trigger(CatalogingInput.type + 'cataloging-database-change');">
 				<option value="main"><i18n:text key="cataloging.database.main" /></option>
 				<option value="work"><i18n:text key="cataloging.database.work" /></option>
-				<option value="private"><i18n:text key="cataloging.database.private" /></option>
+				<c:if test="${requestScope.privateDatabaseAccess}">
+					<option value="private"><i18n:text key="cataloging.database.private" /></option>
+				</c:if>
 				<option value="trash"><i18n:text key="cataloging.database.trash" /></option>
 			</select>
 			<div class="buttons">
@@ -228,7 +230,9 @@
 							<option value=""><i18n:text key="cataloging.bibliographic.button.move_records" /></option>
 							<option value="main"><i18n:text key="cataloging.database.main_full" /></option>
 							<option value="work"><i18n:text key="cataloging.database.work_full" /></option>
-							<option value="private"><i18n:text key="cataloging.database.private_full" /></option>
+							<c:if test="${requestScope.privateDatabaseAccess}">
+								<option value="private"><i18n:text key="cataloging.database.private_full" /></option>
+							</c:if>
 							<option value="trash"><i18n:text key="cataloging.database.trash_full" /></option>
 						</select>
 						<a class="button center" onclick="CatalogingSearch.exportSelectedRecords();"><i18n:text key="cataloging.bibliographic.button.export_records" /></a>
