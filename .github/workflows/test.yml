@@ -112,10 +112,11 @@ jobs:
     needs: mirror-images
     runs-on: ubuntu-latest
     # No repository secrets in this job: it runs Yarn installs and PR code.
+    # actions/cache and upload-artifact authenticate with the runner's own
+    # token, so GITHUB_TOKEN needs no actions scope.
     permissions:
       contents: read
       packages: read # pull mirrored images from GHCR
-      actions: write # upload-artifact + actions/cache
     env:
       NODE_ENV: production
       BABEL_ENV: production
@@ -221,7 +222,6 @@ jobs:
     permissions:
       contents: read
       packages: read # pull mirrored images from GHCR
-      actions: write # download-artifact + upload-artifact
     env:
       BIBLIVRE_BASE_URL: http://localhost:8090
       CI: "1"
