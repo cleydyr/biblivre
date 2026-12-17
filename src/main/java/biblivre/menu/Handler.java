@@ -39,6 +39,7 @@ import biblivre.core.AbstractHandler;
 import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.auth.AuthorizationPoints;
 import biblivre.core.properties.MenuPropertiesService;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.translations.LanguageBO;
@@ -153,6 +154,8 @@ public class Handler extends AbstractHandler {
     }
 
     public void catalogingBibliographic(ExtendedRequest request, ExtendedResponse response) {
+        setPrivateDatabaseAccess(request);
+
         request.setAttribute(
                 "biblioCacheFileName",
                 tabFieldsBO.getFormFields(RecordType.BIBLIO).getCacheFileName());
@@ -167,6 +170,8 @@ public class Handler extends AbstractHandler {
     }
 
     public void catalogingAuthorities(ExtendedRequest request, ExtendedResponse response) {
+        setPrivateDatabaseAccess(request);
+
         request.setAttribute(
                 "authoritiesCacheFileName",
                 tabFieldsBO.getFormFields(RecordType.AUTHORITIES).getCacheFileName());
@@ -175,6 +180,8 @@ public class Handler extends AbstractHandler {
     }
 
     public void catalogingVocabulary(ExtendedRequest request, ExtendedResponse response) {
+        setPrivateDatabaseAccess(request);
+
         request.setAttribute(
                 "vocabulariesCacheFileName",
                 tabFieldsBO.getFormFields(RecordType.VOCABULARY).getCacheFileName());
@@ -183,9 +190,25 @@ public class Handler extends AbstractHandler {
     }
 
     public void catalogingLabels(ExtendedRequest request, ExtendedResponse response) {
+        setPrivateDatabaseAccess(request);
+
         request.setAttribute("biblioIndexingGroups", indexingGroupBO.getGroups(RecordType.BIBLIO));
 
         setJspURL("/WEB-INF/jsp/cataloging/labels.jsp");
+    }
+
+    /**
+     * Lets cataloging pages offer the private database only to users who may open it; the BOs
+     * reject private-database requests from everyone else.
+     */
+    private static void setPrivateDatabaseAccess(ExtendedRequest request) {
+        AuthorizationPoints authorizationPoints = request.getAuthorizationPoints();
+
+        request.setAttribute(
+                "privateDatabaseAccess",
+                authorizationPoints != null
+                        && authorizationPoints.isAllowed(
+                                "cataloging.bibliographic", "private_database_access"));
     }
 
     public void circulationUser(ExtendedRequest request, ExtendedResponse response) {
