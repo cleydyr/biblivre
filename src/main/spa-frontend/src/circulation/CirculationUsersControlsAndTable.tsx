@@ -129,6 +129,7 @@ const CirculationUsersControlsAndTable = ({
       ) : null}
       {userFormMode?.mode === 'edit' ? (
         <CirculationUserFormFlyout
+          key={userFormMode.user.id}
           mode='edit'
           user={userFormMode.user}
           onClose={onCloseUserForm}

@@ -78,7 +78,7 @@ const CirculationUserFormFlyout: FC<Props> = ({
   const { mutate: saveUser, isPending: isSaving } =
     useSaveCirculationUserMutation()
 
-  const defaultTypeId = userTypes[0]?.id ?? null
+  const defaultTypeId = userTypes.at(0)?.id ?? null
 
   const [values, setValues] = useState<CirculationUserFormValues>(() =>
     mode === 'edit' && user
@@ -95,23 +95,19 @@ const CirculationUserFormFlyout: FC<Props> = ({
   const cancelEditingTitleId = useGeneratedHtmlId()
   const overwriteConfirmTitleId = useGeneratedHtmlId()
   const formValuesRef = useRef(values)
-  formValuesRef.current = values
 
   useEffect(() => {
-    if (mode === 'create' && values.type == null) {
-      const nextValues = createEmptyUserFormValues(defaultTypeId)
-      setValues(nextValues)
-      setInitialValues(nextValues)
-    }
-  }, [defaultTypeId, mode, values.type])
+    formValuesRef.current = values
+  }, [values])
 
-  useEffect(() => {
-    if (mode === 'edit' && user) {
-      const nextValues = userToFormValues(user)
-      setValues(nextValues)
-      setInitialValues(nextValues)
-    }
-  }, [mode, user])
+  // User types load asynchronously: once they arrive, default a new user's
+  // type. Adjusting state during render (rather than in an effect) avoids an
+  // extra committed render with the stale values.
+  if (mode === 'create' && values.type == null && defaultTypeId != null) {
+    const nextValues = createEmptyUserFormValues(defaultTypeId)
+    setValues(nextValues)
+    setInitialValues(nextValues)
+  }
 
   const isLoading = isFieldsLoading || isTypesLoading
 
