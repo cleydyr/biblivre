@@ -614,7 +614,9 @@
 							<goal>install-node-and-corepack</goal>
 						</goals>
 						<configuration>
-							<nodeVersion>v24.14.1</nodeVersion>
+							<!-- node.version is read from src/main/spa-frontend/.nvmrc by the
+								read-node-version antrun execution (initialize phase). -->
+							<nodeVersion>v${node.version}</nodeVersion>
 							<corepackVersion>v0.35.0</corepackVersion>
 							<installDirectory>${project.basedir}/src/main/spa-frontend</installDirectory>
 						</configuration>
@@ -674,6 +676,30 @@
 					</dependency>
 				</dependencies>
 				<executions>
+					<execution>
+						<!-- src/main/spa-frontend/.nvmrc is the single source of truth for the
+							Node.js version (CI's setup-node reads it too). It must hold an exact
+							version without the "v" prefix, e.g. 26.15.0. -->
+						<id>read-node-version</id>
+						<phase>initialize</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<exportAntProperties>true</exportAntProperties>
+							<target>
+								<loadfile property="node.version"
+										srcFile="${project.basedir}/src/main/spa-frontend/.nvmrc">
+									<filterchain>
+										<striplinebreaks/>
+										<tokenfilter>
+											<trim/>
+										</tokenfilter>
+									</filterchain>
+								</loadfile>
+							</target>
+						</configuration>
+					</execution>
 					<execution>
 						<id>delete-jdt-stubs</id>
 						<phase>process-resources</phase>
