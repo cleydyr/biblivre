@@ -6,7 +6,7 @@ import {
   EuiFlexItem,
   EuiStat,
 } from '@elastic/eui'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 
 import { downloadFile } from '../api-helpers/lib'
@@ -78,18 +78,6 @@ const BibliographicSearchResults: FC<Props> = ({
     number | undefined
   >(undefined)
 
-  useEffect(() => {
-    if (
-      showFlyout &&
-      isSearchSuccess &&
-      searchResults?.success &&
-      searchResults.search.data.length > 0 &&
-      recordIdForFlyout === undefined
-    ) {
-      setRecordIdForFlyout(searchResults.search.data[0].id)
-    }
-  }, [showFlyout, isSearchSuccess, searchResults, recordIdForFlyout])
-
   if (isSearchError) {
     return (
       <EuiEmptyPrompt
@@ -128,22 +116,27 @@ const BibliographicSearchResults: FC<Props> = ({
     return null
   }
 
+  // With no explicit selection (e.g. right after paging), the flyout shows the
+  // first record of the current results.
+  const activeRecordId =
+    recordIdForFlyout ?? searchResults.search.data.at(0)?.id
+
   const flyout = showFlyout && (
     <BibliographicRecordFlyout
       disableIterateBackward={
-        isSearchFetching || isFirstResult(searchResults, recordIdForFlyout)
+        isSearchFetching || isFirstResult(searchResults, activeRecordId)
       }
       disableIterateForward={
-        isSearchFetching || isLastResult(searchResults, recordIdForFlyout)
+        isSearchFetching || isLastResult(searchResults, activeRecordId)
       }
-      recordId={recordIdForFlyout ?? 0}
+      recordId={activeRecordId ?? 0}
       onClose={() => {
         setShowFlyout(false)
         setRecordIdForFlyout(undefined)
       }}
       onIterateBackward={() => {
         const indexOfRecord = searchResults.search.data.findIndex(
-          (record) => record.id === recordIdForFlyout,
+          (record) => record.id === activeRecordId,
         )
 
         if (indexOfRecord > 0) {
@@ -159,7 +152,7 @@ const BibliographicSearchResults: FC<Props> = ({
       }}
       onIterateForward={() => {
         const indexOfRecord = searchResults.search.data.findIndex(
-          (record) => record.id === recordIdForFlyout,
+          (record) => record.id === activeRecordId,
         )
 
         if (indexOfRecord < searchResults.search.data.length - 1) {

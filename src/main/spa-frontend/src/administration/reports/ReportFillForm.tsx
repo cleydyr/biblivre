@@ -5,7 +5,7 @@ import {
   EuiForm,
   EuiSpacer,
 } from '@elastic/eui'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 
 import { ReportParameterField } from './reportParameterFields'
@@ -34,17 +34,11 @@ const ReportFillForm = ({
 }: ReportFillFormProps) => {
   const parameters = report.parameters ?? []
 
-  const initialValues = useMemo(
-    () => createInitialParameterValues(report.parameters),
-    [report.parameters],
-  )
-
-  const [parameterValues, setParameterValues] =
-    useState<Record<string, string>>(initialValues)
-
-  useEffect(() => {
-    setParameterValues(initialValues)
-  }, [initialValues])
+  // The parent remounts this form (via `key`) when the report changes, so the
+  // initial values only need to be computed once per mount.
+  const [parameterValues, setParameterValues] = useState<
+    Record<string, string>
+  >(() => createInitialParameterValues(report.parameters))
 
   const unsupportedTypes = hasUnsupportedParameterTypes(parameters)
   const canSubmit = areParameterValuesValid(parameters, parameterValues)

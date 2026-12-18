@@ -326,10 +326,9 @@ const AppHeader: FC<Props> = ({ isDarkMode, setIsDarkMode }) => {
           )}
         </EuiHeaderSection>
       </EuiHeader>
-      {schemas && schemas.length > 1 ? (
+      {isSchemaModalOpen && schemas && schemas.length > 1 ? (
         <SchemaSelectionModal
           initialSchemaId={activeSchemaId}
-          isOpen={isSchemaModalOpen}
           schemas={schemas}
           onClose={() => setIsSchemaModalOpen(false)}
           onConfirm={(schemaId) => {

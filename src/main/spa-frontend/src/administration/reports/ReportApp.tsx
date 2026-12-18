@@ -89,6 +89,26 @@ export default function ReportApp() {
   const [screen, setScreen] = useState('list' as Screen)
   const { showToast } = useToasts()
 
+  const [editingReport, setEditingReport] = useState(
+    undefined as ReportTemplate | undefined,
+  )
+
+  const [deletingReport, setDeletingReport] = useState(
+    undefined as ReportTemplate | undefined,
+  )
+
+  const [errors, setErrors] = useState([] as string[])
+
+  const [reportTemplateToFill, setReportTemplateToFill] = useState<
+    ReportTemplate | undefined
+  >(undefined)
+
+  const [reportFill, setReportFill] = useState<ReportFill | undefined>(
+    undefined,
+  )
+
+  const [fillError, setFillError] = useState<string | undefined>(undefined)
+
   const handleUpdateReportSuccess = useCallback(() => {
     setScreen('list')
     showToast(toastsById['report-updated'])
@@ -101,7 +121,7 @@ export default function ReportApp() {
 
   const handleDeleteReportFailure = useCallback((error: Error) => {
     void getRestApiErrorMessage(error).then((message) => {
-      setErrors((errors) => [...errors, message])
+      setErrors((current) => [...current, message])
       setDeletingReport(undefined)
     })
   }, [])
@@ -134,16 +154,16 @@ export default function ReportApp() {
     onSuccess: handleAddReportSuccess,
     onError: (error: Error) => {
       void getRestApiErrorMessage(error).then((message) => {
-        setErrors((errors) => [...errors, message])
+        setErrors((current) => [...current, message])
       })
     },
   })
 
   const { mutate: fillReport, isPending: isFillReportPending } =
     useFillReportMutation({
-      onSuccess: (reportFill: ReportFill) => {
+      onSuccess: (fill: ReportFill) => {
         setFillError(undefined)
-        setReportFill(reportFill)
+        setReportFill(fill)
         showToast(toastsById['report-filled'])
       },
       onError: (error: Error) => {
@@ -152,26 +172,6 @@ export default function ReportApp() {
         })
       },
     })
-
-  const [editingReport, setEditingReport] = useState(
-    undefined as ReportTemplate | undefined,
-  )
-
-  const [deletingReport, setDeletingReport] = useState(
-    undefined as ReportTemplate | undefined,
-  )
-
-  const [errors, setErrors] = useState([] as string[])
-
-  const [reportTemplateToFill, setReportTemplateToFill] = useState<
-    ReportTemplate | undefined
-  >(undefined)
-
-  const [reportFill, setReportFill] = useState<ReportFill | undefined>(
-    undefined,
-  )
-
-  const [fillError, setFillError] = useState<string | undefined>(undefined)
 
   const screenFlyoutId = useGeneratedHtmlId({
     prefix: screen,
