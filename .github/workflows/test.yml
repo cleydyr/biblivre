@@ -138,11 +138,12 @@ jobs:
           java-version: "25"
           cache: "maven"
 
-      # Node/Corepack come from pom; Yarn version from packageManager (Yarn Berry via Corepack).
+      # Node from .nvmrc (the pom reads it too), Corepack from pom; Yarn version from
+      # packageManager (Yarn Berry via Corepack).
       - name: Get frontend toolchain versions
         id: frontend-versions
         run: |
-          echo "node=$(grep -oP '(?<=<nodeVersion>)[^<]+' pom.xml)" >> $GITHUB_OUTPUT
+          echo "node=$(tr -d '[:space:]' < src/main/spa-frontend/.nvmrc)" >> $GITHUB_OUTPUT
           echo "corepack=$(grep -oP '(?<=<corepackVersion>)[^<]+' pom.xml)" >> $GITHUB_OUTPUT
           echo "packageManager=$(grep -oP '(?<="packageManager": ")[^"]+' src/main/spa-frontend/package.json)" >> $GITHUB_OUTPUT
 
@@ -251,9 +252,10 @@ jobs:
         run: docker compose -f docker-compose.e2e.yml up -d --pull missing
 
       - name: Set up Node.js
+        id: setup-node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.14.0"
+          node-version-file: src/main/spa-frontend/.nvmrc
 
       - name: Enable Yarn Berry
         run: |
@@ -266,9 +268,9 @@ jobs:
           path: |
             ~/.yarn/berry/cache
             e2e/node_modules
-          key: e2e-yarn-${{ runner.os }}-node-24.14.1-${{ hashFiles('e2e/yarn.lock', 'e2e/.yarnrc.yml') }}
+          key: e2e-yarn-${{ runner.os }}-node-${{ steps.setup-node.outputs.node-version }}-${{ hashFiles('e2e/yarn.lock', 'e2e/.yarnrc.yml') }}
           restore-keys: |
-            e2e-yarn-${{ runner.os }}-node-24.14.1-
+            e2e-yarn-${{ runner.os }}-node-${{ steps.setup-node.outputs.node-version }}-
 
       - name: Install e2e dependencies
         working-directory: e2e
