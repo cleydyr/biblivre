@@ -2,7 +2,6 @@ package biblivre.login.audit;
 
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.schemas.SchemaBO;
-import biblivre.core.utils.PostgresIdentifiers;
 import biblivre.login.LoginBO;
 import biblivre.login.LoginDTO;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
  * Credential check for the Login Audit sidecar. Does not open a Biblivre session and does not
  * produce a Successful Login.
  *
- * <p>Mapped only when login audit is enabled and a real internal API key is configured.
+ * <p>Registered only when login audit is enabled and a real internal API key is configured (see
+ * {@link LoginAuditVerifyEnabledCondition}).
  */
 @RestController
 @RequestMapping("/api/v2/login-audit")
@@ -31,7 +31,9 @@ public class LoginAuditVerifyController {
     private final String apiKey;
 
     public LoginAuditVerifyController(
-            LoginBO loginBO, SchemaBO schemaBO, @Value("${login-audit.api-key:}") String apiKey) {
+            LoginBO loginBO,
+            SchemaBO schemaBO,
+            @Value("${" + LoginAuditApiKey.PROPERTY + ":}") String apiKey) {
         this.loginBO = loginBO;
         this.schemaBO = schemaBO;
         this.apiKey = apiKey;
@@ -42,31 +44,30 @@ public class LoginAuditVerifyController {
             @RequestHeader(value = "X-Login-Audit-Key", required = false) String key,
             @RequestBody VerifyRequest request) {
 
-        if (!LoginAuditApiKeys.matches(apiKey, key)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(new VerifyResponse(false, 0, null));
+        if (!LoginAuditApiKey.matches(apiKey, key)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(VerifyResponse.INVALID);
         }
 
-        if (request.schema() == null || request.username() == null || request.password() == null) {
-            return ResponseEntity.badRequest().body(new VerifyResponse(false, 0, null));
+        if (request == null
+                || request.schema() == null
+                || request.username() == null
+                || request.password() == null) {
+            return ResponseEntity.badRequest().body(VerifyResponse.INVALID);
         }
 
-        if (request.schema().isBlank() || !PostgresIdentifiers.isSafeIdentifier(request.schema())) {
-            return ResponseEntity.badRequest().body(new VerifyResponse(false, 0, null));
-        }
+        String schema = request.schema();
 
-        if (!schemaBO.isLoaded(request.schema())) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(new VerifyResponse(false, 0, null));
+        // The name check runs first so a malformed name never reaches a schema lookup.
+        if (SchemaBO.isInvalidName(schema) || schemaBO.isNotLoaded(schema)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(VerifyResponse.INVALID);
         }
 
         LoginDTO login =
                 SchemaThreadLocal.withSchema(
-                        request.schema(),
-                        () -> loginBO.login(request.username(), request.password()));
+                        schema, () -> loginBO.login(request.username(), request.password()));
 
         if (login == null) {
-            return ResponseEntity.ok(new VerifyResponse(false, 0, null));
+            return ResponseEntity.ok(VerifyResponse.INVALID);
         }
 
         return ResponseEntity.ok(new VerifyResponse(true, login.getId(), login.getLogin()));
@@ -74,5 +75,7 @@ public class LoginAuditVerifyController {
 
     public record VerifyRequest(String schema, String username, String password) {}
 
-    public record VerifyResponse(boolean valid, int loginId, String username) {}
+    public record VerifyResponse(boolean valid, int loginId, String username) {
+        static final VerifyResponse INVALID = new VerifyResponse(false, 0, null);
+    }
 }

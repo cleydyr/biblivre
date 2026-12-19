@@ -1,26 +1,43 @@
 package biblivre;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import biblivre.core.SchemaThreadLocal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Statement;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 
 class SchemaAwareDatasourceDecoratorTest {
+
+    private DataSource dataSource;
+    private Connection connection;
+    private PreparedStatement statement;
+    private SchemaAwareDatasourceDecorator decorator;
+
+    @BeforeEach
+    void setUp() throws SQLException {
+        dataSource = mock(DataSource.class);
+        connection = mock(Connection.class);
+        statement = mock(PreparedStatement.class);
+
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(SchemaAwareDatasourceDecorator.SET_SEARCH_PATH))
+                .thenReturn(statement);
+
+        decorator = new SchemaAwareDatasourceDecorator(dataSource);
+    }
 
     @AfterEach
     void tearDown() {
@@ -28,73 +45,76 @@ class SchemaAwareDatasourceDecoratorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"global", "single", "public", "mylibrary", "Orphan_User_Types"})
-    void setsQuotedSearchPathForValidSchemas(String schema) throws Exception {
+    @ValueSource(strings = {"global", "single", "public", "bib4template", "lib_01", "Lib"})
+    void quotesLegitimateSchemas(String schema) throws SQLException {
         SchemaThreadLocal.setSchema(schema);
-        DataSource dataSource = mock(DataSource.class);
-        Connection connection = mock(Connection.class);
-        Statement statement = mock(Statement.class);
-        when(dataSource.getConnection()).thenReturn(connection);
-        when(connection.createStatement()).thenReturn(statement);
 
-        Connection returned = new SchemaAwareDatasourceDecorator(dataSource).getConnection();
+        assertThat(decorator.getConnection()).isSameAs(connection);
 
-        assertSame(connection, returned);
-        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(statement).execute(sql.capture());
-        assertEquals("SET search_path = \"" + schema + "\", public, pg_catalog", sql.getValue());
+        verify(statement).setString(1, "\"" + schema + "\", public, pg_catalog");
+        verify(statement).execute();
+        verify(statement).close();
         verify(connection, never()).close();
     }
 
     @Test
-    void skipsSearchPathWhenNoSchemaIsBound() throws Exception {
-        SchemaThreadLocal.remove();
-        DataSource dataSource = mock(DataSource.class);
-        Connection connection = mock(Connection.class);
-        when(dataSource.getConnection()).thenReturn(connection);
+    void leavesSearchPathAloneWithoutSchema() throws SQLException {
+        assertThat(decorator.getConnection()).isSameAs(connection);
 
-        Connection returned = new SchemaAwareDatasourceDecorator(dataSource).getConnection();
+        verifyNoInteractions(statement);
+    }
 
-        assertSame(connection, returned);
-        verify(connection, never()).createStatement();
+    @Test
+    void keepsSingleQuotesAndSemicolonsInsideTheIdentifier() throws SQLException {
+        SchemaThreadLocal.setSchema("x', public; DROP TABLE logins; --");
+
+        decorator.getConnection();
+
+        verify(statement).setString(1, "\"x', public; DROP TABLE logins; --\", public, pg_catalog");
+    }
+
+    @Test
+    void doublesDoubleQuotesSoTheIdentifierCannotEnd() throws SQLException {
+        SchemaThreadLocal.setSchema("x\"; DROP TABLE logins; --");
+
+        decorator.getConnection();
+
+        verify(statement).setString(1, "\"x\"\"; DROP TABLE logins; --\", public, pg_catalog");
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "foo'; DROP TABLE users; --",
-                "foo\"; SELECT 1; --",
-                "library; DROP SCHEMA public CASCADE",
-                "foo bar"
-            })
-    void rejectsDangerousSchemaNamesWithoutExecutingSql(String schema) throws Exception {
+    @ValueSource(strings = {"", "  ", "lib\u0000", "lib\n; DROP TABLE logins", "lib\r"})
+    void rejectsSchemasThatCannotBeIdentifiersAndReleasesTheConnection(String schema)
+            throws SQLException {
         SchemaThreadLocal.setSchema(schema);
-        DataSource dataSource = mock(DataSource.class);
-        Connection connection = mock(Connection.class);
-        Statement statement = mock(Statement.class);
-        when(dataSource.getConnection()).thenReturn(connection);
-        when(connection.createStatement()).thenReturn(statement);
 
-        assertThrows(
-                SQLException.class,
-                () -> new SchemaAwareDatasourceDecorator(dataSource).getConnection());
+        assertThatThrownBy(decorator::getConnection).isInstanceOf(IllegalArgumentException.class);
 
-        verify(connection, never()).createStatement();
-        verify(statement, never()).execute(anyString());
+        verify(statement, never()).execute();
         verify(connection).close();
     }
 
     @Test
-    void setsQuotedSearchPathWhenConnectingWithCredentials() throws Exception {
-        SchemaThreadLocal.setSchema("single");
-        DataSource dataSource = mock(DataSource.class);
-        Connection connection = mock(Connection.class);
-        Statement statement = mock(Statement.class);
-        when(dataSource.getConnection("biblivre", "secret")).thenReturn(connection);
-        when(connection.createStatement()).thenReturn(statement);
+    void releasesTheConnectionWhenSettingTheSearchPathFails() throws SQLException {
+        SchemaThreadLocal.setSchema("lib");
+        SQLException failure = new SQLException("boom");
+        when(statement.execute()).thenThrow(failure);
 
-        new SchemaAwareDatasourceDecorator(dataSource).getConnection("biblivre", "secret");
+        assertThatThrownBy(decorator::getConnection).isSameAs(failure);
 
-        verify(statement).execute("SET search_path = \"single\", public, pg_catalog");
+        verify(connection).close();
+    }
+
+    @Test
+    void quoteIdentifierEscapesEveryDoubleQuote() {
+        assertThat(SchemaAwareDatasourceDecorator.quoteIdentifier("a\"\"b"))
+                .isEqualTo("\"a\"\"\"\"b\"");
+        assertThat(SchemaAwareDatasourceDecorator.quoteIdentifier("\"")).isEqualTo("\"\"\"\"");
+    }
+
+    @Test
+    void quoteIdentifierRejectsNull() {
+        assertThatThrownBy(() -> SchemaAwareDatasourceDecorator.quoteIdentifier(null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

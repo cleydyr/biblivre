@@ -5,17 +5,20 @@ import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * Registers the login-audit verify endpoint only when login audit is enabled and a real internal
- * API key is configured.
+ * Matches only when login audit is enabled and a real internal API key is configured.
+ *
+ * <p>Without both, {@link LoginAuditVerifyController} is not registered and its path is not mapped.
  */
 public class LoginAuditVerifyEnabledCondition implements Condition {
 
     @Override
     public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
-        boolean enabled =
-                context.getEnvironment().getProperty("login-audit.enabled", Boolean.class, false);
-        String apiKey = context.getEnvironment().getProperty("login-audit.api-key", "");
+        var environment = context.getEnvironment();
 
-        return enabled && LoginAuditApiKeys.isUsable(apiKey);
+        boolean enabled = environment.getProperty("login-audit.enabled", Boolean.class, false);
+
+        return enabled
+                && LoginAuditApiKey.isConfigured(
+                        environment.getProperty(LoginAuditApiKey.PROPERTY));
     }
 }

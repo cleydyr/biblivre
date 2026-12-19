@@ -72,8 +72,6 @@ biblivre:
 login-audit:
   enabled: ${LOGIN_AUDIT_ENABLED:false}
   ingest-url: ${LOGIN_AUDIT_INGEST_URL:http://localhost:8091/internal/v1/successful-logins}
-  # Required to map POST /api/v2/login-audit/verify. Leave unset to keep the endpoint unmapped.
-  # Override with env LOGIN_AUDIT_INTERNAL_API_KEY. There is no default key.
   api-key: ${LOGIN_AUDIT_INTERNAL_API_KEY:}
   dispatch-delay-ms: 5000
 

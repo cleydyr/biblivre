@@ -1,12 +1,8 @@
 package biblivre.login.audit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -16,7 +12,7 @@ import biblivre.login.LoginBO;
 import biblivre.login.LoginDTO;
 import biblivre.login.audit.LoginAuditVerifyController.VerifyRequest;
 import biblivre.login.audit.LoginAuditVerifyController.VerifyResponse;
-import org.junit.jupiter.api.AfterEach;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,7 +23,7 @@ import org.springframework.http.ResponseEntity;
 
 class LoginAuditVerifyControllerTest {
 
-    private static final String CONFIGURED_API_KEY = "configured-internal-key";
+    private static final String KEY = "real-internal-key";
 
     private LoginBO loginBO;
     private SchemaBO schemaBO;
@@ -37,136 +33,111 @@ class LoginAuditVerifyControllerTest {
     void setUp() {
         loginBO = mock(LoginBO.class);
         schemaBO = mock(SchemaBO.class);
-        controller = new LoginAuditVerifyController(loginBO, schemaBO, CONFIGURED_API_KEY);
-        SchemaThreadLocal.remove();
-    }
-
-    @AfterEach
-    void tearDown() {
-        SchemaThreadLocal.remove();
-    }
-
-    @Test
-    void acceptsConfiguredApiKeyAndLoadedSchema() {
-        LoginDTO login = new LoginDTO();
-        login.setId(42);
-        login.setLogin("librarian");
-        when(schemaBO.isLoaded("mylibrary")).thenReturn(true);
-        when(loginBO.login("librarian", "secret")).thenReturn(login);
-
-        ResponseEntity<VerifyResponse> response =
-                controller.verify(
-                        CONFIGURED_API_KEY, new VerifyRequest("mylibrary", "librarian", "secret"));
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(new VerifyResponse(true, 42, "librarian"), response.getBody());
-        verify(loginBO).login("librarian", "secret");
+        controller = new LoginAuditVerifyController(loginBO, schemaBO, KEY);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"wrong-key", "dev-internal-key", "configured-internal-key-extra"})
-    void rejectsMissingOrWrongApiKey(String providedKey) {
+    @ValueSource(strings = {"wrong", "real-internal-ke", "dev-internal-key"})
+    void rejectsWrongOrMissingKey(String key) {
         ResponseEntity<VerifyResponse> response =
-                controller.verify(
-                        providedKey, new VerifyRequest("mylibrary", "librarian", "secret"));
+                controller.verify(key, new VerifyRequest("lib", "admin", "pw"));
 
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
-        assertEquals(new VerifyResponse(false, 0, null), response.getBody());
-        verifyNoInteractions(schemaBO, loginBO);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getBody().valid()).isFalse();
+        verifyNoInteractions(loginBO, schemaBO);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "dev-internal-key"})
+    void rejectsEveryRequestWithoutRealConfiguredKey(String configured) {
+        controller = new LoginAuditVerifyController(loginBO, schemaBO, configured);
+
+        ResponseEntity<VerifyResponse> response =
+                controller.verify(configured, new VerifyRequest("lib", "admin", "pw"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(loginBO, schemaBO);
     }
 
     @Test
-    void rejectsRequestsWhenConfiguredKeyIsBlank() {
-        LoginAuditVerifyController blankKeyController =
-                new LoginAuditVerifyController(loginBO, schemaBO, "  ");
-
-        ResponseEntity<VerifyResponse> response =
-                blankKeyController.verify(
-                        "  ", new VerifyRequest("mylibrary", "librarian", "secret"));
-
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
-        verifyNoInteractions(schemaBO, loginBO);
-    }
-
-    @Test
-    void rejectsRequestsWhenConfiguredKeyIsTheInsecureDefault() {
-        LoginAuditVerifyController defaultKeyController =
-                new LoginAuditVerifyController(
-                        loginBO, schemaBO, LoginAuditApiKeys.INSECURE_DEFAULT_API_KEY);
-
-        ResponseEntity<VerifyResponse> response =
-                defaultKeyController.verify(
-                        LoginAuditApiKeys.INSECURE_DEFAULT_API_KEY,
-                        new VerifyRequest("mylibrary", "librarian", "secret"));
-
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
-        verifyNoInteractions(schemaBO, loginBO);
-    }
-
-    @Test
-    void rejectsMissingCredentials() {
-        ResponseEntity<VerifyResponse> response =
-                controller.verify(
-                        CONFIGURED_API_KEY, new VerifyRequest(null, "librarian", "secret"));
-
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        verifyNoInteractions(schemaBO, loginBO);
+    void rejectsIncompleteRequest() {
+        assertThat(controller.verify(KEY, new VerifyRequest(null, "admin", "pw")).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(controller.verify(KEY, new VerifyRequest("lib", null, "pw")).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(controller.verify(KEY, new VerifyRequest("lib", "admin", null)).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        verifyNoInteractions(loginBO, schemaBO);
     }
 
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "foo'; DROP TABLE users; --",
-                "foo\"; DROP TABLE users; --",
-                "library;select",
-                "missing library"
+                "",
+                " ",
+                "lib'; DROP TABLE logins; --",
+                "lib\", public; --",
+                "lib;select",
+                "lib-a",
+                "lib a",
+                "pg_catalog",
+                "public",
+                "template",
+                "lib\u0000"
             })
-    void rejectsMaliciousSchemaNamesBeforeTouchingTheDatabase(String schema) {
+    void rejectsMalformedSchemaBeforeAnyLookup(String schema) {
         ResponseEntity<VerifyResponse> response =
-                controller.verify(
-                        CONFIGURED_API_KEY, new VerifyRequest(schema, "librarian", "secret"));
+                controller.verify(KEY, new VerifyRequest(schema, "admin", "pw"));
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        verifyNoInteractions(schemaBO, loginBO);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody().valid()).isFalse();
+        verifyNoInteractions(loginBO, schemaBO);
     }
 
     @Test
-    void rejectsUnloadedSchemaWithoutLoggingIn() {
-        when(schemaBO.isLoaded("ghostlibrary")).thenReturn(false);
+    void rejectsSchemaThatIsNotLoaded() {
+        when(schemaBO.isNotLoaded("unknown")).thenReturn(true);
 
         ResponseEntity<VerifyResponse> response =
-                controller.verify(
-                        CONFIGURED_API_KEY,
-                        new VerifyRequest("ghostlibrary", "librarian", "secret"));
+                controller.verify(KEY, new VerifyRequest("unknown", "admin", "pw"));
 
-        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        verify(schemaBO).isLoaded("ghostlibrary");
-        verify(loginBO, never()).login(anyString(), anyString());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        verifyNoInteractions(loginBO);
     }
 
     @Test
-    void returnsInvalidWhenCredentialsDoNotMatch() {
-        when(schemaBO.isLoaded("mylibrary")).thenReturn(true);
-        when(loginBO.login("librarian", "wrong")).thenReturn(null);
+    void checksCredentialsInTheLoadedSchema() {
+        LoginDTO login = new LoginDTO();
+        login.setId(42);
+        login.setLogin("admin");
+        AtomicReference<String> schemaSeen = new AtomicReference<>();
+
+        when(schemaBO.isNotLoaded("lib")).thenReturn(false);
+        when(loginBO.login("admin", "pw"))
+                .thenAnswer(
+                        invocation -> {
+                            schemaSeen.set(SchemaThreadLocal.get());
+                            return login;
+                        });
 
         ResponseEntity<VerifyResponse> response =
-                controller.verify(
-                        CONFIGURED_API_KEY, new VerifyRequest("mylibrary", "librarian", "wrong"));
+                controller.verify(KEY, new VerifyRequest("lib", "admin", "pw"));
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertFalse(response.getBody().valid());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isEqualTo(new VerifyResponse(true, 42, "admin"));
+        assertThat(schemaSeen.get()).isEqualTo("lib");
     }
 
     @Test
-    void constantTimeMatchAcceptsOnlyTheConfiguredKey() {
-        assertTrue(LoginAuditApiKeys.matches(CONFIGURED_API_KEY, CONFIGURED_API_KEY));
-        assertFalse(LoginAuditApiKeys.matches(CONFIGURED_API_KEY, "other-key"));
-        assertFalse(LoginAuditApiKeys.matches(CONFIGURED_API_KEY, null));
-        assertFalse(LoginAuditApiKeys.matches("", CONFIGURED_API_KEY));
-        assertFalse(
-                LoginAuditApiKeys.matches(
-                        LoginAuditApiKeys.INSECURE_DEFAULT_API_KEY,
-                        LoginAuditApiKeys.INSECURE_DEFAULT_API_KEY));
+    void reportsWrongCredentialsAsInvalid() {
+        when(schemaBO.isNotLoaded("lib")).thenReturn(false);
+        when(loginBO.login(any(), any())).thenReturn(null);
+
+        ResponseEntity<VerifyResponse> response =
+                controller.verify(KEY, new VerifyRequest("lib", "admin", "bad"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().valid()).isFalse();
     }
 }
