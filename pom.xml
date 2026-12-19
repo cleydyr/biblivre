@@ -12,7 +12,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.2.0</version>
+		<version>4.2.1</version>
 		<relativePath/>
 		<!-- lookup parent from repository -->
 	</parent>
@@ -42,14 +42,13 @@
 		<error-prone.version>2.53.0</error-prone.version>
 		<maven.compiler.release>25</maven.compiler.release>
 		<openpdf.version>2.4.1</openpdf.version>
-		<tomcat.version>11.0.29</tomcat.version>
-		<!-- CVE-2026-135284: Spring Boot 4.2.0 manages kotlin 2.4.21 (kotlin-stdlib arrives via
+		<!-- CVE-2026-135284: Spring Boot 4.2.1 manages kotlin 2.4.21 (kotlin-stdlib arrives via
 			flagsmith-java-client → okhttp-jvm 5.0.0); fixed in 2.5.0. Drop this override once
 			Boot manages >= 2.5.0. -->
 		<kotlin.version>2.5.0</kotlin.version>
-		<!-- CVE-2026-142546: Boot 4.2.0 manages Jackson 3.1.8 and 2.21.8. Fixed in 3.1.10 and
-			2.21.10. 2.21.10 also includes CVE-2026-142548 (2.x only). CVE-2026-150521 has no
-			patched 3.x release (see the OSS Index exclusion). Drop once Boot manages these versions. -->
+		<!-- CVE-2026-142546: Boot 4.2.1 manages Jackson 3.1.9 and 2.21.9. Fixed in 3.1.10 and
+			2.21.10. 2.21.10 also includes CVE-2026-142548 (2.x only). CVE-2026-150521 is
+			patched in jackson-databind 3.1.10 and 2.21.10. Drop once Boot manages these versions. -->
 		<jackson-bom.version>3.1.10</jackson-bom.version>
 		<jackson-2-bom.version>2.21.10</jackson-2-bom.version>
 		<skip.yarn>false</skip.yarn>
@@ -83,7 +82,7 @@
 				<artifactId>parsson</artifactId>
 				<version>1.1.9</version>
 			</dependency>
-			<!-- mockito-core 5.24.0 pins 3.3; Boot 4.2.0 has no objenesis.version. 3.6 fixes CVE-2026-116486. -->
+			<!-- mockito-core 5.24.0 pins 3.3; Boot 4.2.1 has no objenesis.version. 3.6 fixes CVE-2026-116486. -->
 			<dependency>
 				<groupId>org.objenesis</groupId>
 				<artifactId>objenesis</artifactId>
@@ -463,14 +462,9 @@
 						<excludeVulnerabilityId>CVE-2026-6009</excludeVulnerabilityId>
 						<!-- jasperreports 6.21.5; fixed in 7.0.7 (major 6→7 deferred) -->
 						<excludeVulnerabilityId>CVE-2026-47838</excludeVulnerabilityId>
-						<!-- Sonatype false positive on spring-security-web 7.2.0; advisory is 6.5.x only -->
+						<!-- Sonatype false positive on spring-security-web 7.2.1; advisory is 6.5.x only -->
 						<excludeVulnerabilityId>CVE-2026-47842</excludeVulnerabilityId>
-						<!-- OSS Index residual on spring-security-crypto 7.2.0 (OSS fix); AesBytesEncryptor unused -->
-						<excludeVulnerabilityId>CVE-2026-150521</excludeVulnerabilityId>
-						<!-- tools.jackson.core:jackson-databind 3.1.10. GHSA-6rrf-47c2-6jh9:
-							affected >= 3.0.0, no patched release (latest checked 3.3.1).
-							Id.DEDUCTION only; unused in this codebase. 3.1.10 notes include
-							#6563, but the advisory is still open. -->
+						<!-- OSS Index residual on spring-security-crypto 7.2.1 (OSS fix); AesBytesEncryptor unused -->
 					</excludeVulnerabilityIds>
 				</configuration>
 			</plugin>
