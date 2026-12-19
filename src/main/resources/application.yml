@@ -72,7 +72,7 @@ biblivre:
 login-audit:
   enabled: ${LOGIN_AUDIT_ENABLED:false}
   ingest-url: ${LOGIN_AUDIT_INGEST_URL:http://localhost:8091/internal/v1/successful-logins}
-  api-key: ${LOGIN_AUDIT_INTERNAL_API_KEY:dev-internal-key}
+  api-key: ${LOGIN_AUDIT_INTERNAL_API_KEY:}
   dispatch-delay-ms: 5000
 
 spring:
