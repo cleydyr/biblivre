@@ -1,6 +1,7 @@
 package biblivre.login.audit;
 
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.schemas.SchemaBO;
 import biblivre.login.LoginBO;
 import biblivre.login.LoginDTO;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,11 +27,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class LoginAuditVerifyController {
 
     private final LoginBO loginBO;
+    private final SchemaBO schemaBO;
     private final String apiKey;
 
     public LoginAuditVerifyController(
-            LoginBO loginBO, @Value("${" + LoginAuditApiKey.PROPERTY + ":}") String apiKey) {
+            LoginBO loginBO,
+            SchemaBO schemaBO,
+            @Value("${" + LoginAuditApiKey.PROPERTY + ":}") String apiKey) {
         this.loginBO = loginBO;
+        this.schemaBO = schemaBO;
         this.apiKey = apiKey;
     }
 
@@ -50,10 +55,16 @@ public class LoginAuditVerifyController {
             return ResponseEntity.badRequest().body(VerifyResponse.INVALID);
         }
 
+        String schema = request.schema();
+
+        // The name check runs first so a malformed name never reaches a schema lookup.
+        if (SchemaBO.isInvalidName(schema) || schemaBO.isNotLoaded(schema)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(VerifyResponse.INVALID);
+        }
+
         LoginDTO login =
                 SchemaThreadLocal.withSchema(
-                        request.schema(),
-                        () -> loginBO.login(request.username(), request.password()));
+                        schema, () -> loginBO.login(request.username(), request.password()));
 
         if (login == null) {
             return ResponseEntity.ok(VerifyResponse.INVALID);
