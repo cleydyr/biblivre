@@ -24,13 +24,16 @@ package biblivre;
 import biblivre.core.SchemaThreadLocal;
 import java.io.PrintWriter;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
-import java.sql.Statement;
 import javax.sql.DataSource;
 
 public class SchemaAwareDatasourceDecorator implements DataSource {
     private final DataSource datasource;
+
+    /** Same effect as {@code SET search_path}, but takes the value as a bind parameter. */
+    static final String SET_SEARCH_PATH = "SELECT set_config('search_path', ?, false)";
 
     public SchemaAwareDatasourceDecorator(DataSource datasource) {
         this.datasource = datasource;
@@ -53,8 +56,9 @@ public class SchemaAwareDatasourceDecorator implements DataSource {
         }
 
         // A connection that failed here is closed so it goes back to the pool instead of leaking.
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(searchPathStatement(schema));
+        try (PreparedStatement statement = connection.prepareStatement(SET_SEARCH_PATH)) {
+            statement.setString(1, searchPathValue(schema));
+            statement.execute();
         } catch (SQLException | RuntimeException e) {
             connection.close();
 
@@ -63,14 +67,16 @@ public class SchemaAwareDatasourceDecorator implements DataSource {
     }
 
     /**
-     * Builds the {@code SET search_path} statement for {@code schema}.
+     * Builds the {@code search_path} value for {@code schema}: the schema as a quoted identifier,
+     * followed by {@code public} and {@code pg_catalog}.
      *
-     * <p>{@code SET} cannot take bind parameters, so the schema is written as a quoted identifier.
+     * <p>The value goes to {@code set_config} as a bind parameter, so the SQL text never holds the
+     * schema; quoting keeps a comma or space inside the name from adding entries to the path.
      *
      * @throws IllegalArgumentException if {@code schema} cannot be a PostgreSQL identifier
      */
-    static String searchPathStatement(String schema) {
-        return "SET search_path = %s, public, pg_catalog".formatted(quoteIdentifier(schema));
+    static String searchPathValue(String schema) {
+        return quoteIdentifier(schema) + ", public, pg_catalog";
     }
 
     /**

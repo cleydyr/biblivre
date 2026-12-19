@@ -10,8 +10,8 @@ import static org.mockito.Mockito.when;
 
 import biblivre.core.SchemaThreadLocal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Statement;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,17 +23,18 @@ class SchemaAwareDatasourceDecoratorTest {
 
     private DataSource dataSource;
     private Connection connection;
-    private Statement statement;
+    private PreparedStatement statement;
     private SchemaAwareDatasourceDecorator decorator;
 
     @BeforeEach
     void setUp() throws SQLException {
         dataSource = mock(DataSource.class);
         connection = mock(Connection.class);
-        statement = mock(Statement.class);
+        statement = mock(PreparedStatement.class);
 
         when(dataSource.getConnection()).thenReturn(connection);
-        when(connection.createStatement()).thenReturn(statement);
+        when(connection.prepareStatement(SchemaAwareDatasourceDecorator.SET_SEARCH_PATH))
+                .thenReturn(statement);
 
         decorator = new SchemaAwareDatasourceDecorator(dataSource);
     }
@@ -50,7 +51,8 @@ class SchemaAwareDatasourceDecoratorTest {
 
         assertThat(decorator.getConnection()).isSameAs(connection);
 
-        verify(statement).execute("SET search_path = \"" + schema + "\", public, pg_catalog");
+        verify(statement).setString(1, "\"" + schema + "\", public, pg_catalog");
+        verify(statement).execute();
         verify(statement).close();
         verify(connection, never()).close();
     }
@@ -68,10 +70,7 @@ class SchemaAwareDatasourceDecoratorTest {
 
         decorator.getConnection();
 
-        verify(statement)
-                .execute(
-                        "SET search_path = \"x', public; DROP TABLE logins; --\", public,"
-                                + " pg_catalog");
+        verify(statement).setString(1, "\"x', public; DROP TABLE logins; --\", public, pg_catalog");
     }
 
     @Test
@@ -80,8 +79,7 @@ class SchemaAwareDatasourceDecoratorTest {
 
         decorator.getConnection();
 
-        verify(statement)
-                .execute("SET search_path = \"x\"\"; DROP TABLE logins; --\", public, pg_catalog");
+        verify(statement).setString(1, "\"x\"\"; DROP TABLE logins; --\", public, pg_catalog");
     }
 
     @ParameterizedTest
@@ -92,7 +90,7 @@ class SchemaAwareDatasourceDecoratorTest {
 
         assertThatThrownBy(decorator::getConnection).isInstanceOf(IllegalArgumentException.class);
 
-        verify(statement, never()).execute(org.mockito.ArgumentMatchers.anyString());
+        verify(statement, never()).execute();
         verify(connection).close();
     }
 
@@ -100,7 +98,7 @@ class SchemaAwareDatasourceDecoratorTest {
     void releasesTheConnectionWhenSettingTheSearchPathFails() throws SQLException {
         SchemaThreadLocal.setSchema("lib");
         SQLException failure = new SQLException("boom");
-        when(statement.execute(org.mockito.ArgumentMatchers.anyString())).thenThrow(failure);
+        when(statement.execute()).thenThrow(failure);
 
         assertThatThrownBy(decorator::getConnection).isSameAs(failure);
 
