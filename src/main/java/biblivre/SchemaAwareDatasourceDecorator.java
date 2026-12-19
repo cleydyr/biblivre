@@ -22,10 +22,12 @@
 package biblivre;
 
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.utils.PostgresIdentifiers;
 import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Statement;
 import javax.sql.DataSource;
 
 public class SchemaAwareDatasourceDecorator implements DataSource {
@@ -37,11 +39,23 @@ public class SchemaAwareDatasourceDecorator implements DataSource {
 
     @Override
     public Connection getConnection() throws SQLException {
-        Connection connection = datasource.getConnection();
+        return withSearchPath(datasource.getConnection());
+    }
 
-        setSearchPath(connection);
+    private static Connection withSearchPath(Connection connection) throws SQLException {
+        try {
+            setSearchPath(connection);
 
-        return connection;
+            return connection;
+        } catch (SQLException e) {
+            try {
+                connection.close();
+            } catch (SQLException closeException) {
+                e.addSuppressed(closeException);
+            }
+
+            throw e;
+        }
     }
 
     private static void setSearchPath(Connection connection) throws SQLException {
@@ -51,20 +65,21 @@ public class SchemaAwareDatasourceDecorator implements DataSource {
             return;
         }
 
-        connection
-                .createStatement()
-                .execute(
-                        "SET search_path = '%s', public, pg_catalog;"
-                                .formatted(SchemaThreadLocal.get()));
+        if (!PostgresIdentifiers.isSafeIdentifier(schema)) {
+            throw new SQLException("Refusing to set search_path for an invalid schema name");
+        }
+
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(
+                    "SET search_path = "
+                            + PostgresIdentifiers.quote(schema)
+                            + ", public, pg_catalog");
+        }
     }
 
     @Override
     public Connection getConnection(String username, String password) throws SQLException {
-        Connection connection = datasource.getConnection(username, password);
-
-        setSearchPath(connection);
-
-        return connection;
+        return withSearchPath(datasource.getConnection(username, password));
     }
 
     @Override
