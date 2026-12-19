@@ -26,6 +26,7 @@ import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Statement;
 import javax.sql.DataSource;
 
 public class SchemaAwareDatasourceDecorator implements DataSource {
@@ -51,11 +52,44 @@ public class SchemaAwareDatasourceDecorator implements DataSource {
             return;
         }
 
-        connection
-                .createStatement()
-                .execute(
-                        "SET search_path = '%s', public, pg_catalog;"
-                                .formatted(SchemaThreadLocal.get()));
+        // A connection that failed here is closed so it goes back to the pool instead of leaking.
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(searchPathStatement(schema));
+        } catch (SQLException | RuntimeException e) {
+            connection.close();
+
+            throw e;
+        }
+    }
+
+    /**
+     * Builds the {@code SET search_path} statement for {@code schema}.
+     *
+     * <p>{@code SET} cannot take bind parameters, so the schema is written as a quoted identifier.
+     *
+     * @throws IllegalArgumentException if {@code schema} cannot be a PostgreSQL identifier
+     */
+    static String searchPathStatement(String schema) {
+        return "SET search_path = %s, public, pg_catalog".formatted(quoteIdentifier(schema));
+    }
+
+    /**
+     * Quotes {@code identifier} as a PostgreSQL identifier: wraps it in double quotes and doubles
+     * any double quote inside it, so the value can never end the identifier.
+     *
+     * @throws IllegalArgumentException if {@code identifier} is blank or holds a NUL or other
+     *     control character, which PostgreSQL identifiers cannot hold
+     */
+    static String quoteIdentifier(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new IllegalArgumentException("Schema name must not be blank");
+        }
+
+        if (identifier.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Schema name must not hold control characters");
+        }
+
+        return '"' + identifier.replace("\"", "\"\"") + '"';
     }
 
     @Override
