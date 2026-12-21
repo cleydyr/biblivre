@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="minimo">
+	<title>
+		<band/>
+	</title>
+	<pageHeader/>
+</jasperReport>
