@@ -125,6 +125,29 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
     }
 
     @Override
+    public List<Report> findAllWithParametersBySchema(String schema) {
+        try (Connection connection = datasource.getConnection();
+                PreparedStatement pst =
+                        connection.prepareStatement(
+                                """
+                                SELECT r.id, r.name, r.description, r.schema, r.digital_media_id,
+                                       p.id AS parameter_id, p.name AS parameter_name,
+                                       p.type AS parameter_type, p.description AS parameter_description
+                                FROM global.report r
+                                LEFT JOIN global.report_parameters p ON p.report_id = r.id
+                                WHERE r.schema = ?
+                                ORDER BY r.id, p.id
+                                """)) {
+            pst.setString(1, schema);
+            try (ResultSet rs = pst.executeQuery()) {
+                return mapReportsWithParameters(rs);
+            }
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+    }
+
+    @Override
     public Optional<Report> findByIdWithParameters(Long id) {
         try (Connection connection = datasource.getConnection();
                 PreparedStatement pst =

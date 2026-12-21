@@ -22,6 +22,9 @@ import org.springframework.stereotype.Service;
 /**
  * This class is a service for the report module. It is responsible for handling the business logic
  * for the report module.
+ *
+ * <p>Templates belong to the library they were uploaded in: other libraries neither see nor change
+ * them.
  */
 @Service
 public class ReportService {
@@ -64,15 +67,12 @@ public class ReportService {
     }
 
     public List<Report> getReportTemplates() {
-        return reportRepository.findAllWithParameters();
+        return reportRepository.findAllWithParametersBySchema(SchemaThreadLocal.get());
     }
 
     public Report updateReport(Long reportTemplateId, String name, String description)
             throws ReportException {
-        Report existingReport =
-                reportRepository
-                        .findByIdWithParameters(reportTemplateId)
-                        .orElseThrow(() -> new ReportException("Report not found"));
+        Report existingReport = findInCurrentLibrary(reportTemplateId);
 
         Report newReport =
                 new Report(
@@ -88,7 +88,23 @@ public class ReportService {
     }
 
     public void deleteReport(Long reportTemplateId) throws ReportException {
+        findInCurrentLibrary(reportTemplateId);
+
         reportRepository.deleteById(reportTemplateId);
+    }
+
+    /** Finds a template uploaded in the library of the current request. */
+    Report findInCurrentLibrary(Long reportTemplateId) throws ReportException {
+        return reportRepository
+                .findByIdWithParameters(reportTemplateId)
+                .filter(report -> isCurrentLibrary(report.getSchema()))
+                .orElseThrow(() -> new ReportException("Modelo de relatório não encontrado."));
+    }
+
+    static boolean isCurrentLibrary(String schema) {
+        String current = SchemaThreadLocal.get();
+
+        return StringUtils.isNotBlank(current) && current.equals(schema);
     }
 
     private void validateLibrarySchema() throws ReportException {

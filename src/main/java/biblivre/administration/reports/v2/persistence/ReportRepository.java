@@ -9,6 +9,9 @@ public interface ReportRepository {
 
     List<Report> findAllWithParameters();
 
+    /** Templates uploaded in {@code schema}, with their parameters. */
+    List<Report> findAllWithParametersBySchema(String schema);
+
     Optional<Report> findByIdWithParameters(Long id);
 
     Optional<Report> findById(Long id);

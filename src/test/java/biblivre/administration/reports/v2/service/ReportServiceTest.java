@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
+import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.Report;
 import biblivre.administration.reports.v2.model.ReportParameter;
 import biblivre.administration.reports.v2.persistence.ReportRepository;
@@ -105,5 +106,36 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
         Report persisted = reportRepository.findByIdWithParameters(report.getId()).orElseThrow();
 
         assertEquals(2, persisted.getParameters().size());
+    }
+
+    @Test
+    void templatesBelongToTheLibraryTheyWereUploadedIn() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload();
+
+        assertEquals(1, reportService.getReportTemplates().size());
+
+        SchemaThreadLocal.setSchema("another_library");
+
+        assertTrue(reportService.getReportTemplates().isEmpty());
+        assertThrows(
+                ReportException.class,
+                () -> reportService.updateReport(report.getId(), "renamed", "d"));
+        assertThrows(ReportException.class, () -> reportService.deleteReport(report.getId()));
+
+        SchemaThreadLocal.setSchema("single");
+
+        assertEquals(
+                "Parameterized report",
+                reportRepository.findById(report.getId()).orElseThrow().getName());
+    }
+
+    private Report upload() throws ReportException {
+        return reportService.compileReportTemplate(
+                "Parameterized report",
+                "Report with parameters",
+                new ByteArrayInputStream(jrxmlWithParameters.getBytes()),
+                jrxmlWithParameters.length());
     }
 }

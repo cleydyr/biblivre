@@ -6,7 +6,6 @@ import biblivre.administration.reports.v2.model.Report;
 import biblivre.administration.reports.v2.model.ReportFill;
 import biblivre.administration.reports.v2.persistence.JasperReportPersistence;
 import biblivre.administration.reports.v2.persistence.ReportFillRepository;
-import biblivre.administration.reports.v2.persistence.ReportRepository;
 import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import java.io.ByteArrayInputStream;
@@ -21,7 +20,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ReportFillService {
-    private ReportRepository reportRepository;
+    private ReportService reportService;
 
     private ReportFillRepository reportFillRepository;
 
@@ -33,13 +32,9 @@ public class ReportFillService {
 
     public ReportFill createReportFill(long reportId, Map<String, String> fillParameters)
             throws ReportException {
-        Optional<Report> report = reportRepository.findById(reportId);
+        Report report = reportService.findInCurrentLibrary(reportId);
 
-        if (report.isEmpty()) {
-            throw new IllegalArgumentException("Report not found");
-        }
-
-        long digitalMediaId = report.get().getDigitalMediaId();
+        long digitalMediaId = report.getDigitalMediaId();
 
         JasperReportImpl compileReport = jasperReportPersistence.getById(digitalMediaId);
 
@@ -61,7 +56,7 @@ public class ReportFillService {
                                     new ByteArrayInputStream(bytes)));
 
             ReportFill reportFill =
-                    new ReportFill(0, fillParameters, report.get(), reportFillDigitalMediaId);
+                    new ReportFill(0, fillParameters, report, reportFillDigitalMediaId);
 
             return reportFillRepository.save(reportFill);
         } catch (JRException | SQLException e) {
@@ -109,8 +104,8 @@ public class ReportFillService {
 
     // Autowired methods
     @Autowired
-    public void setReportRepository(ReportRepository reportRepository) {
-        this.reportRepository = reportRepository;
+    public void setReportService(ReportService reportService) {
+        this.reportService = reportService;
     }
 
     @Autowired
