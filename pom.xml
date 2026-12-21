@@ -39,7 +39,7 @@
 		<aws.java.sdk.version>2.60.4</aws.java.sdk.version>
 		<spotless.version>3.12.0</spotless.version>
 		<webapp.dir>${basedir}/src/main/webapp</webapp.dir>
-		<error-prone.version>2.53.0</error-prone.version>
+		<error-prone.version>2.54.0</error-prone.version>
 		<maven.compiler.release>25</maven.compiler.release>
 		<openpdf.version>2.4.1</openpdf.version>
 		<!-- CVE-2026-135284: Spring Boot 4.2.1 manages kotlin 2.4.21 (kotlin-stdlib arrives via
