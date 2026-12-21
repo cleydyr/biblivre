@@ -46,6 +46,16 @@ public class SchemaThreadLocal {
         return Constants.GLOBAL_SCHEMA.equals(get());
     }
 
+    /**
+     * Whether {@code schema} is the schema bound to this thread. False when no schema, or a blank
+     * one, is bound, so a request without a library never matches data that has no library either.
+     */
+    public static boolean isCurrentSchema(String schema) {
+        String current = get();
+
+        return current != null && !current.isBlank() && current.equals(schema);
+    }
+
     public static <T> T withGlobalSchema(UnsafeSupplier<T> supplier) {
         return withSchema(Constants.GLOBAL_SCHEMA, supplier);
     }

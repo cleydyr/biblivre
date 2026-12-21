@@ -6,6 +6,7 @@ import biblivre.administration.reports.v2.model.Report;
 import biblivre.administration.reports.v2.model.ReportFill;
 import biblivre.administration.reports.v2.persistence.JasperReportPersistence;
 import biblivre.administration.reports.v2.persistence.ReportFillRepository;
+import biblivre.core.SchemaThreadLocal;
 import biblivre.core.file.BiblivreFile;
 import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
@@ -81,7 +82,7 @@ public class ReportFillService {
                         .findById(reportFillId)
                         .filter(
                                 found ->
-                                        ReportService.isCurrentLibrary(
+                                        SchemaThreadLocal.isCurrentSchema(
                                                 found.getReport().getSchema()));
 
         if (fill.isEmpty()) {

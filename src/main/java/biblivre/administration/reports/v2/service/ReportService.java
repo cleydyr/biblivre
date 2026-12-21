@@ -121,14 +121,8 @@ public class ReportService {
     Report findInCurrentLibrary(Long reportTemplateId) throws ReportException {
         return reportRepository
                 .findByIdWithParameters(reportTemplateId)
-                .filter(report -> isCurrentLibrary(report.getSchema()))
+                .filter(report -> SchemaThreadLocal.isCurrentSchema(report.getSchema()))
                 .orElseThrow(() -> new ReportException("Modelo de relatório não encontrado."));
-    }
-
-    static boolean isCurrentLibrary(String schema) {
-        String current = SchemaThreadLocal.get();
-
-        return StringUtils.isNotBlank(current) && current.equals(schema);
     }
 
     private static byte[] readTemplate(InputStream inputStream) throws ReportException {
