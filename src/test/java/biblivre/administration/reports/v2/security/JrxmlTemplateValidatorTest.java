@@ -254,6 +254,22 @@ class JrxmlTemplateValidatorTest {
                             <element kind="line" x="0" y="0" width="10" height="1"/>
                         </element>
                         <element kind="rectangle" x="0" y="0" width="10" height="10"/>
+                        <element kind="elementGroup">
+                            <element kind="ellipse" x="0" y="0" width="10" height="10"/>
+                        </element>
+                        """));
+    }
+
+    @Test
+    void refusesImagesInsideElementGroups() {
+        refuse(
+                withElement(
+                        """
+                        <element kind="elementGroup">
+                            <element kind="image" x="0" y="0" width="10" height="10">
+                                <expression><![CDATA["logo.png"]]></expression>
+                            </element>
+                        </element>
                         """));
     }
 

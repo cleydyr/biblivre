@@ -117,6 +117,7 @@ public class JrxmlTemplateValidator {
                     "ellipse",
                     "frame",
                     "break",
+                    "elementGroup",
                     "crosstab");
 
     /** Attributes that name a class, factory, bundle or file for Jasper to load. */
