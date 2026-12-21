@@ -37,7 +37,7 @@
 			prefix: 'user_reservation.record',
 			root: '#cataloging_search',
 			searchAction: 'self_search',
-			paginateAction: 'self_search',
+			paginateAction: 'self_paginate',
 			autoSelect: false,
 			enableTabs: false,
 			enableHistory: false
