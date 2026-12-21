@@ -21,6 +21,7 @@ public class SpaViewController {
     @GetMapping("/spa/**")
     public String spaPage(Model model, HttpServletRequest request) {
         String contextPath = request.getContextPath();
+        model.addAttribute("language", request.getAttribute("language"));
         model.addAttribute("contextPath", contextPath);
         model.addAttribute("contextPathJson", jsonQuoteForHtml(contextPath));
         model.addAttribute("spaStaticBase", SchemaUtil.buildSpaStaticBase(contextPath));

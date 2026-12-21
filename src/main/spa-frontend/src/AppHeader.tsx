@@ -24,6 +24,11 @@ import { BIBLIVRE_ENDPOINT } from './api-helpers/constants'
 import { useAuthSession, useLegacyLogout } from './api-helpers/login/hooks'
 import { useSchemasList } from './api-helpers/schema/hooks'
 import { useSchemaQueryParams } from './api-helpers/schema/useSchemaQueryParams'
+import {
+  InlineLanguageSelector,
+  LanguageAnnouncement,
+  LanguageSelector,
+} from './components/LanguageSelector'
 import LibraryHeading from './components/LibraryHeading'
 import { getLegacyLibraryUrl } from './getLegacyLibraryUrl'
 import messages from './messages'
@@ -180,6 +185,7 @@ const CompactHeaderActions: FC<HeaderActionsProps> = ({
         >
           {darkModeLabel}
         </EuiButtonEmpty>
+        <InlineLanguageSelector />
       </EuiFlexGroup>
     </EuiPopover>
   )
@@ -221,6 +227,9 @@ const InlineHeaderActions: FC<HeaderActionsProps> = ({
           {authLabel}
         </EuiButton>
       </EuiFlexGroup>
+    </EuiHeaderSectionItem>
+    <EuiHeaderSectionItem>
+      <LanguageSelector />
     </EuiHeaderSectionItem>
     <EuiHeaderSectionItem>
       <EuiToolTip disableScreenReaderOutput content={darkModeLabel}>
@@ -303,6 +312,7 @@ const AppHeader: FC<Props> = ({ isDarkMode, setIsDarkMode }) => {
 
   return (
     <Fragment>
+      <LanguageAnnouncement />
       <EuiHeader>
         <EuiHeaderSection css={{ minWidth: 0 }} side='left'>
           <EuiHeaderSectionItem css={{ minWidth: 0 }}>

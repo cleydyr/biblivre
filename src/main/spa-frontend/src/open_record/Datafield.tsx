@@ -1,5 +1,7 @@
 import { EuiDescriptionList } from '@elastic/eui'
 
+import { useLegacyTranslator } from '../legacy_translations/context'
+
 import { getIndicatorListItems, getSubfieldListItems } from './lib'
 
 import type { FC } from 'react'
@@ -15,9 +17,10 @@ type Props = {
 }
 
 const Datafield: FC<Props> = ({ datafield, datafieldValue }) => {
+  const translator = useLegacyTranslator()
   const listItems = [
-    ...getIndicatorListItems(datafieldValue, datafield),
-    ...getSubfieldListItems(datafieldValue, datafield),
+    ...getIndicatorListItems(translator, datafieldValue, datafield),
+    ...getSubfieldListItems(translator, datafieldValue, datafield),
   ]
 
   return (

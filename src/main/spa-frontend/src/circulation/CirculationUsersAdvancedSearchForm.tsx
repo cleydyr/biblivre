@@ -11,6 +11,7 @@ import moment from 'moment'
 import { FormattedMessage } from 'react-intl'
 
 import { DAY_FIRST_DATE_FORMAT } from '../constants'
+import { useDatePickerLocale } from '../i18n/useDatePickerLocale'
 import { getEmptyDateRange } from '../lib/dates'
 
 import type { FC } from 'react'
@@ -35,6 +36,7 @@ const CirculationUsersAdvancedSearchForm: FC<
     inactiveUsersOnly,
   } = filters
 
+  const datePickerLocale = useDatePickerLocale()
   const today = moment()
 
   return (
@@ -55,7 +57,7 @@ const CirculationUsersAdvancedSearchForm: FC<
                 endDateControl={
                   <EuiDatePicker
                     dateFormat={DAY_FIRST_DATE_FORMAT}
-                    locale='pt-br'
+                    locale={datePickerLocale}
                     maxDate={today}
                     selected={createdAtRange.to}
                     onChange={(date) => {
@@ -72,7 +74,7 @@ const CirculationUsersAdvancedSearchForm: FC<
                 startDateControl={
                   <EuiDatePicker
                     dateFormat={DAY_FIRST_DATE_FORMAT}
-                    locale='pt-br'
+                    locale={datePickerLocale}
                     maxDate={today}
                     selected={createdAtRange.from}
                     onChange={(date) => {
@@ -103,7 +105,7 @@ const CirculationUsersAdvancedSearchForm: FC<
                 endDateControl={
                   <EuiDatePicker
                     dateFormat={DAY_FIRST_DATE_FORMAT}
-                    locale='pt-br'
+                    locale={datePickerLocale}
                     maxDate={today}
                     selected={modifiedAtRange.to}
                     onChange={(date) => {
@@ -120,7 +122,7 @@ const CirculationUsersAdvancedSearchForm: FC<
                 startDateControl={
                   <EuiDatePicker
                     dateFormat={DAY_FIRST_DATE_FORMAT}
-                    locale='pt-br'
+                    locale={datePickerLocale}
                     maxDate={today}
                     selected={modifiedAtRange.from}
                     onChange={(date) => {

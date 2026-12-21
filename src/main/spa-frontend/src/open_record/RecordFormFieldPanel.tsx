@@ -1,7 +1,7 @@
 import { EuiFlexGroup, EuiPanel, EuiTitle } from '@elastic/eui'
 
 import { isMarcDatafield } from '../api-helpers/search/lib'
-import { getLegacyMarcDatafieldTranslation } from '../legacy_translations/lib'
+import { useLegacyTranslator } from '../legacy_translations/context'
 
 import Datafield from './Datafield'
 
@@ -19,12 +19,14 @@ type Props = {
 }
 
 const RecordFormFieldPanel: FC<Props> = ({ datafield, datafieldValue }) => {
+  const translator = useLegacyTranslator()
+
   return (
     <EuiPanel>
       <EuiFlexGroup direction='column'>
         <EuiTitle size='s'>
           <h3>
-            {`${getLegacyMarcDatafieldTranslation(datafield)} (${datafield})`}
+            {`${translator.getLegacyMarcDatafieldTranslation(datafield)} (${datafield})`}
           </h3>
         </EuiTitle>
         {isMarcDatafield(datafield) && (

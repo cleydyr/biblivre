@@ -1,6 +1,6 @@
 import { EuiDescriptionList, EuiFlexGroup } from '@elastic/eui'
 
-import { getLegacyMarcDatafieldTranslation } from '../legacy_translations/lib'
+import { useLegacyTranslator } from '../legacy_translations/context'
 
 import type { FC } from 'react'
 
@@ -24,8 +24,10 @@ const RecordBrief: FC<Props> = ({ record }) => {
 }
 
 function usePanelDescriptionListItems(record: OpenResult) {
+  const translator = useLegacyTranslator()
+
   return record.fields?.map((field) => ({
-    title: getLegacyMarcDatafieldTranslation(field.datafield),
+    title: translator.getLegacyMarcDatafieldTranslation(field.datafield),
     description: field.value,
   }))
 }

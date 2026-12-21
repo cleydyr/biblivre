@@ -1,6 +1,8 @@
 package biblivre.core.translations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
@@ -8,8 +10,11 @@ import biblivre.core.SchemaThreadLocal;
 import biblivre.core.utils.Constants;
 import biblivre.update.translations.TranslationModel;
 import biblivre.update.v6_0_0$9_0_16$alpha.Update;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +37,8 @@ class TranslationsDAOImplTest extends AbstractContainerDatabaseTest {
     @Autowired private TranslationBO translationBO;
     @Autowired private TranslationsDAOImpl translationsDAO;
     @Autowired private Update restoreLabelPrintTranslations;
+
+    @Autowired private biblivre.update.v6_0_0$9_0_17$alpha.Update fixSpanishDatePattern;
 
     @AfterEach
     void tearDown() {
@@ -83,6 +90,41 @@ class TranslationsDAOImplTest extends AbstractContainerDatabaseTest {
                         assertEquals(
                                 "Global atualizado",
                                 translationBO.get("pt-BR").getText(OVERRIDE_KEY)));
+    }
+
+    @Test
+    void getCustomizedKeys_listsOnlyTheTextsTheLibraryHasRewritten() {
+        SchemaThreadLocal.withGlobalSchema(
+                () -> {
+                    translationBO.addSingleTranslation(
+                            "pt-BR", OVERRIDE_KEY, "Global", LOGGED_USER_ID);
+                    translationBO.addSingleTranslation(
+                            "pt-BR", RESAVE_KEY, "Global", LOGGED_USER_ID);
+                });
+
+        SchemaThreadLocal.withSchema(
+                "single",
+                () -> {
+                    translationBO.addSingleTranslation(
+                            "pt-BR", OVERRIDE_KEY, "Local", LOGGED_USER_ID);
+
+                    Set<String> keys = translationBO.get("pt-BR").getCustomizedKeys();
+
+                    assertTrue(keys.contains(OVERRIDE_KEY));
+                    assertFalse(keys.contains(RESAVE_KEY));
+                });
+    }
+
+    @Test
+    void spanishDatePattern_readsTheYear() throws ParseException {
+        fixSpanishDatePattern.doUpdate(null);
+
+        String pattern =
+                SchemaThreadLocal.withSchema(
+                        "single", () -> translationBO.get("es").getText("format.date"));
+        SimpleDateFormat format = new SimpleDateFormat(pattern);
+
+        assertEquals("05/04/1990", format.format(format.parse("05/04/1990")));
     }
 
     @Test

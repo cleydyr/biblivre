@@ -1,11 +1,6 @@
 import moment from 'moment'
 
 import { DAY_FIRST_DATE_FORMAT } from '../constants'
-import {
-  getLegacyTranslation,
-  getLegacyUserFieldTranslation,
-} from '../legacy_translations/lib'
-import translations from '../legacy_translations/pt-br.json'
 
 import type {
   CirculationUserFieldErrors,
@@ -13,6 +8,10 @@ import type {
 } from '../api-helpers/circulation/response-types'
 import type { CirculationUserSavePayload } from '../api-helpers/circulation/types'
 import type { UserSearchableField } from '../generated-sources'
+import type {
+  LegacyLabelKey,
+  LegacyTranslator,
+} from '../legacy_translations/lib'
 
 export type CirculationUserFormValues = {
   id: number | null
@@ -27,7 +26,7 @@ export type CirculationUserFormValues = {
 
 export const USER_STATUS_OPTIONS: Array<{
   value: User['status']
-  labelKey: keyof typeof translations
+  labelKey: LegacyLabelKey
 }> = [
   { value: 'active', labelKey: 'circulation.user_status.active' },
   { value: 'inactive', labelKey: 'circulation.user_status.inactive' },
@@ -146,13 +145,17 @@ export function validateUserFormValues(
   return errors
 }
 
-export function getListFieldOptions(fieldKey: string, maxLength: number) {
+export function getListFieldOptions(
+  translator: LegacyTranslator,
+  fieldKey: string,
+  maxLength: number,
+) {
   const options: Array<{ value: string; text: string }> = []
 
   for (let index = 1; index <= maxLength; index += 1) {
     options.push({
       value: String(index),
-      text: getLegacyUserFieldTranslation(`${fieldKey}.${index}`),
+      text: translator.getLegacyUserFieldTranslation(`${fieldKey}.${index}`),
     })
   }
 
@@ -194,6 +197,7 @@ export function formatFieldValueForForm(value: string): string {
 }
 
 export function formatFieldValueForDisplay(
+  translator: LegacyTranslator,
   field: UserSearchableField,
   value: string | undefined,
 ): string {
@@ -203,11 +207,11 @@ export function formatFieldValueForDisplay(
 
   switch (field.type) {
     case 'list':
-      return getLegacyUserFieldTranslation(`${field.key}.${value}`)
+      return translator.getLegacyUserFieldTranslation(`${field.key}.${value}`)
     case 'boolean':
       return value === 'true'
-        ? getLegacyTranslation('common.yes')
-        : getLegacyTranslation('common.no')
+        ? translator.getLegacyTranslation('common.yes')
+        : translator.getLegacyTranslation('common.no')
     case 'date':
     case 'datetime':
       return formatFieldValueForForm(value)
@@ -267,6 +271,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 export function getFieldErrorMessage(
+  translator: LegacyTranslator,
   errorKey: string | undefined,
 ): string | undefined {
   if (!errorKey) {
@@ -276,21 +281,19 @@ export function getFieldErrorMessage(
   if (errorKey.startsWith('field.error.max_length:::')) {
     const maxLength = errorKey.split(':::')[1]
 
-    return getLegacyTranslation('field.error.max_length').replace(
-      '{0}',
-      maxLength,
-    )
+    return translator
+      .getLegacyTranslation('field.error.max_length')
+      .replace('{0}', maxLength)
   }
 
   if (errorKey.startsWith('field.error.date:::')) {
     const format = errorKey.split(':::')[1]
 
-    return getLegacyTranslation('field.error.date').replace('{0}', format)
+    return translator
+      .getLegacyTranslation('field.error.date')
+      .replace('{0}', format)
   }
 
-  if (errorKey in translations) {
-    return getLegacyTranslation(errorKey as keyof typeof translations)
-  }
-
-  return errorKey
+  // The lookup answers with the key itself when there is no such label.
+  return translator.getLegacyTranslation(errorKey as LegacyLabelKey)
 }

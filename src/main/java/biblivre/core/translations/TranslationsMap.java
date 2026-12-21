@@ -27,6 +27,8 @@ import java.io.Serial;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.StringEscapeUtils;
@@ -144,6 +146,21 @@ public final class TranslationsMap extends HashMap<String, TranslationDTO>
         all.forEach((key, translationDTO) -> translation.put(key, translationDTO.getText()));
 
         return translation;
+    }
+
+    /**
+     * Keys of the texts this library has written over the global ones. The global schema holds the
+     * default texts, so it has none.
+     */
+    public Set<String> getCustomizedKeys() {
+        if (!isNotGlobalSchema()) {
+            return Set.of();
+        }
+
+        return this.entrySet().stream()
+                .filter(entry -> StringUtils.isNotEmpty(entry.getValue().getText()))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

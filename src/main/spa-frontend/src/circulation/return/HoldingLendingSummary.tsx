@@ -2,11 +2,7 @@ import { EuiDescriptionList } from '@elastic/eui'
 import { FormattedMessage } from 'react-intl'
 
 import { when } from '../../lib/arrays'
-import {
-  formatCirculationDate,
-  formatCirculationDateTime,
-  useBiblioDescriptionListItems,
-} from '../lib'
+import { useBiblioDescriptionListItems, useCirculationDateFormat } from '../lib'
 
 import type { FC } from 'react'
 
@@ -18,6 +14,8 @@ type Props = {
 }
 
 const HoldingLendingSummary: FC<Props> = ({ holdingLendingBag }) => {
+  const { formatCirculationDate, formatCirculationDateTime } =
+    useCirculationDateFormat()
   const { biblio, holding, user } = holdingLendingBag
   const shelfLocation = [biblio?.shelf_location, holding.location_d]
     .filter(Boolean)

@@ -12,6 +12,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui'
 import { useRef, useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 import type { ComponentRef } from 'react'
 
@@ -26,6 +27,8 @@ type UploadReportFormProps = {
 }
 
 const UploadReportForm = ({ onSubmit }: UploadReportFormProps) => {
+  const { formatMessage } = useIntl()
+
   const [fileToUpload, setFileToUpload] = useState(
     undefined as File | undefined,
   )
@@ -40,17 +43,33 @@ const UploadReportForm = ({ onSubmit }: UploadReportFormProps) => {
 
   return (
     <EuiForm>
-      <EuiFormRow label='Título'>
+      <EuiFormRow
+        label={formatMessage({
+          defaultMessage: 'Título',
+          id: 'app.reports.field.title',
+        })}
+      >
         <EuiFieldText
-          aria-label='Título do relatório'
+          aria-label={formatMessage({
+            defaultMessage: 'Título do relatório',
+            id: 'app.reports.upload.title.label',
+          })}
           name='title'
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
       </EuiFormRow>
-      <EuiFormRow label='Descrição'>
+      <EuiFormRow
+        label={formatMessage({
+          defaultMessage: 'Descrição',
+          id: 'app.reports.field.description',
+        })}
+      >
         <EuiTextArea
-          aria-label='Descrição do relatório'
+          aria-label={formatMessage({
+            defaultMessage: 'Descrição do relatório',
+            id: 'app.reports.upload.description.label',
+          })}
           name='description'
           value={description}
           onChange={(e) => setDescription(e.target.value)}
@@ -58,19 +77,35 @@ const UploadReportForm = ({ onSubmit }: UploadReportFormProps) => {
       </EuiFormRow>
       <EuiFormRow>
         <EuiDescribedFormGroup
-          description='Faça upload de um relatório personalizado no formato .jrxml'
+          description={formatMessage({
+            defaultMessage:
+              'Faça upload de um relatório personalizado no formato .jrxml',
+            id: 'app.reports.upload.file.description',
+          })}
           title={
             <EuiTitle size='m'>
-              <EuiText>Upload de relatório</EuiText>
+              <EuiText>
+                <FormattedMessage
+                  defaultMessage='Upload de relatório'
+                  id='app.reports.upload.file.title'
+                />
+              </EuiText>
             </EuiTitle>
           }
         >
           <EuiFilePicker
             ref={filePickerRef}
             accept='.jrxml'
-            aria-label='Selecionador de arquivo para upload de relatório'
+            aria-label={formatMessage({
+              defaultMessage:
+                'Selecionador de arquivo para upload de relatório',
+              id: 'app.reports.upload.file.label',
+            })}
             id={removeFilePickerId}
-            initialPromptText='Arraste e solte ou clique para fazer upload'
+            initialPromptText={formatMessage({
+              defaultMessage: 'Arraste e solte ou clique para fazer upload',
+              id: 'app.reports.upload.file.prompt',
+            })}
             multiple={false}
             onChange={(files) => {
               if (files === null) return
@@ -90,7 +125,10 @@ const UploadReportForm = ({ onSubmit }: UploadReportFormProps) => {
                 })
               }}
             >
-              Enviar
+              <FormattedMessage
+                defaultMessage='Enviar'
+                id='app.reports.upload.submit'
+              />
             </EuiButton>
           )}
         </EuiDescribedFormGroup>

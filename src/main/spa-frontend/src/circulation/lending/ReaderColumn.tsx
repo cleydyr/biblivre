@@ -23,7 +23,7 @@ import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import BarcodeScannerButton from '../../components/BarcodeScannerButton'
-import { formatCirculationDate, getUserPhotoUrl } from '../lib'
+import { getUserPhotoUrl, useCirculationDateFormat } from '../lib'
 import { UserStatusBadge } from '../UserBadges'
 
 import { getDaysLate, getOpenLendings, isUserBlocked } from './lendingState'
@@ -267,6 +267,7 @@ const SelectedReaderPanel: FC<
   onPrintReceipt,
 }) => {
   const { formatMessage, formatNumber } = useIntl()
+  const { formatCirculationDate } = useCirculationDateFormat()
   const { user } = reader
   const openLendings = getOpenLendings(reader)
   const lateCount = openLendings.filter(

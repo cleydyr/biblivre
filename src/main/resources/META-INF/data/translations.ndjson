@@ -3922,7 +3922,7 @@
 {"language":"es","key":"marc.bibliographic.datafield.111.subfield.g","text":"Información adicional","user_created":false}
 {"language":"es","key":"cataloging.upload_popup.title","text":"Enviando Archivo","user_created":false}
 {"language":"es","key":"common.form","text":"Formulario","user_created":false}
-{"language":"es","key":"format.date","text":"dd/MM/aaaa","user_created":false}
+{"language":"es","key":"format.date","text":"dd/MM/yyyy","user_created":false}
 {"language":"es","key":"marc.bibliographic.datafield.111.subfield.a","text":"Nombre del evento","user_created":false}
 {"language":"es","key":"administration.user_type.page_help","text":"<p>La rutina de Tipos de Usuarios permite el registro y búsqueda de los Tipos de Usuarios utilizados por la rutina de Registro de Usuarios. Aquí están definidas las informaciones como Límite de Préstamos simultáneos, plazos para devolución de préstamos y valores de multas diarias para cada tipo de usuario separadamente.</p>\\n<p>Al accesar a esa rutina, el Biblivre listará automáticamente todos los Tipos de Usuarios previamente registrados. Usted podrá entonces filtrar esa lista, digitando el <em>Nombre</em> de un Tipo de Usuario que quiera encontrar.</p>","user_created":false}
 {"language":"es","key":"administration.accesscards.success.unblock","text":"Tarjeta desbloqueada con éxito","user_created":false}

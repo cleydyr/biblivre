@@ -12,7 +12,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useBibliographicIndexingGroups } from '../../api-helpers/indexing-groups/hooks'
 import TypedEuiSelect from '../../components/TypedEuiSelect'
-import { getLegacyBibliographicIndexingGroupTranslation } from '../../legacy_translations/lib'
+import { useLegacyTranslator } from '../../legacy_translations/context'
 
 import type { FC } from 'react'
 
@@ -165,15 +165,17 @@ function useFieldOptions(): {
   const { data: indexingGroups = [], isLoading } =
     useBibliographicIndexingGroups()
 
+  const translator = useLegacyTranslator()
+
   const fieldOptions = useMemo(
     () =>
       indexingGroups.map((group) => ({
         value: String(group.id) as EncodedTextQueryField,
-        text: getLegacyBibliographicIndexingGroupTranslation(
+        text: translator.getLegacyBibliographicIndexingGroupTranslation(
           group.translationKey,
         ),
       })),
-    [indexingGroups],
+    [indexingGroups, translator],
   )
 
   return { fieldOptions, isLoading }

@@ -19,14 +19,9 @@ export function getParameterLabel(parameter: ReportTemplateParameter): string {
   return parameter.description?.trim() || parameter.name || ''
 }
 
-export function getShortTypeName(type: string | undefined): string {
-  if (type === undefined) {
-    return 'desconhecido'
-  }
-
-  const lastSegment = type.split('.').pop()
-
-  return lastSegment ?? type
+/** "Integer" for "java.lang.Integer"; undefined when there is no type. */
+export function getShortTypeName(type: string | undefined): string | undefined {
+  return type?.split('.').pop()
 }
 
 export function createInitialParameterValues(

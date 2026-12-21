@@ -14,10 +14,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useUserSearchableFields } from '../api-helpers/user-searchable-fields/hooks'
 import BarcodeScannerButton from '../components/BarcodeScannerButton'
-import {
-  getLegacyTranslation,
-  getLegacyUserFieldTranslation,
-} from '../legacy_translations/lib'
+import { useLegacyTranslator } from '../legacy_translations/context'
 import { getEmptyDateRange } from '../lib/dates'
 
 import CirculationUsersAdvancedSearchForm from './CirculationUsersAdvancedSearchForm'
@@ -42,6 +39,7 @@ const CirculationUsersControls: FC<CirculationUsersControlsProps> = ({
   onSearchConfigChange,
 }) => {
   const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
 
   const { query, searchField, isAdvancedSearch } = searchConfig
 
@@ -58,14 +56,14 @@ const CirculationUsersControls: FC<CirculationUsersControlsProps> = ({
     (): TypedEuiSelectOption<string>[] => [
       {
         value: '',
-        text: getLegacyTranslation('search.user.name_or_id'),
+        text: translator.getLegacyTranslation('search.user.name_or_id'),
       },
       ...searchableFields.map((field) => ({
         value: field.key,
-        text: getLegacyUserFieldTranslation(field.key),
+        text: translator.getLegacyUserFieldTranslation(field.key),
       })),
     ],
-    [searchableFields],
+    [searchableFields, translator],
   )
 
   return (

@@ -203,6 +203,34 @@ paths:
       operationId: getIndexingGroups
       tags:
         - Indexing Group
+  /translations:
+    get:
+      description: >
+        Retrieves the languages available on this server, the language of the
+        current session, and every label of the current library in that language.
+        Texts customised by the library replace the default ones.
+      parameters:
+        - name: i18n
+          in: query
+          required: false
+          description: >
+            Language to switch the session to, e.g. `en-US`. Unknown languages
+            are ignored. Omit it to keep the session's language.
+          schema:
+            type: string
+            example: en-US
+      responses:
+        200:
+          description: The languages and the labels of the current library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryTranslations'
+        500:
+          $ref: '#/components/responses/500ApiError'
+      operationId: getTranslations
+      tags:
+        - Translation
   /report_template:
     get:
       responses:
@@ -402,6 +430,45 @@ components:
         format: int32
         example: 1
   schemas:
+    LibraryTranslations:
+      type: object
+      properties:
+        language:
+          type: string
+          description: Language the labels are written in
+          example: pt-BR
+        languages:
+          type: array
+          items:
+            $ref: '#/components/schemas/Language'
+        labels:
+          type: object
+          description: Text of each label, by translation key
+          additionalProperties:
+            type: string
+        customized:
+          type: array
+          description: Keys of the labels this library has rewritten
+          items:
+            type: string
+      required:
+        - language
+        - languages
+        - labels
+        - customized
+    Language:
+      type: object
+      properties:
+        code:
+          type: string
+          example: pt-BR
+        name:
+          type: string
+          description: Name of the language, written in that language
+          example: Português (Brasil)
+      required:
+        - code
+        - name
     Identifiable:
       type: object
       properties:

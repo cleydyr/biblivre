@@ -12,11 +12,13 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui'
-import { Fragment, useCallback, useState } from 'react'
+import { Fragment, useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 import { BIBLIVRE_ENDPOINT } from '../../api-helpers/constants'
 import { useToasts } from '../../toasts/useToasts'
 
+import reportMessages from './messages'
 import {
   useAddReportMutation,
   useDeleteReportMutation,
@@ -36,58 +38,38 @@ import type { ReportFill, ReportTemplate } from '../../generated-sources'
 
 type Screen = 'list' | 'edit' | 'upload' | 'fill'
 
-const TOASTS: Toast[] = [
-  {
-    id: 'report-deleted',
-    title: 'Modelo de relatório excluído',
-    color: 'success',
-    iconType: 'check',
-  },
-  {
-    id: 'report-updated',
-    title: 'Modelo de relatório atualizado',
-    color: 'success',
-    iconType: 'check',
-  },
-  {
-    id: 'report-uploaded',
-    title: 'Modelo de relatório criado',
-    color: 'success',
-    iconType: 'check',
-  },
-  {
-    id: 'report-filled',
-    title: 'Relatório gerado',
-    color: 'success',
-    iconType: 'check',
-  },
-] as const
-
-const formatUploadParameterSummary = (report: ReportTemplate): string => {
-  const parameters = report.parameters ?? []
-
-  if (parameters.length === 0) {
-    return 'Nenhum parâmetro detectado.'
-  }
-
-  return `Parâmetros detectados: ${parameters
-    .map(
-      (parameter) => `${parameter.name} (${getShortTypeName(parameter.type)})`,
-    )
-    .join(', ')}.`
+function buildSuccessToast(id: string, title: string): Toast {
+  return { id, title, color: 'success', iconType: 'check' }
 }
-
-const toastsById = TOASTS.reduce(
-  (acc, toast) => {
-    acc[toast.id] = toast
-    return acc
-  },
-  {} as Record<(typeof TOASTS)[number]['id'], Toast>,
-)
 
 export default function ReportApp() {
   const [screen, setScreen] = useState('list' as Screen)
+  const { formatMessage } = useIntl()
   const { showToast } = useToasts()
+
+  const unexpectedError = formatMessage(reportMessages.unexpectedError)
+
+  const formatUploadParameterSummary = (report: ReportTemplate): string => {
+    const parameters = (report.parameters ?? [])
+      .map(
+        ({ name, type }) =>
+          `${name} (${getShortTypeName(type) ?? formatMessage(reportMessages.unknownType)})`,
+      )
+      .join(', ')
+
+    return parameters === ''
+      ? formatMessage({
+          defaultMessage: 'Nenhum parâmetro detectado.',
+          id: 'app.reports.toast.uploaded.no_parameters',
+        })
+      : formatMessage(
+          {
+            defaultMessage: 'Parâmetros detectados: {parameters}.',
+            id: 'app.reports.toast.uploaded.parameters',
+          },
+          { parameters },
+        )
+  }
 
   const [editingReport, setEditingReport] = useState(
     undefined as ReportTemplate | undefined,
@@ -109,33 +91,43 @@ export default function ReportApp() {
 
   const [fillError, setFillError] = useState<string | undefined>(undefined)
 
-  const handleUpdateReportSuccess = useCallback(() => {
+  const handleUpdateReportSuccess = () => {
     setScreen('list')
-    showToast(toastsById['report-updated'])
-  }, [showToast])
+    showToast(
+      buildSuccessToast(
+        'report-updated',
+        formatMessage(reportMessages.updated),
+      ),
+    )
+  }
 
-  const handleDeleteReportSuccess = useCallback(() => {
+  const handleDeleteReportSuccess = () => {
     setDeletingReport(undefined)
-    showToast(toastsById['report-deleted'])
-  }, [showToast])
+    showToast(
+      buildSuccessToast(
+        'report-deleted',
+        formatMessage(reportMessages.deleted),
+      ),
+    )
+  }
 
-  const handleDeleteReportFailure = useCallback((error: Error) => {
-    void getRestApiErrorMessage(error).then((message) => {
+  const handleDeleteReportFailure = (error: Error) => {
+    void getRestApiErrorMessage(error, unexpectedError).then((message) => {
       setErrors((current) => [...current, message])
       setDeletingReport(undefined)
     })
-  }, [])
+  }
 
-  const handleAddReportSuccess = useCallback(
-    (report: ReportTemplate) => {
-      setScreen('list')
-      showToast({
-        ...toastsById['report-uploaded'],
-        text: formatUploadParameterSummary(report),
-      })
-    },
-    [showToast],
-  )
+  const handleAddReportSuccess = (report: ReportTemplate) => {
+    setScreen('list')
+    showToast({
+      ...buildSuccessToast(
+        'report-uploaded',
+        formatMessage(reportMessages.uploaded),
+      ),
+      text: formatUploadParameterSummary(report),
+    })
+  }
 
   const getReportsQuery = useListReportsQuery()
 
@@ -153,7 +145,7 @@ export default function ReportApp() {
   const { mutate: addReport } = useAddReportMutation({
     onSuccess: handleAddReportSuccess,
     onError: (error: Error) => {
-      void getRestApiErrorMessage(error).then((message) => {
+      void getRestApiErrorMessage(error, unexpectedError).then((message) => {
         setErrors((current) => [...current, message])
       })
     },
@@ -164,10 +156,15 @@ export default function ReportApp() {
       onSuccess: (fill: ReportFill) => {
         setFillError(undefined)
         setReportFill(fill)
-        showToast(toastsById['report-filled'])
+        showToast(
+          buildSuccessToast(
+            'report-filled',
+            formatMessage(reportMessages.filled),
+          ),
+        )
       },
       onError: (error: Error) => {
-        void getRestApiErrorMessage(error).then((message) => {
+        void getRestApiErrorMessage(error, unexpectedError).then((message) => {
           setFillError(message)
         })
       },
@@ -183,9 +180,15 @@ export default function ReportApp() {
       announceOnMount
       text={
         <p>
-          O relatório foi gerado com sucesso.{' '}
+          <FormattedMessage
+            defaultMessage='O relatório foi gerado com sucesso.'
+            id='app.reports.fill.success'
+          />{' '}
           <a href={`${BIBLIVRE_ENDPOINT}/${reportFill.uri}`}>
-            Clique para baixar o relatório gerado.
+            <FormattedMessage
+              defaultMessage='Clique para baixar o relatório gerado.'
+              id='app.reports.fill.download'
+            />
           </a>
         </p>
       }
@@ -208,7 +211,12 @@ export default function ReportApp() {
         >
           <EuiFlyoutHeader hasBorder>
             <EuiTitle size='m'>
-              <h2 id={screenFlyoutId}>Preencher relatório</h2>
+              <h2 id={screenFlyoutId}>
+                <FormattedMessage
+                  defaultMessage='Preencher relatório'
+                  id='app.reports.flyout.fill'
+                />
+              </h2>
             </EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody banner={downloadReportFillBanner}>
@@ -232,7 +240,12 @@ export default function ReportApp() {
         >
           <EuiFlyoutHeader hasBorder>
             <EuiTitle size='m'>
-              <h2 id={screenFlyoutId}>Editar modelo de relatório</h2>
+              <h2 id={screenFlyoutId}>
+                <FormattedMessage
+                  defaultMessage='Editar modelo de relatório'
+                  id='app.reports.flyout.edit'
+                />
+              </h2>
             </EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
@@ -257,7 +270,12 @@ export default function ReportApp() {
         >
           <EuiFlyoutHeader hasBorder>
             <EuiTitle size='m'>
-              <h2 id={screenFlyoutId}>Novo modelo de relatório</h2>
+              <h2 id={screenFlyoutId}>
+                <FormattedMessage
+                  defaultMessage='Novo modelo de relatório'
+                  id='app.reports.flyout.upload'
+                />
+              </h2>
             </EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
@@ -272,12 +290,21 @@ export default function ReportApp() {
     <Fragment>
       <EuiPageTemplate>
         <EuiPageTemplate.Header
-          description='Crie e gere relatórios personalizados'
-          pageTitle='Relatórios personalizados'
+          description={formatMessage({
+            defaultMessage: 'Crie e gere relatórios personalizados',
+            id: 'app.reports.header.description',
+          })}
+          pageTitle={formatMessage({
+            defaultMessage: 'Relatórios personalizados',
+            id: 'app.reports.header.title',
+          })}
           rightSideItems={[
             screen !== 'upload' && (
               <EuiButton fill onClick={() => setScreen('upload')}>
-                Novo modelo
+                <FormattedMessage
+                  defaultMessage='Novo modelo'
+                  id='app.reports.new'
+                />
               </EuiButton>
             ),
           ]}
@@ -289,7 +316,10 @@ export default function ReportApp() {
               color='danger'
               iconType='error'
               text={<p>{error}</p>}
-              title='Desculpe. Aconteceu um erro.'
+              title={formatMessage({
+                defaultMessage: 'Desculpe. Aconteceu um erro.',
+                id: 'app.reports.error.title',
+              })}
             />
           ))}
           <ReportTemplateTable
@@ -315,9 +345,21 @@ export default function ReportApp() {
         <EuiConfirmModal
           aria-labelledby={deleteReportTitleId}
           buttonColor='danger'
-          cancelButtonText='Cancelar'
-          confirmButtonText={`Excluir ${deletingReport.name}`}
-          title='Excluir modelo de relatório'
+          cancelButtonText={formatMessage({
+            defaultMessage: 'Cancelar',
+            id: 'app.reports.delete.cancel',
+          })}
+          confirmButtonText={formatMessage(
+            {
+              defaultMessage: 'Excluir {name}',
+              id: 'app.reports.delete.confirm',
+            },
+            { name: deletingReport.name },
+          )}
+          title={formatMessage({
+            defaultMessage: 'Excluir modelo de relatório',
+            id: 'app.reports.delete.title',
+          })}
           titleProps={{ id: deleteReportTitleId }}
           onCancel={() => setDeletingReport(undefined)}
           onConfirm={() => {
@@ -325,8 +367,11 @@ export default function ReportApp() {
           }}
         >
           <p>
-            Você tem certeza que deseja excluir o modelo de relatório
-            {` ${deletingReport.name}`}?
+            <FormattedMessage
+              defaultMessage='Você tem certeza que deseja excluir o modelo de relatório {name}?'
+              id='app.reports.delete.body'
+              values={{ name: deletingReport.name }}
+            />
           </p>
         </EuiConfirmModal>
       )}
@@ -340,6 +385,8 @@ type ReportFormProps = {
 }
 
 const EditReportForm = ({ report, onSubmit }: ReportFormProps) => {
+  const { formatMessage } = useIntl()
+
   const [name, setName] = useState(report?.name ?? '')
 
   const [description, setDescription] = useState(report?.description)
@@ -351,9 +398,17 @@ const EditReportForm = ({ report, onSubmit }: ReportFormProps) => {
   return (
     <EuiForm>
       <EuiFormRow
-        error={['O nome do relatório é obrigatório']}
+        error={[
+          formatMessage({
+            defaultMessage: 'O nome do relatório é obrigatório',
+            id: 'app.reports.edit.name.required',
+          }),
+        ]}
         isInvalid={name.length === 0}
-        label='Nome'
+        label={formatMessage({
+          defaultMessage: 'Nome',
+          id: 'app.reports.edit.name',
+        })}
       >
         <EuiFieldText
           aria-required
@@ -363,7 +418,12 @@ const EditReportForm = ({ report, onSubmit }: ReportFormProps) => {
           onChange={(e) => setName(e.target.value)}
         />
       </EuiFormRow>
-      <EuiFormRow label='Descrição'>
+      <EuiFormRow
+        label={formatMessage({
+          defaultMessage: 'Descrição',
+          id: 'app.reports.field.description',
+        })}
+      >
         <EuiFieldText
           value={description}
           onChange={(e) => setDescription(e.target.value)}
@@ -375,7 +435,10 @@ const EditReportForm = ({ report, onSubmit }: ReportFormProps) => {
           onSubmit({ ...report, name, description })
         }}
       >
-        Salvar
+        <FormattedMessage
+          defaultMessage='Salvar'
+          id='app.reports.edit.submit'
+        />
       </EuiButton>
     </EuiForm>
   )

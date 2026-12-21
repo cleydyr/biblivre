@@ -10,6 +10,7 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
+    "resolveJsonModule": true,
     "noEmit": true,
 
     /* Linting */
@@ -19,5 +20,10 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "vite.monitoring.config.ts", "eslint-rules/**/*.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite.monitoring.config.ts",
+    "eslint-rules/**/*.ts",
+    "scripts/**/*.test.ts"
+  ]
 }

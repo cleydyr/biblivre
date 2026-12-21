@@ -1,17 +1,13 @@
-import {
-  getLegacyIndicatorTranslation,
-  getLegacyIndicatorValueTranslation,
-  getLegacyMarcDatafieldTranslation,
-  getLegacySubfieldTranslation,
-} from '../../legacy_translations/lib'
-
 import type {
   Digit,
   MarcDatafield,
   MarcSubfield,
 } from '../../api-helpers/search/response-types'
 import type { CataloguingFormField } from '../../cataloguing-form-fields/types'
-import type { MarcRecordType } from '../../legacy_translations/lib'
+import type {
+  LegacyTranslator,
+  MarcRecordType,
+} from '../../legacy_translations/lib'
 
 const MISSING = 'No translation found'
 
@@ -20,10 +16,11 @@ const MISSING = 'No translation found'
 // types the translation helpers are typed with.
 
 export function datafieldLabel(
+  translator: LegacyTranslator,
   tag: string,
   recordType: MarcRecordType = 'bibliographic',
 ): string {
-  const label = getLegacyMarcDatafieldTranslation(
+  const label = translator.getLegacyMarcDatafieldTranslation(
     tag as MarcDatafield,
     recordType,
   )
@@ -32,11 +29,12 @@ export function datafieldLabel(
 }
 
 export function subfieldLabel(
+  translator: LegacyTranslator,
   tag: string,
   code: string,
   recordType: MarcRecordType = 'bibliographic',
 ): string {
-  const label = getLegacySubfieldTranslation(
+  const label = translator.getLegacySubfieldTranslation(
     tag as MarcDatafield,
     code as MarcSubfield,
     recordType,
@@ -46,11 +44,12 @@ export function subfieldLabel(
 }
 
 export function indicatorLabel(
+  translator: LegacyTranslator,
   tag: string,
   indicator: 1 | 2,
   recordType: MarcRecordType = 'bibliographic',
 ): string {
-  const label = getLegacyIndicatorTranslation(
+  const label = translator.getLegacyIndicatorTranslation(
     tag as MarcDatafield,
     indicator,
     recordType,
@@ -60,12 +59,13 @@ export function indicatorLabel(
 }
 
 export function indicatorValueLabel(
+  translator: LegacyTranslator,
   tag: string,
   indicator: 1 | 2,
   value: string,
   recordType: MarcRecordType = 'bibliographic',
 ): string {
-  const label = getLegacyIndicatorValueTranslation(
+  const label = translator.getLegacyIndicatorValueTranslation(
     tag as MarcDatafield,
     indicator,
     value as Digit,
@@ -77,6 +77,7 @@ export function indicatorValueLabel(
 
 /** Whether a field matches a filter typed as a tag prefix or part of its name. */
 export function matchesFilter(
+  translator: LegacyTranslator,
   field: CataloguingFormField,
   filter: string,
   recordType: MarcRecordType = 'bibliographic',
@@ -89,7 +90,9 @@ export function matchesFilter(
 
   return (
     field.datafield.startsWith(normalized) ||
-    normalize(datafieldLabel(field.datafield, recordType)).includes(normalized)
+    normalize(datafieldLabel(translator, field.datafield, recordType)).includes(
+      normalized,
+    )
   )
 }
 

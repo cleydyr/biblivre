@@ -13,11 +13,7 @@ import { useCirculationUserTabData } from '../api-helpers/circulation/hooks'
 import LoadingState from '../components/LoadingState'
 import { partition, when } from '../lib/arrays'
 
-import {
-  formatCirculationDate,
-  formatCirculationDateTime,
-  useBiblioDescriptionListItems,
-} from './lib'
+import { useBiblioDescriptionListItems, useCirculationDateFormat } from './lib'
 
 import type { FC, ReactNode } from 'react'
 
@@ -126,6 +122,8 @@ const LendingSection: FC<{
 }
 
 const LendingCard: FC<{ lendingBag: LendingBag }> = ({ lendingBag }) => {
+  const { formatCirculationDate, formatCirculationDateTime } =
+    useCirculationDateFormat()
   const {
     biblio,
     holding,

@@ -12,7 +12,7 @@ import { useCirculationUserTabData } from '../api-helpers/circulation/hooks'
 import LoadingState from '../components/LoadingState'
 import { when } from '../lib/arrays'
 
-import { formatCirculationDate } from './lib'
+import { useCirculationDateFormat } from './lib'
 
 import type { FC } from 'react'
 
@@ -79,6 +79,7 @@ const FinesList: FC<{ fines: LendingFine[] }> = ({ fines }) => {
 }
 
 const FineCard: FC<{ fine: LendingFine }> = ({ fine }) => {
+  const { formatCirculationDate } = useCirculationDateFormat()
   const { formatMessage } = useIntl()
 
   const listItems: Array<EuiDescriptionListItem> = [

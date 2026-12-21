@@ -10,11 +10,7 @@ import { FormattedMessage } from 'react-intl'
 import { useCirculationUserTabData } from '../api-helpers/circulation/hooks'
 import LoadingState from '../components/LoadingState'
 
-import {
-  formatCirculationDate,
-  formatCirculationDateTime,
-  useBiblioDescriptionListItems,
-} from './lib'
+import { useBiblioDescriptionListItems, useCirculationDateFormat } from './lib'
 
 import type { FC } from 'react'
 
@@ -95,6 +91,8 @@ const ReservationsList: FC<{
 const ReservationCard: FC<{ reservationBag: ReservationBag }> = ({
   reservationBag,
 }) => {
+  const { formatCirculationDate, formatCirculationDateTime } =
+    useCirculationDateFormat()
   const { biblio, reservation } = reservationBag
 
   const listItems: Array<EuiDescriptionListItem> = [

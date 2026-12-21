@@ -1,13 +1,17 @@
-import { getLegacyTranslation } from '../../legacy_translations/lib'
-
 import type { HoldingAvailability } from '../../api-helpers/holding/types'
 import type { Holding } from '../../api-helpers/search/response-types'
+import type { LegacyTranslator } from '../../legacy_translations/lib'
 
 /** Availability label, or the field name without a value. */
-export function availabilityLabel(availability?: HoldingAvailability): string {
+export function availabilityLabel(
+  translator: LegacyTranslator,
+  availability?: HoldingAvailability,
+): string {
   return availability
-    ? getLegacyTranslation(`cataloging.holding.availability.${availability}`)
-    : getLegacyTranslation('cataloging.holding.availability')
+    ? translator.getLegacyTranslation(
+        `cataloging.holding.availability.${availability}`,
+      )
+    : translator.getLegacyTranslation('cataloging.holding.availability')
 }
 
 const CALL_NUMBER_SUBFIELDS = ['a', 'b', 'c', 'd'] as const

@@ -10,6 +10,8 @@ import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useUserType } from '../api-helpers/user-type/hooks'
 
+import { useCirculationDateFormat } from './lib'
+
 import type {
   Criteria,
   EuiBadgeProps,
@@ -46,27 +48,40 @@ const CirculationUsersTable: FC<CirculationUsersTableProps> = ({
   onPaginate,
 }) => {
   const { formatMessage } = useIntl()
+  const { formatCirculationDateTime } = useCirculationDateFormat()
 
   const columns: Array<EuiBasicTableColumn<User>> = [
     {
       field: 'id',
-      name: 'Matrícula',
+      name: formatMessage({
+        defaultMessage: 'Matrícula',
+        id: 'circulation.user.flyout.enrollment',
+      }),
       sortable: true,
     },
     {
       field: 'name',
-      name: 'Nome',
+      name: formatMessage({
+        defaultMessage: 'Nome',
+        id: 'circulation.user.flyout.name',
+      }),
       sortable: true,
     },
     {
       field: 'type',
-      name: 'Tipo',
+      name: formatMessage({
+        defaultMessage: 'Tipo',
+        id: 'circulation.user.flyout.type',
+      }),
       render: (type: User['type']) => {
         return <UserType type={type} />
       },
     },
     {
-      name: 'Situação',
+      name: formatMessage({
+        defaultMessage: 'Situação',
+        id: 'circulation.user.flyout.status',
+      }),
       render: (user: User) => {
         return (
           <UserStatusCell
@@ -78,13 +93,12 @@ const CirculationUsersTable: FC<CirculationUsersTableProps> = ({
     },
     {
       field: 'created',
-      name: 'Criado em',
-      render: (createdAt: User['created']) => {
-        return Intl.DateTimeFormat('pt-BR', {
-          dateStyle: 'short',
-          timeStyle: 'short',
-        }).format(new Date(createdAt))
-      },
+      name: formatMessage({
+        defaultMessage: 'Criado em',
+        id: 'circulation.users.table.created',
+      }),
+      render: (createdAt: User['created']) =>
+        formatCirculationDateTime(createdAt),
     },
     // actions column
     {
