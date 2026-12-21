@@ -55,7 +55,8 @@ async function save(page: Page, params: Record<string, string>) {
 }
 
 async function createFixtures(page: Page) {
-  const name = `E2E Lending ${Date.now()}`
+  const timestamp = Date.now()
+  const name = `E2E Lending ${timestamp}`
 
   const user = await save(page, {
     module: 'circulation.user',
@@ -63,6 +64,7 @@ async function createFixtures(page: Page) {
     name,
     type: '1',
     status: 'active',
+    email: `e2e-lending-${timestamp}@example.com`,
   })
   const biblio = await save(page, {
     module: 'cataloging.bibliographic',
