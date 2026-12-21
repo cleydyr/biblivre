@@ -2,6 +2,7 @@ package biblivre.administration.reports.v2.persistence;
 
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.JasperReportImpl;
+import biblivre.administration.reports.v2.security.JrxmlTemplateValidator;
 import biblivre.core.file.BiblivreFile;
 import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class DigitalMediaJasperReportPersistence implements JasperReportPersistence {
     private DigitalMediaDAO digitalMediaDAO;
+
+    private JrxmlTemplateValidator validator;
 
     @Override
     public JasperReportImpl getById(long id) throws ReportException {
@@ -64,11 +67,21 @@ public class DigitalMediaJasperReportPersistence implements JasperReportPersiste
 
     @Override
     public long compile(InputStream reportJRXMLDefinition, long size) throws ReportException {
+        byte[] jrxml;
+
+        try {
+            jrxml = reportJRXMLDefinition.readAllBytes();
+        } catch (IOException e) {
+            throw new ReportException("can't read report", e);
+        }
+
+        validator.validate(jrxml);
+
         ByteArrayOutputStream compiledReportOutputStream = new ByteArrayOutputStream();
 
         try {
             JasperCompileManager.compileReportToStream(
-                    reportJRXMLDefinition, compiledReportOutputStream);
+                    new ByteArrayInputStream(jrxml), compiledReportOutputStream);
 
             InputStream compiledReportInputStream =
                     new ByteArrayInputStream(compiledReportOutputStream.toByteArray());
@@ -88,5 +101,10 @@ public class DigitalMediaJasperReportPersistence implements JasperReportPersiste
     @Autowired
     public void setDigitalMediaDAO(DigitalMediaDAO digitalMediaDAO) {
         this.digitalMediaDAO = digitalMediaDAO;
+    }
+
+    @Autowired
+    public void setValidator(JrxmlTemplateValidator validator) {
+        this.validator = validator;
     }
 }

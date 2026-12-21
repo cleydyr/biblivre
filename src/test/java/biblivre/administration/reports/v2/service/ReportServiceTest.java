@@ -131,6 +131,33 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
                 reportRepository.findById(report.getId()).orElseThrow().getName());
     }
 
+    @Test
+    void compileReportTemplate_storesNothingWhenTheTemplateIsRefused() {
+        SchemaThreadLocal.setSchema("single");
+
+        String unsafe =
+                jrxmlWithParameters.replace(
+                        "<text><![CDATA[Report Title]]></text>",
+                        "<text><![CDATA[Report Title]]></text></staticText><textField>"
+                                + "<reportElement x=\"0\" y=\"30\" width=\"10\" height=\"10\"/>"
+                                + "<textFieldExpression><![CDATA[Runtime.getRuntime().exec(\"id\")]]>"
+                                + "</textFieldExpression></textField><staticText>"
+                                + "<reportElement x=\"0\" y=\"40\" width=\"1\" height=\"1\"/>"
+                                + "<text><![CDATA[]]></text>");
+
+        assertThrows(
+                ReportException.class,
+                () ->
+                        reportService.compileReportTemplate(
+                                "Unsafe",
+                                "",
+                                new ByteArrayInputStream(unsafe.getBytes()),
+                                unsafe.length()));
+
+        assertTrue(digitalMediaDAO.list().isEmpty());
+        assertTrue(reportRepository.findAllWithParameters().isEmpty());
+    }
+
     private Report upload() throws ReportException {
         return reportService.compileReportTemplate(
                 "Parameterized report",

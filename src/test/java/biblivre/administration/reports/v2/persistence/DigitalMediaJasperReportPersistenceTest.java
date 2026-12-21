@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
 import biblivre.administration.reports.v2.exception.ReportException;
+import biblivre.administration.reports.v2.security.JrxmlTemplateValidator;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import java.io.ByteArrayInputStream;
@@ -62,6 +63,7 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
                 new DigitalMediaJasperReportPersistence();
 
         digitalMediaReportPersistence.setDigitalMediaDAO(dao);
+        digitalMediaReportPersistence.setValidator(new JrxmlTemplateValidator());
 
         long id =
                 digitalMediaReportPersistence.compile(
@@ -91,6 +93,7 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
                 new DigitalMediaJasperReportPersistence();
 
         digitalMediaReportPersistence.setDigitalMediaDAO(dao);
+        digitalMediaReportPersistence.setValidator(new JrxmlTemplateValidator());
 
         long id =
                 digitalMediaReportPersistence.compile(
@@ -112,5 +115,24 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    @Test
+    void compile_runsTheValidator() {
+        DigitalMediaJasperReportPersistence digitalMediaReportPersistence =
+                new DigitalMediaJasperReportPersistence();
+
+        digitalMediaReportPersistence.setDigitalMediaDAO(dao);
+        digitalMediaReportPersistence.setValidator(new JrxmlTemplateValidator());
+
+        String unsafe =
+                minimalJrxmlReport.replace("<title>", "<import value=\"java.io.File\"/><title>");
+
+        assertThrows(
+                ReportException.class,
+                () ->
+                        digitalMediaReportPersistence.compile(
+                                new ByteArrayInputStream(unsafe.getBytes()), unsafe.length()));
+        assertTrue(dao.list().isEmpty());
     }
 }
