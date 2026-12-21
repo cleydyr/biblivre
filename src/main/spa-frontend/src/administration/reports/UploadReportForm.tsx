@@ -58,7 +58,7 @@ const UploadReportForm = ({ onSubmit }: UploadReportFormProps) => {
       </EuiFormRow>
       <EuiFormRow>
         <EuiDescribedFormGroup
-          description='Faça upload de um relatório personalizado no formato .jrxml'
+          description='Faça upload de um relatório personalizado no formato .jrxml do JasperReports 7 (Jaspersoft Studio 7 ou mais recente)'
           title={
             <EuiTitle size='m'>
               <EuiText>Upload de relatório</EuiText>

@@ -2,6 +2,7 @@ package biblivre.administration.reports.v2.security;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import biblivre.administration.reports.v2.exception.ReportException;
 import java.nio.charset.StandardCharsets;
@@ -18,8 +19,7 @@ class JrxmlTemplateValidatorTest {
     private static final String HEADER =
             """
             <?xml version="1.0" encoding="UTF-8"?>
-            <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="r"\
-             pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20"\
+            <jasperReport name="r" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20"\
              topMargin="20" bottomMargin="20"%s>
             """;
 
@@ -34,14 +34,13 @@ class JrxmlTemplateValidatorTest {
                 + extraDeclarations
                 + """
                 <parameter name="inicio" class="java.lang.String"/>
-                <queryString><![CDATA[%s]]></queryString>
+                <query language="sql"><![CDATA[%s]]></query>
                 <field name="titulo" class="java.lang.String"/>
                 <detail>
                     <band height="20">
-                        <textField>
-                            <reportElement x="0" y="0" width="555" height="20"/>
-                            <textFieldExpression><![CDATA[%s]]></textFieldExpression>
-                        </textField>
+                        <element kind="textField" x="0" y="0" width="555" height="20">
+                            <expression><![CDATA[%s]]></expression>
+                        </element>
                     </band>
                 </detail>
             </jasperReport>
@@ -53,10 +52,16 @@ class JrxmlTemplateValidatorTest {
         assertDoesNotThrow(() -> validator.validate(jrxml.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private void refuse(String jrxml) {
-        assertThrows(
+    private ReportException refuse(String jrxml) {
+        return assertThrows(
                 ReportException.class,
                 () -> validator.validate(jrxml.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** The default template with {@code element} added before its text field. */
+    private static String withElement(String element) {
+        return template("", "$F{titulo}")
+                .replace("<element kind=\"textField\"", element + "<element kind=\"textField\"");
     }
 
     @Test
@@ -64,6 +69,19 @@ class JrxmlTemplateValidatorTest {
         Path fixture = Path.of("e2e/fixtures/simple-report.jrxml");
 
         assertDoesNotThrow(() -> validator.validate(Files.readAllBytes(fixture)));
+    }
+
+    @Test
+    void refusesTheJasperReports6FormatWithAHint() {
+        String legacy =
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="r">
+                    <queryString><![CDATA[SELECT 1]]></queryString>
+                </jasperReport>
+                """;
+
+        assertTrue(refuse(legacy).getMessage().contains("Jaspersoft Studio 7"));
     }
 
     @ParameterizedTest
@@ -146,7 +164,20 @@ class JrxmlTemplateValidatorTest {
     void refusesNonSqlQueryLanguages() {
         refuse(
                 template("SELECT 1", "$F{titulo}")
-                        .replace("<queryString>", "<queryString language=\"xpath\">"));
+                        .replace("<query language=\"sql\">", "<query language=\"xpath\">"));
+    }
+
+    @Test
+    void checksTheQueriesOfSubDatasets() {
+        String dataset =
+                """
+                <dataset name="sub">
+                    <query language="sql"><![CDATA[%s]]></query>
+                </dataset>
+                """;
+
+        accept(template("", dataset.formatted("SELECT 1"), "", "$F{titulo}"));
+        refuse(template("", dataset.formatted("DELETE FROM users"), "", "$F{titulo}"));
     }
 
     @Test
@@ -167,7 +198,7 @@ class JrxmlTemplateValidatorTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "<import value=\"java.io.File\"/>",
+                "<import>java.io.File</import>",
                 "<template><![CDATA[\"styles.jrtx\"]]></template>",
                 "<scriptlet name=\"s\" class=\"com.example.Scriptlet\"/>",
                 "<property name=\"net.sf.jasperreports.jdbc.query.timeout\" value=\"0\"/>",
@@ -181,43 +212,140 @@ class JrxmlTemplateValidatorTest {
         refuse(template("", declaration, "", "$F{titulo}"));
     }
 
-    @Test
-    void refusesSubreportsAndImages() {
-        String band =
-                """
-                <subreport>
-                    <reportElement x="0" y="0" width="10" height="10"/>
-                    <subreportExpression><![CDATA["sub.jasper"]]></subreportExpression>
-                </subreport>
-                """;
-        refuse(template("", "$F{titulo}").replace("<textField>", band + "<textField>"));
-
-        String image =
-                """
-                <image>
-                    <reportElement x="0" y="0" width="10" height="10"/>
-                    <imageExpression><![CDATA["http://169.254.169.254/"]]></imageExpression>
-                </image>
-                """;
-        refuse(template("", "$F{titulo}").replace("<textField>", image + "<textField>"));
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "image",
+                "subreport",
+                "chart",
+                "component",
+                "generic",
+                "list",
+            })
+    void refusesElementsThatLoadFilesOrClasses(String kind) {
+        refuse(
+                withElement(
+                        """
+                        <element kind="%s" x="0" y="0" width="10" height="10">
+                            <expression><![CDATA["http://169.254.169.254/"]]></expression>
+                        </element>
+                        """
+                                .formatted(kind)));
     }
 
     @Test
-    void acceptsTheReportConnectionForDatasetRuns() {
-        assertDoesNotThrow(
-                () ->
-                        validator.checkExpression(
-                                "connectionExpression",
-                                " $P{REPORT_CONNECTION} ",
-                                java.util.Set.of()));
+    void acceptsLayoutElements() {
+        accept(
+                withElement(
+                        """
+                        <element kind="frame" x="0" y="0" width="100" height="20">
+                            <element kind="staticText" x="0" y="0" width="10" height="10">
+                                <text><![CDATA[x]]></text>
+                            </element>
+                            <element kind="line" x="0" y="0" width="10" height="1"/>
+                        </element>
+                        <element kind="rectangle" x="0" y="0" width="10" height="10"/>
+                        """));
+    }
+
+    @Test
+    void refusesImagesInsideFrames() {
+        refuse(
+                withElement(
+                        """
+                        <element kind="frame" x="0" y="0" width="100" height="20">
+                            <element kind="image" x="0" y="0" width="10" height="10">
+                                <expression><![CDATA["logo.png"]]></expression>
+                            </element>
+                        </element>
+                        """));
+    }
+
+    @Test
+    void checksPropertyExpressions() {
+        String property = "<propertyExpression name=\"p\"><![CDATA[%s]]></propertyExpression>";
+
+        accept(
+                template("", "$F{titulo}")
+                        .replace("<expression>", property.formatted("\"x\"") + "<expression>"));
+        refuse(
+                template("", "$F{titulo}")
+                        .replace(
+                                "<expression>",
+                                property.formatted("Runtime.getRuntime()") + "<expression>"));
+    }
+
+    /** A report whose crosstab runs a sub-dataset with the given connection and cell content. */
+    private static String crosstab(String connection, String cell) {
+        return HEADER.formatted("")
+                + """
+                <dataset name="sub">
+                    <query language="sql"><![CDATA[SELECT 'a' AS k, 1 AS n]]></query>
+                    <field name="k" class="java.lang.String"/>
+                    <field name="n" class="java.lang.Integer"/>
+                </dataset>
+                <summary height="50">
+                    <element kind="crosstab" x="0" y="0" width="200" height="50">
+                        <dataset>
+                            <datasetRun subDataset="sub">
+                                <connectionExpression><![CDATA[%s]]></connectionExpression>
+                            </datasetRun>
+                        </dataset>
+                        <rowGroup name="k" width="50">
+                            <bucket class="java.lang.String">
+                                <expression><![CDATA[$F{k}]]></expression>
+                            </bucket>
+                        </rowGroup>
+                        <columnGroup name="c" height="20">
+                            <bucket class="java.lang.String">
+                                <expression><![CDATA[$F{k}]]></expression>
+                            </bucket>
+                        </columnGroup>
+                        <measure name="total" calculation="Sum" class="java.lang.Integer">
+                            <expression><![CDATA[$F{n}]]></expression>
+                        </measure>
+                        <cell width="50" height="20">
+                            <contents>%s</contents>
+                        </cell>
+                    </element>
+                </summary>
+            </jasperReport>
+            """
+                        .formatted(connection, cell);
+    }
+
+    private static final String TOTAL_CELL =
+            """
+            <element kind="textField" x="0" y="0" width="50" height="20">
+                <expression><![CDATA[$V{total}]]></expression>
+            </element>
+            """;
+
+    @Test
+    void acceptsCrosstabsOnTheReportConnection() {
+        accept(crosstab(" $P{REPORT_CONNECTION} ", TOTAL_CELL));
+    }
+
+    @Test
+    void refusesOtherConnectionsAndImagesInCrosstabs() {
+        refuse(crosstab("java.sql.DriverManager.getConnection(\"jdbc:x\")", TOTAL_CELL));
+        refuse(
+                crosstab(
+                        "$P{REPORT_CONNECTION}",
+                        """
+                        <element kind="image" x="0" y="0" width="10" height="10">
+                            <expression><![CDATA["logo.png"]]></expression>
+                        </element>
+                        """));
+    }
+
+    @Test
+    void refusesTheReportConnectionElsewhere() {
+        refuse(template("", "$P{REPORT_CONNECTION}"));
 
         assertThrows(
                 ReportException.class,
-                () ->
-                        validator.checkExpression(
-                                "textFieldExpression",
-                                "$P{REPORT_CONNECTION}",
-                                java.util.Set.of()));
+                () -> validator.checkExpression("$P{REPORT_CONNECTION}", java.util.Set.of()));
     }
 
     @Test
@@ -226,7 +354,7 @@ class JrxmlTemplateValidatorTest {
                 """
                 <?xml version="1.0"?>
                 <!DOCTYPE jasperReport [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
-                <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="&xxe;"/>
+                <jasperReport name="&xxe;"/>
                 """;
 
         refuse(xxe);

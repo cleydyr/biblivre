@@ -29,18 +29,12 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
     private static final String minimalJrxmlReport =
             """
                     <?xml version="1.0" encoding="UTF-8"?>
-                    <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="jasperReport" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3e">
-                        <queryString>
-                            <![CDATA[]]>
-                        </queryString>
-                        <title>
-                            <band height="79" splitType="Stretch">
-                                <staticText>
-                                    <reportElement x="0" y="0" width="555" height="30" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3e"/>
-                                    <textElement textAlignment="Center" verticalAlignment="Middle"/>
-                                    <text><![CDATA[Report Title]]></text>
-                                </staticText>
-                            </band>
+                    <jasperReport name="jasperReport" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3e">
+                        <query language="sql"><![CDATA[]]></query>
+                        <title height="79" splitType="Stretch">
+                            <element kind="staticText" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3f" x="0" y="0" width="555" height="30" hTextAlign="Center" vTextAlign="Middle">
+                                <text><![CDATA[Report Title]]></text>
+                            </element>
                         </title>
                     </jasperReport>
                     """;
@@ -102,7 +96,7 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
     @Test
     void compile_runsTheValidator() {
         String unsafe =
-                minimalJrxmlReport.replace("<title>", "<import value=\"java.io.File\"/><title>");
+                minimalJrxmlReport.replace("<title ", "<import>java.io.File</import><title ");
 
         assertThrows(ReportException.class, () -> persistence().compile(unsafe.getBytes()));
     }

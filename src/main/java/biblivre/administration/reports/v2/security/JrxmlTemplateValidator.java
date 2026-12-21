@@ -22,7 +22,7 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 /**
- * Checks an uploaded JRXML template before Jasper compiles or fills it.
+ * Checks an uploaded JRXML template (JasperReports 7 format) before Jasper compiles or fills it.
  *
  * <p>JasperReports compiles every expression of a template into Java code that runs inside the
  * server, and runs its query on a database connection. A template is therefore a program. This
@@ -67,15 +67,23 @@ public class JrxmlTemplateValidator {
     private static final Set<String> ALLOWED_LITERALS = Set.of("true", "false", "null");
 
     /** Elements that load classes, files or URLs, or that run code of their own. */
-    private static final Set<String> FORBIDDEN_ELEMENTS =
+    private static final Set<String> FORBIDDEN_ELEMENTS = Set.of("scriptlet", "import", "template");
+
+    /**
+     * Report element kinds ({@code <element kind="...">}) a template may use. Images, subreports,
+     * charts, components (tables, lists, barcodes, maps) and generic elements load files, URLs or
+     * classes, or run code of their own, so they are left out.
+     */
+    static final Set<String> ALLOWED_ELEMENT_KINDS =
             Set.of(
-                    "scriptlet",
-                    "import",
-                    "subreport",
-                    "image",
-                    "componentElement",
-                    "genericElement",
-                    "template");
+                    "staticText",
+                    "textField",
+                    "line",
+                    "rectangle",
+                    "ellipse",
+                    "frame",
+                    "break",
+                    "crosstab");
 
     /** Attributes that name a class for Jasper to instantiate. */
     private static final Set<String> FORBIDDEN_ATTRIBUTES =
@@ -90,6 +98,9 @@ public class JrxmlTemplateValidator {
     private static final Set<String> FORBIDDEN_PROPERTY_PREFIXES =
             Set.of("net.sf.jasperreports.jdbc.", "net.sf.jasperreports.query.executer.");
 
+    /** Namespace of the JasperReports 6 (and earlier) JRXML format, which 7 no longer reads. */
+    static final String LEGACY_NAMESPACE = "http://jasperreports.sourceforge.net/jasperreports";
+
     private static final String REPORT_CONNECTION_EXPRESSION = "$P{REPORT_CONNECTION}";
 
     /** Stands for a $P{}/$F{}/$V{}/$R{} reference while the Java text around it is scanned. */
@@ -102,26 +113,42 @@ public class JrxmlTemplateValidator {
 
         Element root = document.getDocumentElement();
 
-        if (!"jasperReport".equals(localName(root))) {
+        if (LEGACY_NAMESPACE.equals(root.getNamespaceURI())) {
+            throw invalid(
+                    "o arquivo está no formato do JasperReports 6 ou anterior. Abra-o no Jaspersoft"
+                            + " Studio 7 (ou mais recente), salve-o e envie-o novamente.");
+        }
+
+        if (!"jasperReport".equals(localName(root)) || root.getNamespaceURI() != null) {
             throw invalid("o arquivo não é um modelo JRXML.");
         }
 
-        String language = root.getAttribute("language");
-
-        if (!language.isEmpty() && !"java".equalsIgnoreCase(language)) {
-            throw invalid("apenas a linguagem de expressões \"java\" é permitida.");
-        }
+        checkLanguage(root.getAttribute("language"));
 
         Set<String> parameters = declaredParameters(document);
 
         checkElement(root, parameters);
     }
 
+    private static void checkLanguage(String language) throws ReportException {
+        if (language != null && !language.isEmpty() && !"java".equalsIgnoreCase(language)) {
+            throw invalid("apenas a linguagem de expressões \"java\" é permitida.");
+        }
+    }
+
     private void checkElement(Element element, Set<String> parameters) throws ReportException {
         String name = localName(element);
 
+        if (element.getNamespaceURI() != null) {
+            throw invalid("o elemento <" + element.getNodeName() + "> não é permitido.");
+        }
+
         if (FORBIDDEN_ELEMENTS.contains(name)) {
             throw invalid("o elemento <" + name + "> não é permitido.");
+        }
+
+        if ("element".equals(name)) {
+            checkElementKind(element.getAttribute("kind"));
         }
 
         checkAttributes(element);
@@ -130,10 +157,13 @@ public class JrxmlTemplateValidator {
             checkPropertyName(element.getAttribute("name"));
         }
 
-        if ("queryString".equals(name)) {
-            checkQuery(element, parameters);
+        if ("query".equals(name)) {
+            checkQuery(element.getAttribute("language"), element.getTextContent(), parameters);
+        } else if ("connectionExpression".equals(name)
+                && REPORT_CONNECTION_EXPRESSION.equals(element.getTextContent().strip())) {
+            // Hands the report's own (read-only) connection to a dataset run; nothing else.
         } else if (isExpression(name)) {
-            checkExpression(name, element.getTextContent(), parameters);
+            checkExpression(element.getTextContent(), parameters);
         }
 
         NodeList children = element.getChildNodes();
@@ -145,15 +175,31 @@ public class JrxmlTemplateValidator {
         }
     }
 
+    private static void checkElementKind(String kind) throws ReportException {
+        if (!ALLOWED_ELEMENT_KINDS.contains(kind)) {
+            throw invalid(
+                    "elementos do tipo \""
+                            + kind
+                            + "\" não são permitidos. Use apenas "
+                            + String.join(", ", ALLOWED_ELEMENT_KINDS.stream().sorted().toList())
+                            + ".");
+        }
+    }
+
     private static void checkAttributes(Element element) throws ReportException {
         NamedNodeMap attributes = element.getAttributes();
 
         for (int i = 0; i < attributes.getLength(); i++) {
             Node attribute = attributes.item(i);
-            String attributeName =
-                    attribute.getLocalName() != null
-                            ? attribute.getLocalName()
-                            : attribute.getNodeName();
+            String attributeName = localName(attribute);
+
+            if (attribute.getNamespaceURI() != null) {
+                if (XMLConstants.XMLNS_ATTRIBUTE_NS_URI.equals(attribute.getNamespaceURI())) {
+                    continue;
+                }
+
+                throw invalid("o atributo \"" + attribute.getNodeName() + "\" não é permitido.");
+            }
 
             if (FORBIDDEN_ATTRIBUTES.contains(attributeName)) {
                 throw invalid("o atributo \"" + attributeName + "\" não é permitido.");
@@ -173,11 +219,8 @@ public class JrxmlTemplateValidator {
         return elementName.endsWith("Expression") || "expression".equals(elementName);
     }
 
-    void checkExpression(String elementName, String text, Set<String> parameters)
-            throws ReportException {
-        if ("connectionExpression".equals(elementName)
-                && REPORT_CONNECTION_EXPRESSION.equals(text.trim())) {
-            // Hands the report's own (read-only) connection to a dataset run; nothing else.
+    void checkExpression(String text, Set<String> parameters) throws ReportException {
+        if (text == null) {
             return;
         }
 
@@ -380,16 +423,14 @@ public class JrxmlTemplateValidator {
         return 0;
     }
 
-    private static void checkQuery(Element queryString, Set<String> parameters)
+    private static void checkQuery(String language, String text, Set<String> parameters)
             throws ReportException {
-        String language = queryString.getAttribute("language");
-
-        if (!language.isEmpty() && !"sql".equalsIgnoreCase(language)) {
+        if (language != null && !language.isEmpty() && !"sql".equalsIgnoreCase(language)) {
             throw invalid("apenas consultas SQL são permitidas.");
         }
 
         JRDesignQuery query = new JRDesignQuery();
-        query.setText(queryString.getTextContent());
+        query.setText(text);
 
         JRQueryChunk[] chunks = query.getChunks();
 

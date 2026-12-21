@@ -35,24 +35,18 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
     private static final String jrxmlWithParameters =
             """
                     <?xml version="1.0" encoding="UTF-8"?>
-                    <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="parameterizedReport" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1">
+                    <jasperReport name="parameterizedReport" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1">
                         <parameter name="dataInicio" class="java.time.LocalDate">
-                            <parameterDescription><![CDATA[Data inicial]]></parameterDescription>
+                            <description><![CDATA[Data inicial]]></description>
                         </parameter>
                         <parameter name="ativo" class="java.lang.Boolean">
-                            <parameterDescription><![CDATA[Registros ativos]]></parameterDescription>
+                            <description><![CDATA[Registros ativos]]></description>
                         </parameter>
-                        <queryString>
-                            <![CDATA[]]>
-                        </queryString>
-                        <title>
-                            <band height="79" splitType="Stretch">
-                                <staticText>
-                                    <reportElement x="0" y="0" width="555" height="30" uuid="b2b2b2b2-b2b2-b2b2-b2b2-b2b2b2b2b2b2"/>
-                                    <textElement textAlignment="Center" verticalAlignment="Middle"/>
-                                    <text><![CDATA[Report Title]]></text>
-                                </staticText>
-                            </band>
+                        <query language="sql"><![CDATA[]]></query>
+                        <title height="79" splitType="Stretch">
+                            <element kind="staticText" uuid="b2b2b2b2-b2b2-b2b2-b2b2-b2b2b2b2b2b2" x="0" y="0" width="555" height="30" hTextAlign="Center" vTextAlign="Middle">
+                                <text><![CDATA[Report Title]]></text>
+                            </element>
                         </title>
                     </jasperReport>
                     """;

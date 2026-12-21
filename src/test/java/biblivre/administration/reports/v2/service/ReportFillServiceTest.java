@@ -47,16 +47,15 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
     private static String template(String query) {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
-                <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="fill" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
+                <jasperReport name="fill" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
                     <parameter name="nome" class="java.lang.String"/>
-                    <queryString><![CDATA[%s]]></queryString>
+                    <query language="sql"><![CDATA[%s]]></query>
                     <field name="valor" class="java.lang.String"/>
                     <detail>
                         <band height="20">
-                            <textField>
-                                <reportElement x="0" y="0" width="555" height="20"/>
-                                <textFieldExpression><![CDATA[$F{valor}]]></textFieldExpression>
-                            </textField>
+                            <element kind="textField" x="0" y="0" width="555" height="20">
+                                <expression><![CDATA[$F{valor}]]></expression>
+                            </element>
                         </band>
                     </detail>
                 </jasperReport>
