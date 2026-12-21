@@ -15,8 +15,16 @@ import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
+import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperReport;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -140,6 +148,8 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                         ReportException.class,
                         () -> reportFillService.fill(jasperReport, Map.of()));
 
+        // The user sees a generic message; the database's own is only in the logged cause.
+        assertEquals(ReportFillService.FAILURE_MESSAGE, exception.getMessage());
         assertTrue(
                 ExceptionUtils.getRootCauseMessage(exception).contains("read-only transaction"),
                 ExceptionUtils.getRootCauseMessage(exception));
@@ -178,5 +188,106 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                 () ->
                         reportFillService.createReportFill(
                                 report.getId(), Map.of("REPORT_MAX_COUNT", "100000000")));
+    }
+
+    @Test
+    void fill_refusesAPdfLargerThanTheLimit() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        JasperReport jasperReport =
+                compileUnchecked("SELECT g::text AS valor FROM generate_series(1, 200) AS g(n)");
+
+        assertTrue(reportFillService.fill(jasperReport, Map.of()).length > 1024);
+
+        reportFillService.setMaxPdfBytes(1024);
+
+        try {
+            ReportException exception =
+                    assertThrows(
+                            ReportException.class,
+                            () -> reportFillService.fill(jasperReport, Map.of()));
+
+            assertEquals(ReportFillService.TOO_LARGE_MESSAGE, exception.getMessage());
+        } finally {
+            reportFillService.setMaxPdfBytes(ReportFillService.MAX_PDF_BYTES);
+        }
+    }
+
+    @Test
+    void fill_refusesMoreConcurrentFillsThanTheLibraryLimit() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        JasperReport slow = compileUnchecked("SELECT pg_sleep(3)::text AS valor");
+        JasperReport quick = compileUnchecked("SELECT 'a' AS valor");
+
+        ExecutorService executor =
+                Executors.newFixedThreadPool(ReportFillService.MAX_CONCURRENT_FILLS_PER_LIBRARY);
+
+        try {
+            List<Future<byte[]>> running = new ArrayList<>();
+
+            for (int i = 0; i < ReportFillService.MAX_CONCURRENT_FILLS_PER_LIBRARY; i++) {
+                running.add(
+                        executor.submit(
+                                () -> {
+                                    SchemaThreadLocal.setSchema("single");
+
+                                    return reportFillService.fill(slow, Map.of());
+                                }));
+            }
+
+            awaitRunningSleeps(ReportFillService.MAX_CONCURRENT_FILLS_PER_LIBRARY);
+
+            ReportException exception =
+                    assertThrows(
+                            ReportException.class, () -> reportFillService.fill(quick, Map.of()));
+
+            assertEquals(ReportFillService.BUSY_MESSAGE, exception.getMessage());
+
+            for (Future<byte[]> fill : running) {
+                assertTrue(fill.get(30, TimeUnit.SECONDS).length > 0);
+            }
+
+            // The slots are released once the fills end.
+            assertTrue(reportFillService.fill(quick, Map.of()).length > 0);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void failure_reportsTimeoutsWithoutTheDatabaseMessage() {
+        ReportException exception =
+                ReportFillService.failure(
+                        new JRException(
+                                new SQLException(
+                                        "ERROR: canceling statement due to statement timeout",
+                                        "57014")));
+
+        assertEquals(ReportFillService.TIMEOUT_MESSAGE, exception.getMessage());
+    }
+
+    private void awaitRunningSleeps(int count) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+
+        while (System.nanoTime() < deadline) {
+            try (var connection = dataSource.getConnection();
+                    var statement = connection.createStatement();
+                    var rs =
+                            statement.executeQuery(
+                                    "SELECT count(*) FROM pg_stat_activity"
+                                            + " WHERE state = 'active'"
+                                            + " AND query LIKE 'SELECT pg_sleep(3)%'")) {
+                rs.next();
+
+                if (rs.getInt(1) >= count) {
+                    return;
+                }
+            }
+
+            Thread.sleep(50);
+        }
+
+        fail("The slow fills did not start");
     }
 }

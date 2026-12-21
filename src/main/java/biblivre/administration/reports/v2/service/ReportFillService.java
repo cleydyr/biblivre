@@ -14,13 +14,19 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.*;
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -29,10 +35,42 @@ public class ReportFillService {
     static final String PDF_FILE_NAME = "report.pdf";
 
     /** Longest a report query may run, in seconds. */
-    static final int QUERY_TIMEOUT_SECONDS = 120;
+    static final int QUERY_TIMEOUT_SECONDS = 60;
 
     /** Most rows a report may print. */
-    static final int MAX_RECORDS = 50_000;
+    static final int MAX_RECORDS = 10_000;
+
+    /** Largest PDF a fill may produce, in bytes. */
+    static final int MAX_PDF_BYTES = 20 * 1024 * 1024;
+
+    /** Most fills that may run at once in one library. */
+    static final int MAX_CONCURRENT_FILLS_PER_LIBRARY = 2;
+
+    /** Most fills that may run at once across all libraries. */
+    static final int MAX_CONCURRENT_FILLS = 4;
+
+    static final String BUSY_MESSAGE =
+            "Há muitos relatórios sendo gerados no momento. Tente novamente em instantes.";
+
+    static final String TIMEOUT_MESSAGE =
+            "O relatório demorou demais para ser gerado. Use filtros que reduzam os dados.";
+
+    static final String TOO_LARGE_MESSAGE =
+            "O relatório gerado é grande demais. Use filtros que reduzam os dados.";
+
+    static final String FAILURE_MESSAGE =
+            "Erro ao gerar o relatório. Verifique a consulta e os parâmetros do modelo.";
+
+    /** SQLSTATE of a statement cancelled by statement_timeout. */
+    private static final String QUERY_CANCELED = "57014";
+
+    private static final Logger log = LoggerFactory.getLogger(ReportFillService.class);
+
+    private final Semaphore fills = new Semaphore(MAX_CONCURRENT_FILLS);
+
+    private final Map<String, Semaphore> fillsByLibrary = new ConcurrentHashMap<>();
+
+    private int maxPdfBytes = MAX_PDF_BYTES;
 
     private ReportService reportService;
 
@@ -108,9 +146,41 @@ public class ReportFillService {
      * Fills the report inside a read-only transaction that is always rolled back, so neither the
      * query nor anything it calls can change data, and session settings it makes ({@code SET},
      * {@code set_config}) are undone before the connection returns to the pool. The query is
-     * bounded by a server-side statement timeout, a JDBC timeout and a row limit.
+     * bounded by a server-side statement timeout, a JDBC timeout and a row limit, the PDF by a size
+     * limit, and the number of fills running at once per library and overall, since each one holds
+     * its whole report in memory.
+     *
+     * <p>Failures carry a message safe to show the user; database and Jasper details are only
+     * logged.
      */
     byte[] fill(
+            net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
+            throws ReportException {
+        Semaphore libraryFills =
+                fillsByLibrary.computeIfAbsent(
+                        String.valueOf(SchemaThreadLocal.get()),
+                        library -> new Semaphore(MAX_CONCURRENT_FILLS_PER_LIBRARY));
+
+        if (!libraryFills.tryAcquire()) {
+            throw new ReportException(BUSY_MESSAGE);
+        }
+
+        try {
+            if (!fills.tryAcquire()) {
+                throw new ReportException(BUSY_MESSAGE);
+            }
+
+            try {
+                return fillReadOnly(jasperReport, parameters);
+            } finally {
+                fills.release();
+            }
+        } finally {
+            libraryFills.release();
+        }
+    }
+
+    private byte[] fillReadOnly(
             net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
             throws ReportException {
         SimpleJasperReportsContext context = new SimpleJasperReportsContext();
@@ -136,24 +206,78 @@ public class ReportFillService {
                         JasperFillManager.getInstance(context)
                                 .fill(jasperReport, fillParameters, connection);
 
-                return JasperExportManager.getInstance(context).exportToPdf(jasperPrint);
+                BoundedOutputStream pdf = new BoundedOutputStream(maxPdfBytes);
+
+                JasperExportManager.getInstance(context).exportToPdfStream(jasperPrint, pdf);
+
+                return pdf.toByteArray();
             } finally {
                 connection.rollback();
                 connection.setAutoCommit(autoCommit);
             }
-        } catch (JRException | SQLException e) {
-            throw new ReportException("Erro ao gerar o relatório: " + rootMessage(e), e);
+        } catch (JRException | SQLException | RuntimeException e) {
+            throw failure(e);
         }
     }
 
-    private static String rootMessage(Throwable throwable) {
-        Throwable root = throwable;
+    static ReportException failure(Exception e) {
+        if (ExceptionUtils.indexOfType(e, PdfTooLargeException.class) >= 0) {
+            log.warn("Report fill refused: {}", ExceptionUtils.getRootCauseMessage(e));
 
-        while (root.getCause() != null && root.getCause() != root) {
-            root = root.getCause();
+            return new ReportException(TOO_LARGE_MESSAGE, e);
         }
 
-        return root.getMessage();
+        boolean timedOut =
+                ExceptionUtils.getThrowableList(e).stream()
+                        .anyMatch(
+                                cause ->
+                                        cause instanceof SQLTimeoutException
+                                                || (cause instanceof SQLException sql
+                                                        && QUERY_CANCELED.equals(
+                                                                sql.getSQLState())));
+
+        if (timedOut) {
+            log.warn("Report fill timed out after {} seconds", QUERY_TIMEOUT_SECONDS, e);
+
+            return new ReportException(TIMEOUT_MESSAGE, e);
+        }
+
+        log.warn("Report fill failed", e);
+
+        return new ReportException(FAILURE_MESSAGE, e);
+    }
+
+    /** Collects bytes in memory and fails once more than {@code limit} are written. */
+    private static final class BoundedOutputStream extends ByteArrayOutputStream {
+        private final int limit;
+
+        BoundedOutputStream(int limit) {
+            this.limit = limit;
+        }
+
+        @Override
+        public synchronized void write(int b) {
+            ensureRoom(1);
+            super.write(b);
+        }
+
+        @Override
+        public synchronized void write(byte[] b, int off, int len) {
+            ensureRoom(len);
+            super.write(b, off, len);
+        }
+
+        private void ensureRoom(int length) {
+            if ((long) count + length > limit) {
+                throw new PdfTooLargeException(limit);
+            }
+        }
+    }
+
+    private static final class PdfTooLargeException extends RuntimeException {
+        PdfTooLargeException(int limit) {
+            super("The report PDF exceeds " + limit + " bytes");
+        }
     }
 
     /**
@@ -202,6 +326,11 @@ public class ReportFillService {
                     throw new IllegalArgumentException(
                             "Unsupported parameter type: " + clazz.getName());
         };
+    }
+
+    /** Lowers the PDF size limit, for tests. */
+    void setMaxPdfBytes(int maxPdfBytes) {
+        this.maxPdfBytes = maxPdfBytes;
     }
 
     // Autowired methods
