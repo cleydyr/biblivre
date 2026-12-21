@@ -3,6 +3,7 @@ package biblivre.core;
 import biblivre.core.function.UnsafeRunnable;
 import biblivre.core.function.UnsafeSupplier;
 import biblivre.core.utils.Constants;
+import org.apache.commons.lang3.StringUtils;
 
 public class SchemaThreadLocal {
     private static final ThreadLocal<String> threadLocal = new ThreadLocal<>();
@@ -53,7 +54,7 @@ public class SchemaThreadLocal {
     public static boolean isCurrentSchema(String schema) {
         String current = get();
 
-        return current != null && !current.isBlank() && current.equals(schema);
+        return StringUtils.isNotBlank(current) && current.equals(schema);
     }
 
     public static <T> T withGlobalSchema(UnsafeSupplier<T> supplier) {
