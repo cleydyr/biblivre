@@ -132,6 +132,22 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void deleteReport_removesTheStoredTemplate() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload();
+
+        int mediaId = (int) report.getDigitalMediaId();
+
+        assertTrue(digitalMediaDAO.find(mediaId, "report-template.jrxml").isPresent());
+
+        reportService.deleteReport(report.getId());
+
+        assertTrue(reportRepository.findById(report.getId()).isEmpty());
+        assertTrue(digitalMediaDAO.find(mediaId, "report-template.jrxml").isEmpty());
+    }
+
+    @Test
     void compileReportTemplate_storesNothingWhenTheTemplateIsRefused() {
         SchemaThreadLocal.setSchema("single");
 

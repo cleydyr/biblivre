@@ -69,8 +69,24 @@ test.describe('Reports', () => {
     await expect(
       page.getByText('Relatório gerado', { exact: true }),
     ).toBeVisible()
-    await expect(
-      page.getByRole('link', { name: /baixar o relatório gerado/i }),
-    ).toBeVisible()
+
+    const downloadButton = page.getByRole('button', {
+      name: /baixar o relatório gerado/i,
+    })
+    await expect(downloadButton).toBeVisible()
+
+    const pdfResponse = page.waitForResponse(
+      (response) =>
+        /\/api\/v2\/report_fill\/\d+\/pdf$/.test(response.url()) &&
+        response.ok(),
+    )
+    const download = page.waitForEvent('download')
+
+    await downloadButton.click()
+
+    expect((await pdfResponse).headers()['content-type']).toContain(
+      'application/pdf',
+    )
+    expect((await download).suggestedFilename()).toMatch(/\.pdf$/)
   })
 })

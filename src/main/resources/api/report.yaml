@@ -368,6 +368,28 @@ paths:
       operationId: deleteReportFill
       tags:
         - Report Fill
+  /report_fill/{reportFillId}/pdf:
+    get:
+      description: >
+        Downloads the PDF of a report fill. Generated reports are only served
+        here, to users allowed to use custom reports in the fill's library.
+      parameters:
+        - $ref: '#/components/parameters/ReportFillId'
+      responses:
+        200:
+          description: The generated PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        403:
+          $ref: '#/components/responses/403ApiError'
+        404:
+          $ref: '#/components/responses/404ApiError'
+      operationId: downloadReportFill
+      tags:
+        - Report Fill
 components:
   parameters:
     RecordType:

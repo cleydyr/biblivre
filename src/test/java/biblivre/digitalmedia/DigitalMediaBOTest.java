@@ -89,6 +89,17 @@ class DigitalMediaBOTest {
     }
 
     @Test
+    void resolveDownload_isEmptyForRestrictedMedia() {
+        String encodedId = DigitalMediaEncodingUtil.getEncodedId(3, "report.pdf");
+        when(dao.find(3, "report.pdf"))
+                .thenReturn(Optional.of(media("report.pdf", "application/pdf")));
+        bo.setRestrictedMediaRegistry(mediaId -> mediaId == 3);
+
+        assertTrue(bo.resolveDownload(encodedId, "*/*").isEmpty());
+        verify(dao, never()).load(anyInt(), anyString());
+    }
+
+    @Test
     void resolveDownload_isEmptyForUnknownMedia() {
         bo.setDirectMediaStore(store);
 

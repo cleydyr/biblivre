@@ -57,6 +57,8 @@ public class DigitalMediaBO extends AbstractBO {
 
     private DirectMediaStore directMediaStore;
 
+    private RestrictedMediaRegistry restrictedMediaRegistry;
+
     public Integer save(MemoryFile file) {
         return this.digitalMediaDAO.save(file);
     }
@@ -89,7 +91,8 @@ public class DigitalMediaBO extends AbstractBO {
      * @param acceptHeader the request's Accept header, which decides inline versus attachment
      */
     public Optional<MediaDownload> resolveDownload(String encodedId, String acceptHeader) {
-        Optional<StoredMedia> media = findByEncodedId(encodedId);
+        Optional<StoredMedia> media =
+                findByEncodedId(encodedId).filter(found -> !isRestricted(found.id()));
 
         if (directMediaStore == null) {
             return media.map(found -> digitalMediaDAO.load(found.id(), found.name()))
@@ -232,6 +235,10 @@ public class DigitalMediaBO extends AbstractBO {
         return directMediaStore;
     }
 
+    private boolean isRestricted(int mediaId) {
+        return restrictedMediaRegistry != null && restrictedMediaRegistry.isRestricted(mediaId);
+    }
+
     private Optional<StoredMedia> findByEncodedId(String encodedId) {
         return findWithEncoding(encodedId, Constants.WINDOWS_CHARSET)
                 .or(() -> findWithEncoding(encodedId, Constants.DEFAULT_CHARSET));
@@ -250,6 +257,12 @@ public class DigitalMediaBO extends AbstractBO {
     @Autowired
     public void setPendingUploadDAO(PendingUploadDAO pendingUploadDAO) {
         this.pendingUploadDAO = pendingUploadDAO;
+    }
+
+    /** Media the public download must not serve, such as generated reports. */
+    @Autowired(required = false)
+    public void setRestrictedMediaRegistry(RestrictedMediaRegistry restrictedMediaRegistry) {
+        this.restrictedMediaRegistry = restrictedMediaRegistry;
     }
 
     /** Present only when the active store can sign URLs for the browser. */

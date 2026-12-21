@@ -15,8 +15,11 @@ import biblivre.reports.generated.api.model.RestReportFill;
 import biblivre.reports.generated.api.model.RestReportFillRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 class ReportFillApiDelegateImplTest {
@@ -37,7 +40,7 @@ class ReportFillApiDelegateImplTest {
     }
 
     @Test
-    void createReportFill_includesSchemaInDownloadUri() throws Exception {
+    void createReportFill_pointsToTheAuthorizedDownload() throws Exception {
         Report report =
                 new Report(42, "Test report", "Description", List.of(), List.of(), "single", 99);
         ReportFill reportFill = new ReportFill(1, Map.of("dataInicio", "2024-01-01"), report, 7);
@@ -50,9 +53,8 @@ class ReportFillApiDelegateImplTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(
-                "single/DigitalMediaController?id=NzpyZXBvcnQucGRm",
-                response.getBody().getUri().toString());
+        assertEquals("api/v2/report_fill/1/pdf", response.getBody().getUri().toString());
+        assertFalse(response.getBody().getUri().toString().contains("DigitalMediaController"));
     }
 
     @Test
@@ -73,7 +75,32 @@ class ReportFillApiDelegateImplTest {
         ReportFillApiDelegateImpl delegate = delegate(reportFillService, false);
 
         assertEquals(HttpStatus.FORBIDDEN, delegate.createReportFill(request()).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, delegate.downloadReportFill(1L).getStatusCode());
 
         verifyNoInteractions(reportFillService);
+    }
+
+    @Test
+    void downloadReportFill_servesThePdfAsAnAttachment() throws Exception {
+        ReportFillService reportFillService = mock(ReportFillService.class);
+        when(reportFillService.getReportFillPdf(5L)).thenReturn(Optional.of(new byte[] {37, 80}));
+
+        ResponseEntity<Resource> response =
+                delegate(reportFillService, true).downloadReportFill(5L);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(MediaType.APPLICATION_PDF, response.getHeaders().getContentType());
+        assertTrue(response.getHeaders().getContentDisposition().isAttachment());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+    }
+
+    @Test
+    void downloadReportFill_isNotFoundForFillsOfOtherLibraries() throws Exception {
+        ReportFillService reportFillService = mock(ReportFillService.class);
+        when(reportFillService.getReportFillPdf(5L)).thenReturn(Optional.empty());
+
+        assertEquals(
+                HttpStatus.NOT_FOUND,
+                delegate(reportFillService, true).downloadReportFill(5L).getStatusCode());
     }
 }

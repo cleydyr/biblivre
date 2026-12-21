@@ -16,6 +16,9 @@ public interface ReportRepository {
 
     Optional<Report> findById(Long id);
 
+    /** Digital media ids of the PDFs generated from a template. */
+    List<Integer> findFillDigitalMediaIds(Long reportId);
+
     void deleteById(Long id);
 
     void deleteAll();

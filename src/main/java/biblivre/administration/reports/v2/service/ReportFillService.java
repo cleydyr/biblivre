@@ -6,9 +6,11 @@ import biblivre.administration.reports.v2.model.Report;
 import biblivre.administration.reports.v2.model.ReportFill;
 import biblivre.administration.reports.v2.persistence.JasperReportPersistence;
 import biblivre.administration.reports.v2.persistence.ReportFillRepository;
+import biblivre.core.file.BiblivreFile;
 import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -66,6 +68,39 @@ public class ReportFillService {
         ReportFill reportFill = new ReportFill(0, fillParameters, report, reportFillDigitalMediaId);
 
         return reportFillRepository.save(reportFill);
+    }
+
+    /**
+     * Reads the PDF of a fill from the current library.
+     *
+     * @return empty if the fill does not exist, belongs to another library or has no PDF
+     */
+    public Optional<byte[]> getReportFillPdf(long reportFillId) throws ReportException {
+        Optional<ReportFill> fill =
+                reportFillRepository
+                        .findById(reportFillId)
+                        .filter(
+                                found ->
+                                        ReportService.isCurrentLibrary(
+                                                found.getReport().getSchema()));
+
+        if (fill.isEmpty()) {
+            return Optional.empty();
+        }
+
+        try (BiblivreFile file =
+                digitalMediaDAO.load(fill.get().getDigitalMediaId(), PDF_FILE_NAME)) {
+            if (file == null) {
+                return Optional.empty();
+            }
+
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            file.copy(outputStream);
+
+            return Optional.of(outputStream.toByteArray());
+        } catch (Exception e) {
+            throw new ReportException("Não foi possível carregar o relatório gerado.", e);
+        }
     }
 
     /**

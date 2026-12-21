@@ -9,6 +9,7 @@ import biblivre.administration.reports.v2.persistence.ReportRepository;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.utils.Constants;
+import biblivre.digitalmedia.DigitalMediaDAO;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
@@ -36,6 +37,8 @@ public class ReportService {
     private ReportRepository reportRepository;
 
     private SchemaBO schemaBO;
+
+    private DigitalMediaDAO digitalMediaDAO;
 
     public Report compileReportTemplate(
             String name, String description, InputStream reportJRXMLDefinition, long fileSize)
@@ -91,8 +94,18 @@ public class ReportService {
         return reportRepository.save(newReport);
     }
 
+    /**
+     * Deletes a template with its fills, including the stored JRXML and the generated PDFs, so no
+     * file outlives the rows that keep it off the public media download.
+     */
     public void deleteReport(Long reportTemplateId) throws ReportException {
-        findInCurrentLibrary(reportTemplateId);
+        Report report = findInCurrentLibrary(reportTemplateId);
+
+        for (int fillMediaId : reportRepository.findFillDigitalMediaIds(reportTemplateId)) {
+            digitalMediaDAO.delete(fillMediaId);
+        }
+
+        digitalMediaDAO.delete((int) report.getDigitalMediaId());
 
         reportRepository.deleteById(reportTemplateId);
     }
@@ -158,5 +171,10 @@ public class ReportService {
     @Autowired
     public void setSchemaBO(SchemaBO schemaBO) {
         this.schemaBO = schemaBO;
+    }
+
+    @Autowired
+    public void setDigitalMediaDAO(DigitalMediaDAO digitalMediaDAO) {
+        this.digitalMediaDAO = digitalMediaDAO;
     }
 }

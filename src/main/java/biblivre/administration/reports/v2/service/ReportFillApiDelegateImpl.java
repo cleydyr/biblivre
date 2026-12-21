@@ -3,18 +3,20 @@ package biblivre.administration.reports.v2.service;
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.ReportFill;
 import biblivre.administration.reports.v2.security.ReportAccessGuard;
-import biblivre.core.SchemaThreadLocal;
-import biblivre.core.utils.Constants;
-import biblivre.digitalmedia.DigitalMediaEncodingUtil;
 import biblivre.reports.generated.api.ReportFillApiDelegate;
 import biblivre.reports.generated.api.model.RestReportFill;
 import biblivre.reports.generated.api.model.RestReportFillRequest;
 import java.net.URI;
-import java.net.URISyntaxException;
+import java.util.Map;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -49,28 +51,46 @@ public class ReportFillApiDelegateImpl implements ReportFillApiDelegate {
         }
     }
 
-    private static RestReportFill toRestReportFill(ReportFill reportFill)
-            throws URISyntaxException {
+    @Override
+    public ResponseEntity<Resource> downloadReportFill(Long reportFillId) {
+        if (!reportAccessGuard.isAllowed()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        try {
+            Optional<byte[]> pdf = reportService.getReportFillPdf(reportFillId);
+
+            if (pdf.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+            }
+
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(
+                            HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment()
+                                    .filename("relatorio-" + reportFillId + ".pdf")
+                                    .build()
+                                    .toString())
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .body(new ByteArrayResource(pdf.get()));
+        } catch (ReportException e) {
+            log.error("Failed to load report fill {}", reportFillId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    private static RestReportFill toRestReportFill(ReportFill reportFill) {
         var restReportFill = new RestReportFill();
 
         restReportFill.setId(reportFill.getId());
 
         restReportFill.setReportTemplateId(reportFill.getReport().getId());
 
-        String digitalMediaId =
-                DigitalMediaEncodingUtil.getEncodedId(reportFill.getDigitalMediaId(), "report.pdf");
+        restReportFill.setParameters(
+                reportFill.getFillParameters() == null ? Map.of() : reportFill.getFillParameters());
 
-        String schema = reportFill.getReport().getSchema();
-
-        if (StringUtils.isBlank(schema) || Constants.GLOBAL_SCHEMA.equals(schema)) {
-            schema = SchemaThreadLocal.get();
-        }
-
-        if (StringUtils.isBlank(schema) || Constants.GLOBAL_SCHEMA.equals(schema)) {
-            schema = Constants.SINGLE_SCHEMA;
-        }
-
-        restReportFill.setUri(new URI(schema + "/DigitalMediaController?id=" + digitalMediaId));
+        restReportFill.setUri(URI.create("api/v2/report_fill/" + reportFill.getId() + "/pdf"));
 
         return restReportFill;
     }

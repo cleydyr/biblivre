@@ -1,5 +1,6 @@
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiCallOut,
   EuiConfirmModal,
   EuiFieldText,
@@ -14,10 +15,10 @@ import {
 } from '@elastic/eui'
 import { Fragment, useCallback, useState } from 'react'
 
-import { BIBLIVRE_ENDPOINT } from '../../api-helpers/constants'
 import { useToasts } from '../../toasts/useToasts'
 
 import {
+  downloadReportFill,
   useAddReportMutation,
   useDeleteReportMutation,
   useFillReportMutation,
@@ -109,6 +110,17 @@ export default function ReportApp() {
 
   const [fillError, setFillError] = useState<string | undefined>(undefined)
 
+  const [isDownloading, setIsDownloading] = useState(false)
+
+  const handleDownloadReportFill = useCallback((fill: ReportFill) => {
+    setIsDownloading(true)
+    downloadReportFill(fill)
+      .catch((error: unknown) =>
+        getRestApiErrorMessage(error).then((message) => setFillError(message)),
+      )
+      .finally(() => setIsDownloading(false))
+  }, [])
+
   const handleUpdateReportSuccess = useCallback(() => {
     setScreen('list')
     showToast(toastsById['report-updated'])
@@ -184,9 +196,15 @@ export default function ReportApp() {
       text={
         <p>
           O relatório foi gerado com sucesso.{' '}
-          <a href={`${BIBLIVRE_ENDPOINT}/${reportFill.uri}`}>
-            Clique para baixar o relatório gerado.
-          </a>
+          <EuiButtonEmpty
+            flush='left'
+            iconType='download'
+            isLoading={isDownloading}
+            size='s'
+            onClick={() => handleDownloadReportFill(reportFill)}
+          >
+            Baixar o relatório gerado
+          </EuiButtonEmpty>
         </p>
       }
     />

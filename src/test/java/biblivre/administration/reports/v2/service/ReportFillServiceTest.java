@@ -6,9 +6,13 @@ import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.Report;
+import biblivre.administration.reports.v2.model.ReportFill;
+import biblivre.administration.reports.v2.persistence.ReportMediaRegistry;
 import biblivre.administration.reports.v2.persistence.ReportRepository;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
+import biblivre.digitalmedia.DigitalMediaBO;
+import biblivre.digitalmedia.DigitalMediaEncodingUtil;
 import java.io.ByteArrayInputStream;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -31,6 +35,10 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
     @Autowired private ReportFillService reportFillService;
 
     @Autowired private ReportRepository reportRepository;
+
+    @Autowired private ReportMediaRegistry reportMediaRegistry;
+
+    @Autowired private DigitalMediaBO digitalMediaBO;
 
     @Autowired private BaseDigitalMediaDAO digitalMediaDAO;
 
@@ -72,6 +80,36 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
 
         return reportService.compileReportTemplate(
                 "Report", "", new ByteArrayInputStream(jrxml.getBytes()), jrxml.length());
+    }
+
+    @Test
+    void createReportFill_generatesAPdfOnlyTheFillApiServes() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload("SELECT $P{nome}::text AS valor");
+
+        ReportFill fill = reportFillService.createReportFill(report.getId(), Map.of("nome", "x"));
+
+        byte[] pdf = reportFillService.getReportFillPdf(fill.getId()).orElseThrow();
+        assertEquals("%PDF", new String(pdf, 0, 4));
+
+        // The public DigitalMediaController download refuses both the PDF and the template.
+        assertTrue(reportMediaRegistry.isRestricted(fill.getDigitalMediaId()));
+        assertTrue(reportMediaRegistry.isRestricted((int) report.getDigitalMediaId()));
+        assertTrue(
+                digitalMediaBO
+                        .resolveDownload(
+                                DigitalMediaEncodingUtil.getEncodedId(
+                                        fill.getDigitalMediaId(), "report.pdf"),
+                                null)
+                        .isEmpty());
+
+        // Other libraries see neither the template nor its fills.
+        SchemaThreadLocal.setSchema("another_library");
+        assertTrue(reportFillService.getReportFillPdf(fill.getId()).isEmpty());
+        assertThrows(
+                ReportException.class,
+                () -> reportFillService.createReportFill(report.getId(), Map.of("nome", "x")));
     }
 
     @Test

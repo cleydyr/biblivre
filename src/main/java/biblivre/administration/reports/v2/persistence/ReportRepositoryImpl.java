@@ -148,6 +148,25 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
     }
 
     @Override
+    public List<Integer> findFillDigitalMediaIds(Long reportId) {
+        try (Connection connection = datasource.getConnection();
+                PreparedStatement pst =
+                        connection.prepareStatement(
+                                "SELECT digital_media_id FROM global.report_fill WHERE report_id = ?")) {
+            pst.setLong(1, reportId);
+            try (ResultSet rs = pst.executeQuery()) {
+                List<Integer> ids = new ArrayList<>();
+                while (rs.next()) {
+                    ids.add(rs.getInt(1));
+                }
+                return ids;
+            }
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+    }
+
+    @Override
     public Optional<Report> findByIdWithParameters(Long id) {
         try (Connection connection = datasource.getConnection();
                 PreparedStatement pst =
