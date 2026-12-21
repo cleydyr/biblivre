@@ -1,5 +1,6 @@
 package biblivre.administration.reports.v2.service;
 
+import biblivre.administration.reports.v2.conversion.Jasper6JrxmlConverter;
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.JasperReportImpl;
 import biblivre.administration.reports.v2.model.Report;
@@ -40,12 +41,18 @@ public class ReportService {
 
     private DigitalMediaDAO digitalMediaDAO;
 
+    private Jasper6JrxmlConverter jasper6Converter;
+
+    /**
+     * Validates, compiles and stores an uploaded template. A template in the JasperReports 6 format
+     * is converted to the 7 format first, and the converted template is what gets stored.
+     */
     public Report compileReportTemplate(
             String name, String description, InputStream reportJRXMLDefinition, long fileSize)
             throws ReportException {
         validateLibrarySchema();
 
-        byte[] jrxml = readTemplate(reportJRXMLDefinition);
+        byte[] jrxml = jasper6Converter.convertIfJasper6(readTemplate(reportJRXMLDefinition));
 
         // Validate and compile before storing anything, so refused templates leave nothing behind.
         JasperReportImpl compiledReport = jasperReportPersistence.compile(jrxml);
@@ -171,6 +178,11 @@ public class ReportService {
     @Autowired
     public void setSchemaBO(SchemaBO schemaBO) {
         this.schemaBO = schemaBO;
+    }
+
+    @Autowired
+    public void setJasper6Converter(Jasper6JrxmlConverter jasper6Converter) {
+        this.jasper6Converter = jasper6Converter;
     }
 
     @Autowired

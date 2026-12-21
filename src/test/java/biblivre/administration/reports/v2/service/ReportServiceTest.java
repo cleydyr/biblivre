@@ -126,6 +126,41 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void compileReportTemplate_convertsAndStoresJasperReports6Templates() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        byte[] jasper6;
+
+        try (var input =
+                getClass()
+                        .getResourceAsStream(
+                                "/biblivre/administration/reports/v2/conversion/jasper6/studio-list.jrxml")) {
+            jasper6 = input.readAllBytes();
+        }
+
+        Report report =
+                reportService.compileReportTemplate(
+                        "Lista de obras", "", new ByteArrayInputStream(jasper6), jasper6.length);
+
+        ReportParameter author = report.getParameters().stream().findFirst().orElseThrow();
+
+        assertEquals("autor", author.getName());
+        assertEquals("Parte do nome do autor", author.getDescription());
+
+        var stored = new java.io.ByteArrayOutputStream();
+
+        try (var file =
+                digitalMediaDAO.load((int) report.getDigitalMediaId(), "report-template.jrxml")) {
+            file.copy(stored);
+        }
+
+        String template = stored.toString(java.nio.charset.StandardCharsets.UTF_8);
+
+        assertFalse(template.contains("jasperreports.sourceforge.net"), template);
+        assertTrue(template.contains("<element kind=\"staticText\""), template);
+    }
+
+    @Test
     void deleteReport_removesTheStoredTemplate() throws Exception {
         SchemaThreadLocal.setSchema("single");
 
