@@ -42,7 +42,7 @@ test.describe('Reports', () => {
     await compileResponse
 
     await expect(page.getByText('Modelo de relatório criado')).toBeVisible()
-    await expect(page.getByRole('cell', { name: reportName })).toBeVisible()
+    await expect(page.getByRole('rowheader', { name: reportName })).toBeVisible()
 
     await page
       .locator('tr', { hasText: reportName })
