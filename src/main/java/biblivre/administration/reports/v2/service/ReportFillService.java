@@ -9,8 +9,11 @@ import biblivre.administration.reports.v2.persistence.ReportFillRepository;
 import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import java.io.ByteArrayInputStream;
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -20,6 +23,14 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ReportFillService {
+    static final String PDF_FILE_NAME = "report.pdf";
+
+    /** Longest a report query may run, in seconds. */
+    static final int QUERY_TIMEOUT_SECONDS = 120;
+
+    /** Most rows a report may print. */
+    static final int MAX_RECORDS = 50_000;
+
     private ReportService reportService;
 
     private ReportFillRepository reportFillRepository;
@@ -34,56 +45,111 @@ public class ReportFillService {
             throws ReportException {
         Report report = reportService.findInCurrentLibrary(reportId);
 
-        long digitalMediaId = report.getDigitalMediaId();
+        JasperReportImpl compileReport =
+                jasperReportPersistence.getById(report.getDigitalMediaId());
 
-        JasperReportImpl compileReport = jasperReportPersistence.getById(digitalMediaId);
+        Map<String, Object> parameters =
+                adaptParameters(
+                        fillParameters == null ? Map.of() : fillParameters,
+                        compileReport.getParameters());
 
-        try (var connection = datasource.getConnection()) {
-            JasperPrint jasperPrint =
-                    JasperFillManager.fillReport(
-                            compileReport.getJasperReport(),
-                            adaptParameters(fillParameters, compileReport.getParameters()),
-                            connection);
+        byte[] bytes = fill(compileReport.getJasperReport(), parameters);
 
-            byte[] bytes = JasperExportManager.exportReportToPdf(jasperPrint);
+        int reportFillDigitalMediaId =
+                digitalMediaDAO.save(
+                        new MemoryFile(
+                                PDF_FILE_NAME,
+                                "application/pdf",
+                                bytes.length,
+                                new ByteArrayInputStream(bytes)));
 
-            int reportFillDigitalMediaId =
-                    digitalMediaDAO.save(
-                            new MemoryFile(
-                                    "report.pdf",
-                                    "application/pdf",
-                                    bytes.length,
-                                    new ByteArrayInputStream(bytes)));
+        ReportFill reportFill = new ReportFill(0, fillParameters, report, reportFillDigitalMediaId);
 
-            ReportFill reportFill =
-                    new ReportFill(0, fillParameters, report, reportFillDigitalMediaId);
+        return reportFillRepository.save(reportFill);
+    }
 
-            return reportFillRepository.save(reportFill);
+    /**
+     * Fills the report inside a read-only transaction that is always rolled back, so neither the
+     * query nor anything it calls can change data, and session settings it makes ({@code SET},
+     * {@code set_config}) are undone before the connection returns to the pool. The query is
+     * bounded by a server-side statement timeout, a JDBC timeout and a row limit.
+     */
+    private byte[] fill(
+            net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
+            throws ReportException {
+        SimpleJasperReportsContext context = new SimpleJasperReportsContext();
+        context.setProperty(
+                "net.sf.jasperreports.jdbc.query.timeout", String.valueOf(QUERY_TIMEOUT_SECONDS));
+
+        Map<String, Object> fillParameters = new HashMap<>(parameters);
+        fillParameters.put(JRParameter.REPORT_MAX_COUNT, MAX_RECORDS);
+
+        try (Connection connection = datasource.getConnection()) {
+            boolean autoCommit = connection.getAutoCommit();
+
+            connection.setAutoCommit(false);
+
+            try {
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("SET TRANSACTION READ ONLY");
+                    statement.execute(
+                            "SET LOCAL statement_timeout = '" + QUERY_TIMEOUT_SECONDS + "s'");
+                }
+
+                JasperPrint jasperPrint =
+                        JasperFillManager.getInstance(context)
+                                .fill(jasperReport, fillParameters, connection);
+
+                return JasperExportManager.getInstance(context).exportToPdf(jasperPrint);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(autoCommit);
+            }
         } catch (JRException | SQLException e) {
-            throw new ReportException("Error filling the report", e);
+            throw new ReportException("Erro ao gerar o relatório: " + rootMessage(e), e);
         }
     }
 
+    private static String rootMessage(Throwable throwable) {
+        Throwable root = throwable;
+
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+
+        return root.getMessage();
+    }
+
+    /**
+     * Converts the submitted values to the types the template declares. Only parameters the
+     * template declares itself are accepted; built-in Jasper parameters cannot be set.
+     */
     private Map<String, Object> adaptParameters(
-            Map<String, String> fillParameters, Collection<JRParameter> parameters) {
-        return fillParameters.entrySet().stream()
-                .collect(
-                        java.util.stream.Collectors.toMap(
-                                Map.Entry::getKey,
-                                entry -> {
-                                    Optional<JRParameter> parameter =
-                                            parameters.stream()
-                                                    .filter(p -> p.getName().equals(entry.getKey()))
-                                                    .findFirst();
+            Map<String, String> fillParameters, Collection<JRParameter> parameters)
+            throws ReportException {
+        Map<String, Object> adapted = new HashMap<>();
 
-                                    if (parameter.isEmpty()) {
-                                        throw new IllegalArgumentException(
-                                                "Parameter not found: " + entry.getKey());
-                                    }
+        for (Map.Entry<String, String> entry : fillParameters.entrySet()) {
+            Optional<JRParameter> parameter =
+                    parameters.stream()
+                            .filter(p -> !p.isSystemDefined())
+                            .filter(p -> p.getName().equals(entry.getKey()))
+                            .findFirst();
 
-                                    return convert(
-                                            entry.getValue(), parameter.get().getValueClass());
-                                }));
+            if (parameter.isEmpty()) {
+                throw new ReportException("Parâmetro desconhecido: " + entry.getKey());
+            }
+
+            try {
+                adapted.put(
+                        entry.getKey(), convert(entry.getValue(), parameter.get().getValueClass()));
+            } catch (RuntimeException e) {
+                throw new ReportException(
+                        "Valor inválido para o parâmetro " + entry.getKey() + ".", e);
+            }
+        }
+
+        return adapted;
     }
 
     private static <T> T convert(String value, Class<T> clazz) {
