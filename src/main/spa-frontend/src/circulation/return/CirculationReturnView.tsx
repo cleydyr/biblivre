@@ -17,7 +17,8 @@ import type { FC, FormEvent, KeyboardEvent, MutableRefObject } from 'react'
 
 import type { HoldingLendingBag } from '../../api-helpers/circulation/response-types'
 
-import type { LastReturnState, ReturnSlipItem } from './useCirculationReturn'
+import type { ReturnSlipItem } from './useCirculationReturn'
+import type { LastReturnState } from './useLastReturn'
 
 type Props = {
   query: string

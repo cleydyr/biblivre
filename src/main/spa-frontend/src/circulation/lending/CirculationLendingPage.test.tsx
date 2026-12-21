@@ -9,6 +9,7 @@ import * as lendingApi from '../../api-helpers/lending'
 import { emitScan, resetScanner, scannerState } from '../../test/zxingMock'
 import { ToastProvider } from '../../toasts/ToastProvider'
 import {
+  closedBag,
   holdingFixture,
   openHoldingLendingBag,
   unpaidFine,
@@ -51,6 +52,10 @@ vi.mock('../../api-helpers/user-type/hooks', () => ({
   }),
 }))
 
+vi.mock('../../api-helpers/user-searchable-fields/hooks', () => ({
+  useUserSearchableFields: () => ({ data: [{ key: 'email' }] }),
+}))
+
 const api = vi.mocked(lendingApi)
 const tabData = vi.mocked(circulationApi.getCirculationUserTabData)
 
@@ -77,6 +82,11 @@ const readerRow = (): LendingReader => {
     lendingInfo: [{ ...bag, user: undefined }],
   }
 }
+
+const otherReader = (id = 7, name = 'Maria'): LendingReader => ({
+  id,
+  user: { ...readerRow().user, id, name },
+})
 
 const availableBag = (id = 20, accession = `T-${id}`): HoldingLendingBag => ({
   ...openHoldingLendingBag(),
@@ -118,9 +128,8 @@ const selectReader = async (user: ReturnType<typeof userEvent.setup>) => {
     screen.getByRole('searchbox', { name: 'Buscar leitor' }),
     'joão{Enter}',
   )
-  await user.click(
-    await screen.findByRole('button', { name: 'Selecionar João' }),
-  )
+  // A single match is opened without a click.
+  await screen.findByRole('heading', { name: 'João', level: 3 })
 }
 
 const searchHoldings = async (
@@ -168,6 +177,7 @@ describe('CirculationLendingPage', () => {
 
     expect(api.searchReadersForLending).toHaveBeenCalledWith({
       query: 'joão',
+      field: '',
       page: 1,
     })
     expect(
@@ -194,7 +204,7 @@ describe('CirculationLendingPage', () => {
     await searchHoldings(user, 'livro')
     await user.click(
       within(await holdingCard('Livro 20')).getByRole('button', {
-        name: 'Emprestar',
+        name: /^Emprestar/,
       }),
     )
 
@@ -228,7 +238,7 @@ describe('CirculationLendingPage', () => {
     await searchHoldings(user, 'livro')
     await user.click(
       within(await holdingCard('Livro 20')).getByRole('button', {
-        name: 'Emprestar',
+        name: /^Emprestar/,
       }),
     )
 
@@ -266,7 +276,7 @@ describe('CirculationLendingPage', () => {
     renderPage()
 
     await user.click(
-      screen.getByRole('button', { name: 'Escanear código de barras' }),
+      screen.getAllByRole('button', { name: 'Escanear código de barras' })[0],
     )
     await waitFor(() => {
       expect(scannerState.callback).not.toBeNull()
@@ -276,12 +286,13 @@ describe('CirculationLendingPage', () => {
     await waitFor(() => {
       expect(api.searchReadersForLending).toHaveBeenCalledWith({
         query: '3',
+        field: '',
         page: 1,
       })
     })
     expect(
-      screen.getByRole('searchbox', { name: 'Buscar leitor' }),
-    ).toHaveValue('3')
+      await screen.findByRole('heading', { name: 'João', level: 3 }),
+    ).toBeInTheDocument()
   })
 
   it('lends right away when a scanned holding label matches one holding', async () => {
@@ -340,7 +351,7 @@ describe('CirculationLendingPage', () => {
     ).toBeInTheDocument()
     expect(within(card).getByText(/Há 1 reserva ativa/)).toBeInTheDocument()
     expect(
-      within(card).getByRole('button', { name: 'Emprestar' }),
+      within(card).getByRole('button', { name: /^Emprestar/ }),
     ).toBeEnabled()
     expect(api.lendHolding).not.toHaveBeenCalled()
   })
@@ -432,6 +443,198 @@ describe('CirculationLendingPage', () => {
     await selectReader(user)
 
     expect(screen.getByText('4 dias de atraso')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Renovar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Renovar/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('searches readers in the chosen field and shows its value', async () => {
+    const user = userEvent.setup()
+    const joao = readerRow()
+    const maria = otherReader()
+    joao.user.fields.email = 'joao@example.com'
+    api.searchReadersForLending.mockResolvedValue(
+      paged([joao, maria]) as LendingUserSearchResponse,
+    )
+    renderPage()
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Campo de busca' }),
+      'email',
+    )
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Buscar leitor' }),
+      'example',
+    )
+    await user.click(screen.getByRole('button', { name: 'Pesquisar' }))
+
+    expect(api.searchReadersForLending).toHaveBeenCalledWith({
+      query: 'example',
+      field: 'email',
+      page: 1,
+    })
+    expect(await screen.findByText(/joao@example\.com/)).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Limpar busca de leitores' }),
+    )
+    expect(screen.queryByText(/joao@example\.com/)).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('searchbox', { name: 'Buscar leitor' }),
+    ).toHaveFocus()
+  })
+
+  it('steps between the readers of the search, across pages', async () => {
+    const user = userEvent.setup()
+    const firstPage = paged([readerRow(), otherReader()])
+    firstPage.search.page_count = 2
+    firstPage.search.record_count = 3
+    firstPage.search.records_per_page = 2
+    const secondPage = paged([otherReader(9, 'Pedro')])
+    Object.assign(secondPage.search, {
+      page: 2,
+      page_count: 2,
+      record_count: 3,
+      records_per_page: 2,
+    })
+    api.searchReadersForLending
+      .mockResolvedValueOnce(firstPage as LendingUserSearchResponse)
+      .mockResolvedValueOnce(secondPage as LendingUserSearchResponse)
+    renderPage()
+
+    await user.click(screen.getAllByRole('button', { name: 'Listar todos' })[0])
+    await user.click(
+      await screen.findByRole('button', { name: 'Selecionar João' }),
+    )
+    expect(
+      screen.getByRole('searchbox', { name: 'Buscar exemplar' }),
+    ).toHaveFocus()
+    expect(
+      screen.getByRole('button', { name: 'Leitor anterior' }),
+    ).toHaveAttribute('aria-disabled', 'true')
+
+    const next = screen.getByRole('button', { name: 'Próximo leitor' })
+    await user.click(next)
+    expect(
+      screen.getByRole('heading', { name: 'Maria', level: 3 }),
+    ).toBeInTheDocument()
+    expect(next).toHaveFocus()
+
+    await user.click(next)
+    expect(
+      await screen.findByRole('heading', { name: 'Pedro', level: 3 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('3 de 3')).toBeInTheDocument()
+    expect(next).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('returns a late lending without a reader and settles its fine', async () => {
+    const user = userEvent.setup()
+    const bag = openHoldingLendingBag()
+    bag.lending = {
+      ...bag.lending!,
+      daysLate: 5,
+      dailyFine: 0.5,
+      estimatedFine: 2.5,
+    }
+    api.searchHoldingsForReturn.mockResolvedValue({
+      ...paged([bag]),
+      currency_symbol: 'R$',
+    } as LendingHoldingSearchResponse)
+    api.returnLendingImmediate.mockResolvedValue({
+      success: true,
+      data: { ...closedBag(), lendingFine: unpaidFine() },
+      undo_window_seconds: 120,
+      undo_available_until: Date.now() + 120_000,
+    })
+    api.adjustLendingFine.mockResolvedValue({ success: true })
+    api.payLendingFine.mockResolvedValue({ success: true })
+    renderPage()
+
+    await searchHoldings(user, 'hora')
+    const card = await holdingCard('A Hora da Estrela')
+    expect(within(card).getByText('Emprestado')).toBeInTheDocument()
+    expect(within(card).getByText('R$ 0,50')).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: /^Devolver/ }))
+
+    const title = await screen.findByRole('heading', {
+      name: 'Última devolução',
+    })
+    expect(title).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Ajustar' }))
+    const value = screen.getByRole('textbox', { name: 'Novo valor da multa' })
+    await user.clear(value)
+    await user.type(value, '1,75')
+    await user.click(screen.getByRole('button', { name: 'Salvar valor' }))
+    expect(api.adjustLendingFine.mock.calls[0][0]).toEqual({
+      fineId: 9,
+      value: 1.75,
+    })
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Valor: R$ 1,75').length).toBeGreaterThan(0)
+    })
+    await user.click(screen.getAllByRole('button', { name: 'Pagar' }).at(-1)!)
+    expect(api.payLendingFine).toHaveBeenCalledWith(9, false)
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Ajustar' }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('puts the lending back when a return is undone', async () => {
+    const user = userEvent.setup()
+    api.returnLendingImmediate.mockResolvedValue({
+      success: true,
+      data: closedBag(),
+      undo_window_seconds: 120,
+      undo_available_until: Date.now() + 120_000,
+    })
+    api.undoLendingReturn.mockResolvedValue({
+      success: true,
+      data: openHoldingLendingBag(),
+    })
+    renderPage()
+
+    await selectReader(user)
+    await user.click(screen.getByRole('button', { name: /^Devolver/ }))
+    expect(
+      await screen.findByText('Nenhum empréstimo em aberto'),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Desfazer' }))
+
+    expect(
+      await screen.findByRole('button', { name: /^Devolver/ }),
+    ).toBeInTheDocument()
+    expect(api.undoLendingReturn).toHaveBeenCalledWith(55)
+    expect(
+      screen.getByRole('button', { name: 'Imprimir recibo (0)' }),
+    ).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('asks for a reader before lending', async () => {
+    const user = userEvent.setup()
+    api.searchHoldingsForReturn.mockResolvedValue(
+      paged([availableBag(21, 'T-21')]) as LendingHoldingSearchResponse,
+    )
+    renderPage()
+
+    await searchHoldings(user, 'T-21')
+
+    const lend = await screen.findByRole('button', { name: /^Emprestar/ })
+    expect(lend).toHaveAttribute('aria-disabled', 'true')
+    lend.focus()
+    await user.keyboard('{Enter}')
+    expect(api.lendHolding).not.toHaveBeenCalled()
+
+    // The results stay, so the holding can be lent once a reader is chosen.
+    await selectReader(user)
+    expect(
+      screen.getByRole('button', { name: /^Emprestar/ }),
+    ).not.toHaveAttribute('aria-disabled', 'true')
   })
 })

@@ -9,8 +9,11 @@ import type {
   PaginatedResponsePayload,
 } from '../types'
 
+/** The library's configured currency symbol, sent with lending searches. */
+type WithCurrencySymbol = { currency_symbol?: string }
+
 export type LendingHoldingSearchResponse =
-  PaginatedResponsePayload<HoldingLendingBag>
+  PaginatedResponsePayload<HoldingLendingBag> & WithCurrencySymbol
 
 /**
  * `circulation.lending` `user_search` row (Java `LendingListDTO`). The legacy
@@ -24,7 +27,8 @@ export type LendingReader = {
   reservedRecords?: number[]
 }
 
-export type LendingUserSearchResponse = PaginatedResponsePayload<LendingReader>
+export type LendingUserSearchResponse =
+  PaginatedResponsePayload<LendingReader> & WithCurrencySymbol
 
 /** `lend` and `renew_lending` answer with the holding's current lending. */
 export type LendingMutationResponse = MaybeSuccessfulResponse<{

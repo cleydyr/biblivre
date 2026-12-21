@@ -55,6 +55,27 @@ export async function navigateToCirculationUsers(page: Page): Promise<void> {
   ).toBeVisible()
 }
 
+export async function navigateToCirculationLending(page: Page): Promise<void> {
+  const circulationNav = page.getByRole('button', { name: 'Circulação' })
+
+  if (await circulationNav.isVisible()) {
+    await circulationNav.click()
+  }
+
+  const lendingNav = page.getByRole('button', {
+    name: 'Empréstimo',
+    exact: true,
+  })
+
+  await expect(lendingNav).toBeEnabled()
+  await lendingNav.click()
+
+  await expect(page).toHaveURL(/\/spa\/circulation_lending/)
+  await expect(
+    page.getByRole('heading', { name: 'Empréstimo', level: 1 }),
+  ).toBeVisible()
+}
+
 export async function navigateToReports(page: Page): Promise<void> {
   const administrationNav = page.getByRole('button', { name: 'Administração' })
 

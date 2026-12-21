@@ -39,7 +39,7 @@ export const searchReadersForLending = async (
     action: 'user_search',
     search_parameters: JSON.stringify({
       mode: 'simple',
-      field: '',
+      field: payload.field ?? '',
       query: payload.query,
     }),
     ...(payload.page === undefined ? {} : { page: String(payload.page) }),
