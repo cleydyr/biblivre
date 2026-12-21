@@ -190,6 +190,7 @@ class JrxmlTemplateValidatorTest {
             strings = {
                 " scriptletClass=\"com.example.Scriptlet\"",
                 " formatFactoryClass=\"com.example.Factory\"",
+                " resourceBundle=\"com.example.Bundle\"",
             })
     void refusesClassAttributes(String attribute) {
         refuse(template(attribute, "", "", "$F{titulo}"));
@@ -204,9 +205,16 @@ class JrxmlTemplateValidatorTest {
                 "<property name=\"net.sf.jasperreports.jdbc.query.timeout\" value=\"0\"/>",
                 "<property name=\"net.sf.jasperreports.query.executer.factory.sql\""
                         + " value=\"com.example.Factory\"/>",
+                "<property name=\"net.sf.jasperreports.export.pdf.icc.profile.path\""
+                        + " value=\"/etc/passwd\"/>",
                 "<parameter name=\"REPORT_CONNECTION\" class=\"java.sql.Connection\"/>",
+                "<parameter name=\"arquivo\" class=\"java.io.File\"/>",
+                "<parameter name=\"lista\" class=\"java.util.List\""
+                        + " nestedType=\"java.lang.String\"/>",
+                "<field name=\"x\" class=\"com.example.Gadget\"/>",
                 "<variable name=\"v\" class=\"java.lang.Integer\""
                         + " incrementerFactoryClass=\"com.example.Factory\"/>",
+                "<style name=\"s\" pdfFontName=\"/etc/passwd\"/>",
             })
     void refusesDangerousDeclarations(String declaration) {
         refuse(template("", declaration, "", "$F{titulo}"));
@@ -259,6 +267,16 @@ class JrxmlTemplateValidatorTest {
                             </element>
                         </element>
                         """));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"html", "rtf"})
+    void refusesHtmlAndRtfMarkup(String markup) {
+        refuse(
+                template("", "$F{titulo}")
+                        .replace(
+                                "<element kind=\"textField\"",
+                                "<element kind=\"textField\" markup=\"" + markup + "\""));
     }
 
     @Test

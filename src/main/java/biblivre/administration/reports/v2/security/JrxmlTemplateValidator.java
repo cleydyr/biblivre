@@ -85,18 +85,70 @@ public class JrxmlTemplateValidator {
                     "break",
                     "crosstab");
 
-    /** Attributes that name a class for Jasper to instantiate. */
+    /** Attributes that name a class, factory, bundle or file for Jasper to load. */
     private static final Set<String> FORBIDDEN_ATTRIBUTES =
             Set.of(
                     "scriptletClass",
                     "formatFactoryClass",
                     "incrementerFactoryClass",
+                    "percentageCalculatorClass",
                     "customizerClass",
-                    "factoryClass");
+                    "factoryClass",
+                    "factory",
+                    "baseFactory",
+                    "objectFactory",
+                    "resourceBundle",
+                    "pdfFontName");
 
-    /** Report properties that would change how the query runs (timeouts, executers). */
+    /** Attributes that hold the class of a parameter, field, variable or crosstab value. */
+    private static final Set<String> VALUE_CLASS_ATTRIBUTES =
+            Set.of("class", "valueClass", "nestedType");
+
+    /**
+     * Classes a parameter, field, variable or crosstab value may have. The compiled report casts to
+     * them, which loads them, and expressions call methods on them.
+     */
+    static final Set<String> ALLOWED_VALUE_CLASSES =
+            Set.of(
+                    "java.lang.Object",
+                    "java.lang.String",
+                    "java.lang.Boolean",
+                    "java.lang.Character",
+                    "java.lang.Byte",
+                    "java.lang.Short",
+                    "java.lang.Integer",
+                    "java.lang.Long",
+                    "java.lang.Float",
+                    "java.lang.Double",
+                    "java.lang.Number",
+                    "java.math.BigDecimal",
+                    "java.math.BigInteger",
+                    "java.util.Date",
+                    "java.util.UUID",
+                    "java.sql.Date",
+                    "java.sql.Time",
+                    "java.sql.Timestamp",
+                    "java.time.Instant",
+                    "java.time.LocalDate",
+                    "java.time.LocalTime",
+                    "java.time.LocalDateTime",
+                    "java.time.OffsetDateTime",
+                    "java.time.OffsetTime",
+                    "java.time.ZonedDateTime");
+
+    /** Text markup a text element may use. HTML and RTF go through Swing's parsers. */
+    private static final Set<String> ALLOWED_MARKUP = Set.of("", "none", "styled");
+
+    /**
+     * Report properties that would change how the query runs (timeouts, executers) or make the PDF
+     * exporter read files (ICC profiles, fonts) or add scripts.
+     */
     private static final Set<String> FORBIDDEN_PROPERTY_PREFIXES =
-            Set.of("net.sf.jasperreports.jdbc.", "net.sf.jasperreports.query.executer.");
+            Set.of(
+                    "net.sf.jasperreports.jdbc.",
+                    "net.sf.jasperreports.query.executer.",
+                    "net.sf.jasperreports.export.pdf.",
+                    "net.sf.jasperreports.export.pdfa.");
 
     /** Namespace of the JasperReports 6 (and earlier) JRXML format, which 7 no longer reads. */
     static final String LEGACY_NAMESPACE = "http://jasperreports.sourceforge.net/jasperreports";
@@ -192,6 +244,7 @@ public class JrxmlTemplateValidator {
         for (int i = 0; i < attributes.getLength(); i++) {
             Node attribute = attributes.item(i);
             String attributeName = localName(attribute);
+            String value = attribute.getNodeValue();
 
             if (attribute.getNamespaceURI() != null) {
                 if (XMLConstants.XMLNS_ATTRIBUTE_NS_URI.equals(attribute.getNamespaceURI())) {
@@ -201,9 +254,25 @@ public class JrxmlTemplateValidator {
                 throw invalid("o atributo \"" + attribute.getNodeName() + "\" não é permitido.");
             }
 
-            if (FORBIDDEN_ATTRIBUTES.contains(attributeName)) {
+            if (VALUE_CLASS_ATTRIBUTES.contains(attributeName)) {
+                checkValueClass(value);
+            } else if (FORBIDDEN_ATTRIBUTES.contains(attributeName)
+                    || attributeName.endsWith("Class")
+                    || attributeName.endsWith("Factory")) {
                 throw invalid("o atributo \"" + attributeName + "\" não é permitido.");
+            } else if ("markup".equals(attributeName) && !ALLOWED_MARKUP.contains(value)) {
+                throw invalid("a marcação de texto \"" + value + "\" não é permitida.");
             }
+        }
+    }
+
+    private static void checkValueClass(String className) throws ReportException {
+        if (className != null && !ALLOWED_VALUE_CLASSES.contains(className)) {
+            throw invalid(
+                    "o tipo \""
+                            + className
+                            + "\" não é permitido. Use tipos simples, como java.lang.String,"
+                            + " java.lang.Integer, java.math.BigDecimal ou java.util.Date.");
         }
     }
 
