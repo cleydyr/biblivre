@@ -7,6 +7,7 @@ import biblivre.TestDatasourceConfiguration;
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.security.JrxmlTemplateValidator;
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import java.io.ByteArrayInputStream;
 import org.junit.jupiter.api.AfterEach;
@@ -55,84 +56,54 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
         }
     }
 
-    @Test
-    void getById() throws ReportException {
-        SchemaThreadLocal.setSchema("single");
+    private DigitalMediaJasperReportPersistence persistence() {
+        DigitalMediaJasperReportPersistence persistence = new DigitalMediaJasperReportPersistence();
 
-        DigitalMediaJasperReportPersistence digitalMediaReportPersistence =
-                new DigitalMediaJasperReportPersistence();
+        persistence.setDigitalMediaDAO(dao);
+        persistence.setValidator(new JrxmlTemplateValidator());
 
-        digitalMediaReportPersistence.setDigitalMediaDAO(dao);
-        digitalMediaReportPersistence.setValidator(new JrxmlTemplateValidator());
-
-        long id =
-                digitalMediaReportPersistence.compile(
-                        new ByteArrayInputStream(minimalJrxmlReport.getBytes()),
-                        minimalJrxmlReport.length());
-
-        assertDoesNotThrow(() -> digitalMediaReportPersistence.getById(id));
-
-        assertThrows(Exception.class, () -> digitalMediaReportPersistence.getById(0));
-
-        try {
-            var jasperReport = digitalMediaReportPersistence.getById(id);
-
-            assertNotNull(jasperReport);
-
-            assertEquals("jasperReport", jasperReport.getName());
-        } catch (ReportException e) {
-            throw new RuntimeException(e);
-        }
+        return persistence;
     }
 
     @Test
-    void listReports() throws ReportException {
+    void getById_compilesTheStoredSource() throws ReportException {
         SchemaThreadLocal.setSchema("single");
 
-        DigitalMediaJasperReportPersistence digitalMediaReportPersistence =
-                new DigitalMediaJasperReportPersistence();
+        DigitalMediaJasperReportPersistence persistence = persistence();
 
-        digitalMediaReportPersistence.setDigitalMediaDAO(dao);
-        digitalMediaReportPersistence.setValidator(new JrxmlTemplateValidator());
+        long id = persistence.save(minimalJrxmlReport.getBytes());
 
-        long id =
-                digitalMediaReportPersistence.compile(
-                        new ByteArrayInputStream(minimalJrxmlReport.getBytes()),
-                        minimalJrxmlReport.length());
+        var jasperReport = persistence.getById(id);
 
-        assertDoesNotThrow(digitalMediaReportPersistence::listReports);
+        assertNotNull(jasperReport);
+        assertEquals("jasperReport", jasperReport.getName());
 
-        try {
-            var reports = digitalMediaReportPersistence.listReports();
+        assertThrows(ReportException.class, () -> persistence.getById(0));
+    }
 
-            assertNotNull(reports);
+    @Test
+    void getById_refusesTemplatesStoredCompiled() {
+        SchemaThreadLocal.setSchema("single");
 
-            assertEquals(1, reports.size());
+        int legacyId =
+                dao.save(
+                        new MemoryFile(
+                                "report.jrxml",
+                                "application/octet-stream",
+                                3,
+                                new ByteArrayInputStream(new byte[] {1, 2, 3})));
 
-            var jasperReport = reports.iterator().next();
+        ReportException exception =
+                assertThrows(ReportException.class, () -> persistence().getById(legacyId));
 
-            assertEquals("jasperReport", jasperReport.getName());
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        assertTrue(exception.getMessage().contains("enviado novamente"));
     }
 
     @Test
     void compile_runsTheValidator() {
-        DigitalMediaJasperReportPersistence digitalMediaReportPersistence =
-                new DigitalMediaJasperReportPersistence();
-
-        digitalMediaReportPersistence.setDigitalMediaDAO(dao);
-        digitalMediaReportPersistence.setValidator(new JrxmlTemplateValidator());
-
         String unsafe =
                 minimalJrxmlReport.replace("<title>", "<import value=\"java.io.File\"/><title>");
 
-        assertThrows(
-                ReportException.class,
-                () ->
-                        digitalMediaReportPersistence.compile(
-                                new ByteArrayInputStream(unsafe.getBytes()), unsafe.length()));
-        assertTrue(dao.list().isEmpty());
+        assertThrows(ReportException.class, () -> persistence().compile(unsafe.getBytes()));
     }
 }

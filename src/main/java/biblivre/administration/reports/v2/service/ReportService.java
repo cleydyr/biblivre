@@ -9,8 +9,8 @@ import biblivre.administration.reports.v2.persistence.ReportRepository;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.utils.Constants;
+import java.io.IOException;
 import java.io.InputStream;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
@@ -28,6 +28,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ReportService {
+    /** Largest JRXML accepted, in bytes. */
+    static final int MAX_TEMPLATE_SIZE = 1024 * 1024;
+
     private JasperReportPersistence jasperReportPersistence;
 
     private ReportRepository reportRepository;
@@ -39,17 +42,18 @@ public class ReportService {
             throws ReportException {
         validateLibrarySchema();
 
-        long digitalMediaId = jasperReportPersistence.compile(reportJRXMLDefinition, fileSize);
+        byte[] jrxml = readTemplate(reportJRXMLDefinition);
 
-        JasperReportImpl compiledReport = jasperReportPersistence.getById(digitalMediaId);
-
-        Collection<JRParameter> jrParameters = compiledReport.getParameters();
+        // Validate and compile before storing anything, so refused templates leave nothing behind.
+        JasperReportImpl compiledReport = jasperReportPersistence.compile(jrxml);
 
         List<ReportParameter> reportParameters =
-                jrParameters.stream()
+                compiledReport.getParameters().stream()
                         .filter(Predicate.not(JRParameter::isSystemDefined))
                         .map(ReportService::toReportParameter)
                         .toList();
+
+        long digitalMediaId = jasperReportPersistence.save(jrxml);
 
         Report report =
                 new Report(
@@ -105,6 +109,20 @@ public class ReportService {
         String current = SchemaThreadLocal.get();
 
         return StringUtils.isNotBlank(current) && current.equals(schema);
+    }
+
+    private static byte[] readTemplate(InputStream inputStream) throws ReportException {
+        try (inputStream) {
+            byte[] jrxml = inputStream.readNBytes(MAX_TEMPLATE_SIZE + 1);
+
+            if (jrxml.length > MAX_TEMPLATE_SIZE) {
+                throw new ReportException("O modelo de relatório excede o tamanho máximo de 1 MB.");
+            }
+
+            return jrxml;
+        } catch (IOException e) {
+            throw new ReportException("Não foi possível ler o modelo de relatório.", e);
+        }
     }
 
     private void validateLibrarySchema() throws ReportException {

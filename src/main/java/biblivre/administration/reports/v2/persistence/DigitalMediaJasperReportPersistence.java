@@ -6,95 +6,83 @@ import biblivre.administration.reports.v2.security.JrxmlTemplateValidator;
 import biblivre.core.file.BiblivreFile;
 import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
-import java.io.*;
-import java.util.Collection;
-import java.util.concurrent.atomic.AtomicReference;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperReport;
-import net.sf.jasperreports.engine.util.JRLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+/**
+ * Stores report templates as their JRXML source in digital media.
+ *
+ * <p>Templates are compiled when they are used instead of being stored compiled: a compiled
+ * template is a serialized Java object, and loading one deserializes whatever the store holds.
+ * Keeping the source also lets every fill run the validator again.
+ */
 @Service
 public class DigitalMediaJasperReportPersistence implements JasperReportPersistence {
+    /** Name of the stored JRXML source. Templates stored compiled used {@code report.jrxml}. */
+    static final String TEMPLATE_FILE_NAME = "report-template.jrxml";
+
     private DigitalMediaDAO digitalMediaDAO;
 
     private JrxmlTemplateValidator validator;
 
     @Override
+    public JasperReportImpl compile(byte[] jrxml) throws ReportException {
+        return compile(0, jrxml);
+    }
+
+    @Override
+    public long save(byte[] jrxml) throws ReportException {
+        try {
+            return digitalMediaDAO.save(
+                    new MemoryFile(
+                            TEMPLATE_FILE_NAME,
+                            "application/xml",
+                            jrxml.length,
+                            new ByteArrayInputStream(jrxml)));
+        } catch (RuntimeException e) {
+            throw new ReportException("Não foi possível salvar o modelo de relatório.", e);
+        }
+    }
+
+    @Override
     public JasperReportImpl getById(long id) throws ReportException {
-        try (BiblivreFile biblivreFile = digitalMediaDAO.load((int) id, "report.jrxml")) {
-            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-
-            biblivreFile.copy(outputStream);
-
-            InputStream inputStream = new ByteArrayInputStream(outputStream.toByteArray());
-
-            JasperReport report = (JasperReport) JRLoader.loadObject(inputStream);
-
-            return new JasperReportImpl(id, report);
-
-        } catch (Exception e) {
-            throw new ReportException("can't load report", e);
-        }
-    }
-
-    @Override
-    public Collection<JasperReportImpl> listReports() throws Exception {
-        var e = new AtomicReference<Exception>(null);
-
-        var reports =
-                digitalMediaDAO.list().stream()
-                        .filter(file -> file.getName().equals("report.jrxml"))
-                        .map(
-                                file -> {
-                                    try {
-                                        return getById(file.getId());
-                                    } catch (ReportException reportException) {
-                                        e.set(reportException);
-
-                                        return null;
-                                    }
-                                })
-                        .toList();
-
-        if (e.get() != null) {
-            throw e.get();
-        }
-
-        return reports;
-    }
-
-    @Override
-    public long compile(InputStream reportJRXMLDefinition, long size) throws ReportException {
         byte[] jrxml;
 
-        try {
-            jrxml = reportJRXMLDefinition.readAllBytes();
-        } catch (IOException e) {
-            throw new ReportException("can't read report", e);
+        try (BiblivreFile file = digitalMediaDAO.load((int) id, TEMPLATE_FILE_NAME)) {
+            if (file == null) {
+                throw new ReportException(
+                        "Este modelo foi enviado por uma versão anterior do Biblivre e precisa ser"
+                                + " enviado novamente.");
+            }
+
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            file.copy(outputStream);
+            jrxml = outputStream.toByteArray();
+        } catch (ReportException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ReportException("Não foi possível carregar o modelo de relatório.", e);
         }
 
+        return compile(id, jrxml);
+    }
+
+    private JasperReportImpl compile(long id, byte[] jrxml) throws ReportException {
         validator.validate(jrxml);
 
-        ByteArrayOutputStream compiledReportOutputStream = new ByteArrayOutputStream();
-
         try {
-            JasperCompileManager.compileReportToStream(
-                    new ByteArrayInputStream(jrxml), compiledReportOutputStream);
+            JasperReport report =
+                    JasperCompileManager.compileReport(new ByteArrayInputStream(jrxml));
 
-            InputStream compiledReportInputStream =
-                    new ByteArrayInputStream(compiledReportOutputStream.toByteArray());
-
-            return (long)
-                    digitalMediaDAO.save(
-                            new MemoryFile(
-                                    "report.jrxml",
-                                    "application/octet-stream",
-                                    compiledReportInputStream.available(),
-                                    compiledReportInputStream));
-        } catch (Exception e) {
-            throw new ReportException("can't compile report", e);
+            return new JasperReportImpl(id, report);
+        } catch (JRException e) {
+            throw new ReportException(
+                    "Não foi possível compilar o modelo de relatório: " + e.getMessage(), e);
         }
     }
 
