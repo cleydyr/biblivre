@@ -14,8 +14,12 @@ import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.sf.jasperreports.engine.JasperCompileManager;
+import net.sf.jasperreports.engine.JasperReport;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -111,35 +115,47 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                 () -> reportFillService.createReportFill(report.getId(), Map.of("nome", "x")));
     }
 
+    /** Compiles without the upload validator, to test the fill sandbox on its own. */
+    private static JasperReport compileUnchecked(String query) throws Exception {
+        return JasperCompileManager.compileReport(
+                new ByteArrayInputStream(template(query).getBytes(StandardCharsets.UTF_8)));
+    }
+
     @Test
-    void createReportFill_runsTheQueryReadOnly() throws Exception {
+    void fill_runsTheQueryReadOnly() throws Exception {
         SchemaThreadLocal.setSchema("single");
 
-        // Passes the validator (it is a WITH query) but writes: the read-only transaction refuses.
-        Report report =
-                upload(
-                        "WITH removed AS (DELETE FROM global.report RETURNING id)"
-                                + " SELECT count(*)::text AS valor FROM removed");
+        Report report = upload("SELECT 'a' AS valor");
+        String writingQuery =
+                "WITH removed AS (DELETE FROM global.report RETURNING id)"
+                        + " SELECT count(*)::text AS valor FROM removed";
+
+        // The upload validator refuses the query; the read-only transaction is the second line.
+        assertThrows(ReportException.class, () -> upload(writingQuery));
+
+        JasperReport jasperReport = compileUnchecked(writingQuery);
 
         ReportException exception =
                 assertThrows(
                         ReportException.class,
-                        () -> reportFillService.createReportFill(report.getId(), Map.of()));
+                        () -> reportFillService.fill(jasperReport, Map.of()));
 
         assertTrue(
-                exception.getMessage().contains("read-only transaction"), exception.getMessage());
+                ExceptionUtils.getRootCauseMessage(exception).contains("read-only transaction"),
+                ExceptionUtils.getRootCauseMessage(exception));
         assertTrue(reportRepository.findById(report.getId()).isPresent());
     }
 
     @Test
-    void createReportFill_undoesSessionSettingsMadeByTheQuery() throws Exception {
+    void fill_undoesSessionSettingsMadeByTheQuery() throws Exception {
         SchemaThreadLocal.setSchema("single");
 
-        Report report =
-                upload(
-                        "SELECT set_config('application_name', 'changed-by-report', false) AS valor");
+        String settingQuery =
+                "SELECT set_config('application_name', 'changed-by-report', false) AS valor";
 
-        reportFillService.createReportFill(report.getId(), Map.of());
+        assertThrows(ReportException.class, () -> upload(settingQuery));
+
+        reportFillService.fill(compileUnchecked(settingQuery), Map.of());
 
         for (int i = 0; i < 5; i++) {
             try (var connection = dataSource.getConnection();

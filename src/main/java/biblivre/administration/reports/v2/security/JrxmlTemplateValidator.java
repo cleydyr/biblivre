@@ -570,8 +570,9 @@ public class JrxmlTemplateValidator {
     }
 
     /**
-     * Requires a single {@code SELECT} (or {@code WITH ... SELECT}) statement. The fill also runs
-     * in a read-only transaction; refusing {@code ;} keeps a second statement from ending it.
+     * Requires a single {@code SELECT} (or {@code WITH ... SELECT}) statement that reads only the
+     * library's own tables through allowed functions (see {@link ReportSqlChecker}). The fill also
+     * runs in a read-only transaction; refusing {@code ;} keeps a second statement from ending it.
      */
     static void checkSql(String sql) throws ReportException {
         String statement = sql.strip();
@@ -607,6 +608,8 @@ public class JrxmlTemplateValidator {
         if (!keyword.equals("select") && !keyword.equals("with")) {
             throw invalid("a consulta deve começar com SELECT ou WITH.");
         }
+
+        ReportSqlChecker.check(statement);
     }
 
     private static JasperDesign load(byte[] jrxml) throws ReportException {

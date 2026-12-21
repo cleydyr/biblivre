@@ -110,7 +110,7 @@ public class ReportFillService {
      * {@code set_config}) are undone before the connection returns to the pool. The query is
      * bounded by a server-side statement timeout, a JDBC timeout and a row limit.
      */
-    private byte[] fill(
+    byte[] fill(
             net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
             throws ReportException {
         SimpleJasperReportsContext context = new SimpleJasperReportsContext();
