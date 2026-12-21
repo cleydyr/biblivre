@@ -6,6 +6,8 @@ import { ACTIONS } from './api-helpers/menu/constants'
 import useCheckMenuPermission from './api-helpers/menu/hooks'
 import CatalogingBibliographicPage from './cataloging/CatalogingBibliographicPage'
 import CirculationLendingPage from './circulation/lending'
+import CirculationReservationPage from './circulation/reservation'
+import UserReservationPage from './circulation/reservation/UserReservationPage'
 import CirculationReturnPage from './circulation/return'
 import FeatureFlag from './components/FeatureFlag'
 import {
@@ -106,6 +108,20 @@ const useAppRoutes = (): RouteObject[] => [
       element: <CirculationReturnPage />,
     },
     ACTIONS.CIRCULATION_LENDING,
+  ),
+  useCheckedMenuRoute(
+    {
+      path: 'circulation_reservation',
+      element: <CirculationReservationPage />,
+    },
+    ACTIONS.CIRCULATION_RESERVATION,
+  ),
+  useCheckedMenuRoute(
+    {
+      path: 'circulation_user_reservation',
+      element: <UserReservationPage />,
+    },
+    ACTIONS.CIRCULATION_USER_RESERVATION,
   ),
   useCheckedMenuRoute(
     {
