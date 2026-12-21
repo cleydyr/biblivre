@@ -1,7 +1,6 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
 
 import { login, navigateToCirculationLending } from './helpers/auth'
-import { enableFeature } from './helpers/features'
 
 type LegacyResponse = {
   success: boolean
@@ -127,7 +126,6 @@ test.describe('Circulation lending', () => {
     let fixtures: Fixtures | undefined
     let openLendingId: number | undefined
 
-    await enableFeature(page, 'circulation_lending_prototype')
     await login(page)
 
     try {

@@ -10,7 +10,6 @@ import CirculationReturnPage from './circulation/return'
 import FeatureFlag from './components/FeatureFlag'
 import {
   CATALOGING_BIBLIOGRAPHIC_FEATURE,
-  CIRCULATION_LENDING_PROTOTYPE_FEATURE,
   SEARCH_INTELLIGENT_FEATURE,
 } from './config/features'
 import LoginPage from './login/LoginPage'
@@ -92,11 +91,7 @@ const useAppRoutes = (): RouteObject[] => [
   useCheckedMenuRoute(
     {
       path: 'circulation_lending',
-      element: (
-        <FeatureFlag name={CIRCULATION_LENDING_PROTOTYPE_FEATURE}>
-          <CirculationLendingPage />
-        </FeatureFlag>
-      ),
+      element: <CirculationLendingPage />,
     },
     ACTIONS.CIRCULATION_LENDING,
   ),
