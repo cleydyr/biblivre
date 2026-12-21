@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.design.JasperDesign;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -73,11 +74,11 @@ public class DigitalMediaJasperReportPersistence implements JasperReportPersiste
     }
 
     private JasperReportImpl compile(long id, byte[] jrxml) throws ReportException {
-        validator.validate(jrxml);
+        // Compiles the design the validator checked, not the bytes again.
+        JasperDesign design = validator.validate(jrxml);
 
         try {
-            JasperReport report =
-                    JasperCompileManager.compileReport(new ByteArrayInputStream(jrxml));
+            JasperReport report = JasperCompileManager.compileReport(design);
 
             return new JasperReportImpl(id, report);
         } catch (JRException e) {

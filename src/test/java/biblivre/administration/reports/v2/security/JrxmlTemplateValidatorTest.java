@@ -1,6 +1,7 @@
 package biblivre.administration.reports.v2.security;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -68,7 +69,7 @@ class JrxmlTemplateValidatorTest {
     void acceptsTheE2eFixture() throws Exception {
         Path fixture = Path.of("e2e/fixtures/simple-report.jrxml");
 
-        assertDoesNotThrow(() -> validator.validate(Files.readAllBytes(fixture)));
+        assertEquals("e2eSimpleReport", validator.validate(Files.readAllBytes(fixture)).getName());
     }
 
     @Test

@@ -2,18 +2,52 @@ package biblivre.administration.reports.v2.security;
 
 import biblivre.administration.reports.v2.exception.ReportException;
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
+import net.sf.jasperreports.crosstabs.JRCrosstab;
+import net.sf.jasperreports.crosstabs.JRCrosstabColumnGroup;
+import net.sf.jasperreports.crosstabs.JRCrosstabDataset;
+import net.sf.jasperreports.crosstabs.JRCrosstabMeasure;
+import net.sf.jasperreports.crosstabs.JRCrosstabParameter;
+import net.sf.jasperreports.crosstabs.JRCrosstabRowGroup;
+import net.sf.jasperreports.engine.DefaultJasperReportsContext;
+import net.sf.jasperreports.engine.JRBreak;
+import net.sf.jasperreports.engine.JRComponentElement;
+import net.sf.jasperreports.engine.JRDataset;
+import net.sf.jasperreports.engine.JRElementGroup;
+import net.sf.jasperreports.engine.JREllipse;
+import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRExpression;
 import net.sf.jasperreports.engine.JRExpressionChunk;
+import net.sf.jasperreports.engine.JRExpressionCollector;
+import net.sf.jasperreports.engine.JRField;
+import net.sf.jasperreports.engine.JRFrame;
+import net.sf.jasperreports.engine.JRGenericElement;
+import net.sf.jasperreports.engine.JRImage;
+import net.sf.jasperreports.engine.JRLine;
 import net.sf.jasperreports.engine.JRParameter;
+import net.sf.jasperreports.engine.JRQuery;
 import net.sf.jasperreports.engine.JRQueryChunk;
+import net.sf.jasperreports.engine.JRRectangle;
+import net.sf.jasperreports.engine.JRStaticText;
+import net.sf.jasperreports.engine.JRSubreport;
+import net.sf.jasperreports.engine.JRTextField;
+import net.sf.jasperreports.engine.JRVariable;
+import net.sf.jasperreports.engine.JRVisitor;
 import net.sf.jasperreports.engine.design.JRDesignDataset;
 import net.sf.jasperreports.engine.design.JRDesignExpression;
 import net.sf.jasperreports.engine.design.JRDesignQuery;
+import net.sf.jasperreports.engine.design.JasperDesign;
+import net.sf.jasperreports.engine.util.JRElementsVisitor;
+import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -32,7 +66,9 @@ import org.w3c.dom.NodeList;
  * load classes, files or URLs (scriptlets, imports, subreports, images, components, style
  * templates) are refused.
  *
- * <p>The rules are an allow-list: anything they do not recognize is refused.
+ * <p>The rules are an allow-list: anything they do not recognize is refused. They run twice: on the
+ * XML, so that nothing the loader might skip or reinterpret gets through, and on the {@link
+ * JasperDesign} Jasper loads from it, which is the object that is then compiled.
  */
 @Component
 public class JrxmlTemplateValidator {
@@ -160,7 +196,11 @@ public class JrxmlTemplateValidator {
 
     private static final Set<String> SYSTEM_PARAMETERS = systemParameterNames();
 
-    public void validate(byte[] jrxml) throws ReportException {
+    /**
+     * Validates a template and returns the design Jasper loaded from it. Compile that design, not
+     * the bytes again, so that what runs is what was checked.
+     */
+    public JasperDesign validate(byte[] jrxml) throws ReportException {
         Document document = parse(jrxml);
 
         Element root = document.getDocumentElement();
@@ -180,6 +220,12 @@ public class JrxmlTemplateValidator {
         Set<String> parameters = declaredParameters(document);
 
         checkElement(root, parameters);
+
+        JasperDesign design = load(jrxml);
+
+        checkDesign(design, parameters);
+
+        return design;
     }
 
     private static void checkLanguage(String language) throws ReportException {
@@ -561,6 +607,243 @@ public class JrxmlTemplateValidator {
 
         if (!keyword.equals("select") && !keyword.equals("with")) {
             throw invalid("a consulta deve começar com SELECT ou WITH.");
+        }
+    }
+
+    private static JasperDesign load(byte[] jrxml) throws ReportException {
+        try {
+            return new JRXmlLoader(DefaultJasperReportsContext.getInstance())
+                    .loadXML(new ByteArrayInputStream(jrxml));
+        } catch (JRException | RuntimeException e) {
+            throw invalid(
+                    "o arquivo não pôde ser lido como um modelo do JasperReports 7: "
+                            + e.getMessage());
+        }
+    }
+
+    /** Runs the rules on the loaded design, the object that gets compiled. */
+    private void checkDesign(JasperDesign design, Set<String> parameters) throws ReportException {
+        checkLanguage(design.getLanguage());
+
+        if (design.getImports() != null && design.getImports().length > 0) {
+            throw invalid("o elemento <import> não é permitido.");
+        }
+
+        if (design.getTemplates().length > 0) {
+            throw invalid("o elemento <template> não é permitido.");
+        }
+
+        if (design.getFormatFactoryClass() != null) {
+            throw invalid("o atributo \"formatFactoryClass\" não é permitido.");
+        }
+
+        checkPropertyNames(design.getPropertiesMap().getPropertyNames());
+
+        List<JRDataset> datasets = new ArrayList<>();
+        datasets.add(design.getMainDataset());
+        datasets.addAll(design.getDatasetsList());
+
+        for (JRDataset dataset : datasets) {
+            checkDataset(dataset, parameters);
+        }
+
+        ElementChecker elements = new ElementChecker();
+        JRElementsVisitor.visitReport(design, elements);
+
+        if (elements.refused != null) {
+            throw invalid("elementos do tipo \"" + elements.refused + "\" não são permitidos.");
+        }
+
+        // Expressions the template did not write: those of Jasper's built-in variables (such as
+        // PAGE_NUMBER), and the report connection handed to a crosstab's dataset run.
+        Set<JRExpression> trusted = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        for (JRDataset dataset : datasets) {
+            for (JRVariable variable : nonNull(dataset.getVariables())) {
+                if (variable.isSystemDefined()) {
+                    trusted.add(variable.getExpression());
+                    trusted.add(variable.getInitialValueExpression());
+                }
+            }
+        }
+
+        for (JRCrosstab crosstab : elements.crosstabs) {
+            checkCrosstab(crosstab, trusted);
+        }
+
+        JRExpressionCollector collector =
+                JRExpressionCollector.collector(DefaultJasperReportsContext.getInstance(), design);
+
+        List<JRExpression> expressions = new ArrayList<>(collector.getExpressions());
+
+        for (JRDataset dataset : datasets) {
+            expressions.addAll(collector.getExpressions(dataset));
+        }
+
+        for (JRCrosstab crosstab : elements.crosstabs) {
+            expressions.addAll(collector.getExpressions(crosstab));
+        }
+
+        for (JRExpression expression : expressions) {
+            if (!trusted.contains(expression)) {
+                checkExpression(expression.getText(), parameters);
+            }
+        }
+    }
+
+    private static void checkDataset(JRDataset dataset, Set<String> parameters)
+            throws ReportException {
+        if (dataset.getScriptletClass() != null) {
+            throw invalid("o atributo \"scriptletClass\" não é permitido.");
+        }
+
+        if (dataset.getScriptlets() != null && dataset.getScriptlets().length > 0) {
+            throw invalid("o elemento <scriptlet> não é permitido.");
+        }
+
+        if (dataset.getResourceBundle() != null) {
+            throw invalid("o atributo \"resourceBundle\" não é permitido.");
+        }
+
+        checkPropertyNames(dataset.getPropertiesMap().getPropertyNames());
+
+        JRQuery query = dataset.getQuery();
+
+        if (query != null) {
+            checkQuery(query.getLanguage(), query.getText(), parameters);
+        }
+
+        for (JRParameter parameter : nonNull(dataset.getParameters())) {
+            if (!parameter.isSystemDefined()) {
+                checkValueClass(parameter.getValueClassName());
+                checkValueClass(parameter.getNestedTypeName());
+            }
+        }
+
+        for (JRField field : nonNull(dataset.getFields())) {
+            checkValueClass(field.getValueClassName());
+        }
+
+        for (JRVariable variable : nonNull(dataset.getVariables())) {
+            if (variable.isSystemDefined()) {
+                continue;
+            }
+
+            checkValueClass(variable.getValueClassName());
+
+            if (variable.getIncrementerFactoryClassName() != null) {
+                throw invalid("o atributo \"incrementerFactoryClass\" não é permitido.");
+            }
+        }
+    }
+
+    private static void checkCrosstab(JRCrosstab crosstab, Set<JRExpression> reportConnections)
+            throws ReportException {
+        for (JRCrosstabParameter parameter : nonNull(crosstab.getParameters())) {
+            if (!parameter.isSystemDefined()) {
+                checkValueClass(parameter.getValueClassName());
+            }
+        }
+
+        for (JRCrosstabRowGroup group : nonNull(crosstab.getRowGroups())) {
+            checkValueClass(group.getBucket().getValueClassName());
+        }
+
+        for (JRCrosstabColumnGroup group : nonNull(crosstab.getColumnGroups())) {
+            checkValueClass(group.getBucket().getValueClassName());
+        }
+
+        for (JRCrosstabMeasure measure : nonNull(crosstab.getMeasures())) {
+            checkValueClass(measure.getValueClassName());
+
+            if (measure.getIncrementerFactoryClassName() != null
+                    || measure.getPercentageCalculatorClassName() != null) {
+                throw invalid("medidas de tabela cruzada não podem indicar classes.");
+            }
+        }
+
+        JRCrosstabDataset dataset = crosstab.getDataset();
+
+        if (dataset != null && dataset.getDatasetRun() != null) {
+            JRExpression connection = dataset.getDatasetRun().getConnectionExpression();
+
+            if (connection != null
+                    && REPORT_CONNECTION_EXPRESSION.equals(connection.getText().strip())) {
+                // Hands the report's own (read-only) connection to the dataset run.
+                reportConnections.add(connection);
+            }
+        }
+    }
+
+    private static void checkPropertyNames(String[] names) throws ReportException {
+        for (String name : nonNull(names)) {
+            checkPropertyName(name);
+        }
+    }
+
+    private static <T> List<T> nonNull(T[] array) {
+        return array == null ? List.of() : List.of(array);
+    }
+
+    /** Collects the crosstabs of a report and refuses element kinds that are not allowed. */
+    private static final class ElementChecker implements JRVisitor {
+        private final List<JRCrosstab> crosstabs = new ArrayList<>();
+
+        private String refused;
+
+        private void refuse(String kind) {
+            if (refused == null) {
+                refused = kind;
+            }
+        }
+
+        @Override
+        public void visitBreak(JRBreak breakElement) {}
+
+        @Override
+        public void visitCrosstab(JRCrosstab crosstab) {
+            crosstabs.add(crosstab);
+        }
+
+        @Override
+        public void visitElementGroup(JRElementGroup elementGroup) {}
+
+        @Override
+        public void visitEllipse(JREllipse ellipse) {}
+
+        @Override
+        public void visitFrame(JRFrame frame) {}
+
+        @Override
+        public void visitImage(JRImage image) {
+            refuse("image");
+        }
+
+        @Override
+        public void visitLine(JRLine line) {}
+
+        @Override
+        public void visitRectangle(JRRectangle rectangle) {}
+
+        @Override
+        public void visitStaticText(JRStaticText staticText) {}
+
+        @Override
+        public void visitSubreport(JRSubreport subreport) {
+            refuse("subreport");
+        }
+
+        @Override
+        public void visitTextField(JRTextField textField) {}
+
+        @Override
+        public void visitComponentElement(JRComponentElement componentElement) {
+            refuse("component");
+        }
+
+        @Override
+        public void visitGenericElement(JRGenericElement element) {
+            refuse("generic");
         }
     }
 
