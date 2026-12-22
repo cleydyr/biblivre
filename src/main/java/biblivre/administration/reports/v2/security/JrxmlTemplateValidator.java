@@ -46,6 +46,7 @@ import net.sf.jasperreports.engine.design.JRDesignQuery;
 import net.sf.jasperreports.engine.design.JasperDesign;
 import net.sf.jasperreports.engine.util.JRElementsVisitor;
 import net.sf.jasperreports.engine.xml.JRXmlLoader;
+import org.apache.commons.lang3.CharUtils;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -405,7 +406,7 @@ public class JrxmlTemplateValidator {
                 previous = '\'';
             } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
                 i++;
-            } else if (isAsciiDigit(c)) {
+            } else if (CharUtils.isAsciiNumeric(c)) {
                 i = skipNumber(java, i);
                 previous = '0';
             } else if (isIdentifierStart(c)) {
@@ -499,20 +500,21 @@ public class JrxmlTemplateValidator {
                 && (java.charAt(i + 1) == 'x' || java.charAt(i + 1) == 'X')) {
             i += 2;
 
-            while (i < length && (isHexDigit(java.charAt(i)) || java.charAt(i) == '_')) {
+            while (i < length && (CharUtils.isHex(java.charAt(i)) || java.charAt(i) == '_')) {
                 i++;
             }
         } else {
-            while (i < length && (isAsciiDigit(java.charAt(i)) || java.charAt(i) == '_')) {
+            while (i < length
+                    && (CharUtils.isAsciiNumeric(java.charAt(i)) || java.charAt(i) == '_')) {
                 i++;
             }
 
             if (i + 1 < length
                     && (java.charAt(i) == 'e' || java.charAt(i) == 'E')
-                    && isAsciiDigit(java.charAt(i + 1))) {
+                    && CharUtils.isAsciiNumeric(java.charAt(i + 1))) {
                 i++;
 
-                while (i < length && isAsciiDigit(java.charAt(i))) {
+                while (i < length && CharUtils.isAsciiNumeric(java.charAt(i))) {
                     i++;
                 }
             }
@@ -890,20 +892,12 @@ public class JrxmlTemplateValidator {
         return node.getLocalName() != null ? node.getLocalName() : node.getNodeName();
     }
 
-    private static boolean isAsciiDigit(char c) {
-        return c >= '0' && c <= '9';
-    }
-
-    private static boolean isHexDigit(char c) {
-        return isAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-    }
-
     private static boolean isIdentifierStart(char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+        return CharUtils.isAsciiAlpha(c) || c == '_';
     }
 
     private static boolean isIdentifierPart(char c) {
-        return isIdentifierStart(c) || isAsciiDigit(c);
+        return CharUtils.isAsciiAlphanumeric(c) || c == '_';
     }
 
     private static ReportException invalidExpression(String expression) {
