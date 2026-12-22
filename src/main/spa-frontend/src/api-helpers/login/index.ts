@@ -1,6 +1,7 @@
 import { fetchJSONFromLegacyEndpoint } from '..'
 
 import type {
+  LoginResponse,
   LoginSessionResponse,
   NonSuccessfulResponse,
   SuccessfulResponse,
@@ -32,12 +33,34 @@ export async function loginWithLegacyEndpoint({
 }: {
   username: string
   password: string
-}): Promise<SuccessfulResponse | NonSuccessfulResponse> {
+}): Promise<LoginResponse | NonSuccessfulResponse> {
   const data = await fetchJSONFromLegacyEndpoint({
     module: 'login',
     action: 'login',
     username,
     password,
+  })
+
+  return data
+}
+
+export type ChangePasswordParams = {
+  currentPassword: string
+  newPassword: string
+  repeatPassword: string
+}
+
+export async function changePasswordWithLegacyEndpoint({
+  currentPassword,
+  newPassword,
+  repeatPassword,
+}: ChangePasswordParams): Promise<SuccessfulResponse | NonSuccessfulResponse> {
+  const data = await fetchJSONFromLegacyEndpoint({
+    module: 'login',
+    action: 'change_password',
+    current_password: currentPassword,
+    new_password: newPassword,
+    repeat_password: repeatPassword,
   })
 
   return data

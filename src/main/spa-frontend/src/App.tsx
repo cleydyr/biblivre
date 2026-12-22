@@ -2,6 +2,7 @@ import { EuiPageTemplate, useEuiTheme } from '@elastic/eui'
 import { Route, Routes } from 'react-router-dom'
 
 import ReportApp from './administration/reports/ReportApp'
+import { useAuthSession } from './api-helpers/login/hooks'
 import { ACTIONS } from './api-helpers/menu/constants'
 import useCheckMenuPermission from './api-helpers/menu/hooks'
 import CatalogingBibliographicPage from './cataloging/CatalogingBibliographicPage'
@@ -13,6 +14,7 @@ import {
   CIRCULATION_LENDING_PROTOTYPE_FEATURE,
   SEARCH_INTELLIGENT_FEATURE,
 } from './config/features'
+import ChangePasswordPage from './login/ChangePasswordPage'
 import LoginPage from './login/LoginPage'
 import BibliographicRecordPage from './open_record/BibliographicRecordPage'
 import BibliographicSearchPage from './search/BibliographicSearchPage'
@@ -32,6 +34,9 @@ const App = ({ isDarkMode, setIsDarkMode }: AppProps) => {
   const { euiTheme } = useEuiTheme()
 
   const routes = useAppRoutes()
+  const { data: session } = useAuthSession()
+  const mustChangePassword =
+    session?.logged === true && session.password_change_required
 
   return (
     <EuiPageTemplate paddingSize='xl' restrictWidth={euiTheme.breakpoint.xl}>
@@ -39,13 +44,21 @@ const App = ({ isDarkMode, setIsDarkMode }: AppProps) => {
         <AppSideNavigation />
       </EuiPageTemplate.Sidebar>
       <AppHeader isDarkMode={isDarkMode} setIsDarkMode={setIsDarkMode} />
-      <Routes>
-        <Route path='/spa'>
-          {routes.map((route) => (
-            <Route key={route.path} element={route.element} path={route.path} />
-          ))}
-        </Route>
-      </Routes>
+      {mustChangePassword ? (
+        <ChangePasswordPage />
+      ) : (
+        <Routes>
+          <Route path='/spa'>
+            {routes.map((route) => (
+              <Route
+                key={route.path}
+                element={route.element}
+                path={route.path}
+              />
+            ))}
+          </Route>
+        </Routes>
+      )}
     </EuiPageTemplate>
   )
 }
