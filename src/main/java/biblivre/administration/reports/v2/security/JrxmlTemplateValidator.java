@@ -1,9 +1,29 @@
 package biblivre.administration.reports.v2.security;
 
 import biblivre.administration.reports.v2.exception.ReportException;
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParseResult;
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.ast.expr.ArrayAccessExpr;
+import com.github.javaparser.ast.expr.BinaryExpr;
+import com.github.javaparser.ast.expr.BooleanLiteralExpr;
+import com.github.javaparser.ast.expr.CharLiteralExpr;
+import com.github.javaparser.ast.expr.ConditionalExpr;
+import com.github.javaparser.ast.expr.DoubleLiteralExpr;
+import com.github.javaparser.ast.expr.EnclosedExpr;
+import com.github.javaparser.ast.expr.Expression;
+import com.github.javaparser.ast.expr.IntegerLiteralExpr;
+import com.github.javaparser.ast.expr.LongLiteralExpr;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.NameExpr;
+import com.github.javaparser.ast.expr.NullLiteralExpr;
+import com.github.javaparser.ast.expr.SimpleName;
+import com.github.javaparser.ast.expr.StringLiteralExpr;
+import com.github.javaparser.ast.expr.UnaryExpr;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -46,7 +66,6 @@ import net.sf.jasperreports.engine.design.JRDesignQuery;
 import net.sf.jasperreports.engine.design.JasperDesign;
 import net.sf.jasperreports.engine.util.JRElementsVisitor;
 import net.sf.jasperreports.engine.xml.JRXmlLoader;
-import org.apache.commons.lang3.CharUtils;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -99,7 +118,13 @@ public class JrxmlTemplateValidator {
                     "doubleValue",
                     "booleanValue");
 
-    private static final Set<String> ALLOWED_LITERALS = Set.of("true", "false", "null");
+    /** Unary operators an expression may use: not {@code ++} or {@code --}, which assign. */
+    private static final Set<UnaryExpr.Operator> ALLOWED_UNARY_OPERATORS =
+            EnumSet.of(
+                    UnaryExpr.Operator.PLUS,
+                    UnaryExpr.Operator.MINUS,
+                    UnaryExpr.Operator.LOGICAL_COMPLEMENT,
+                    UnaryExpr.Operator.BITWISE_COMPLEMENT);
 
     /** Elements that load classes, files or URLs, or that run code of their own. */
     private static final Set<String> FORBIDDEN_ELEMENTS = Set.of("scriptlet", "import", "template");
@@ -191,8 +216,16 @@ public class JrxmlTemplateValidator {
 
     private static final String REPORT_CONNECTION_EXPRESSION = "$P{REPORT_CONNECTION}";
 
-    /** Stands for a $P{}/$F{}/$V{}/$R{} reference while the Java text around it is scanned. */
-    private static final char REFERENCE = '\u0001';
+    /**
+     * Stands for a $P{}/$F{}/$V{}/$R{} reference while the Java text around it is parsed. Text an
+     * author writes may not contain it, so every occurrence is a reference.
+     */
+    private static final String REFERENCE = "__biblivre_reference__";
+
+    private static final ParserConfiguration JAVA_PARSER_CONFIGURATION =
+            new ParserConfiguration()
+                    .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21)
+                    .setPreprocessUnicodeEscapes(false);
 
     private static final Set<String> SYSTEM_PARAMETERS = systemParameterNames();
 
@@ -349,15 +382,21 @@ public class JrxmlTemplateValidator {
 
         for (JRExpressionChunk chunk : chunks) {
             switch (chunk.getType()) {
-                case JRExpressionChunk.TYPE_TEXT -> java.append(chunk.getText());
+                case JRExpressionChunk.TYPE_TEXT -> {
+                    if (chunk.getText().contains(REFERENCE)) {
+                        throw invalidExpression(text);
+                    }
+
+                    java.append(chunk.getText());
+                }
                 case JRExpressionChunk.TYPE_PARAMETER -> {
                     checkParameterReference(chunk.getText(), parameters);
-                    java.append(REFERENCE);
+                    java.append('(').append(REFERENCE).append(')');
                 }
                 case JRExpressionChunk.TYPE_FIELD,
                         JRExpressionChunk.TYPE_VARIABLE,
                         JRExpressionChunk.TYPE_RESOURCE ->
-                        java.append(REFERENCE);
+                        java.append('(').append(REFERENCE).append(')');
                 default -> throw invalid("expressão com referência não suportada: " + text);
             }
         }
@@ -376,167 +415,67 @@ public class JrxmlTemplateValidator {
     }
 
     /**
-     * Scans the Java text of an expression, with every reference replaced by {@link #REFERENCE}.
-     * Outside string and character literals it allows only ASCII operators, brackets, numbers,
-     * whitespace, the literals {@code true}/{@code false}/{@code null} and calls to {@link
-     * #ALLOWED_METHODS}. Unicode escapes are refused everywhere, because javac decodes them before
-     * it reads literals.
+     * Parses the Java text of an expression, with every reference replaced by {@code (}{@link
+     * #REFERENCE}{@code )} as Jasper replaces it by a parenthesized value, and accepts it only if
+     * it is a single expression built from literals, operators, parentheses, array access,
+     * references and calls of {@link #ALLOWED_METHODS} on a value. Comments are refused, and so are
+     * Unicode escapes, because the compiler decodes them before it reads the text and the parser
+     * here does not.
      */
     static void checkJavaExpression(String java, String original) throws ReportException {
-        int length = java.length();
-        char previous = 0; // last significant character outside literals
+        if (java.isBlank()) {
+            return;
+        }
 
-        int i = 0;
+        if (java.contains("\\u")) {
+            throw invalidExpression(original);
+        }
 
-        while (i < length) {
-            char c = java.charAt(i);
+        ParseResult<Expression> result =
+                new JavaParser(JAVA_PARSER_CONFIGURATION).parseExpression(java);
 
-            if (c == REFERENCE) {
-                previous = c;
-                i++;
-            } else if (c == '"') {
-                if (java.startsWith("\"\"\"", i)) {
-                    throw invalidExpression(original);
-                }
+        boolean hasComments =
+                result.getCommentsCollection()
+                        .map(comments -> !comments.getComments().isEmpty())
+                        .orElse(false);
 
-                i = skipLiteral(java, i, '"', original);
-                previous = '"';
-            } else if (c == '\'') {
-                i = skipLiteral(java, i, '\'', original);
-                previous = '\'';
-            } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
-                i++;
-            } else if (CharUtils.isAsciiNumeric(c)) {
-                i = skipNumber(java, i);
-                previous = '0';
-            } else if (isIdentifierStart(c)) {
-                int end = i;
+        if (!result.isSuccessful() || result.getResult().isEmpty() || hasComments) {
+            throw invalidExpression(original);
+        }
 
-                while (end < length && isIdentifierPart(java.charAt(end))) {
-                    end++;
-                }
-
-                String identifier = java.substring(i, end);
-
-                boolean literal = ALLOWED_LITERALS.contains(identifier) && previous != '.';
-                boolean methodCall =
-                        previous == '.'
-                                && ALLOWED_METHODS.contains(identifier)
-                                && nextSignificant(java, end) == '(';
-
-                if (!literal && !methodCall) {
-                    throw invalidExpression(original);
-                }
-
-                previous = 'a';
-                i = end;
-            } else if ("+-*/%=!<>&|^~?:,.()[]".indexOf(c) >= 0) {
-                if (c == '/' && i + 1 < length && "/*".indexOf(java.charAt(i + 1)) >= 0) {
-                    throw invalidExpression(original); // comments
-                }
-
-                if (c == '-' && i + 1 < length && java.charAt(i + 1) == '>') {
-                    throw invalidExpression(original); // lambdas
-                }
-
-                if (c == ':' && i + 1 < length && java.charAt(i + 1) == ':') {
-                    throw invalidExpression(original); // method references
-                }
-
-                previous = c;
-                i++;
-            } else {
-                // ; { } @ # $ \ ` and any non-ASCII or control character
+        for (com.github.javaparser.ast.Node node :
+                result.getResult().get().findAll(com.github.javaparser.ast.Node.class)) {
+            if (!isAllowedExpressionNode(node)) {
                 throw invalidExpression(original);
             }
         }
     }
 
-    private static int skipLiteral(String java, int start, char quote, String original)
-            throws ReportException {
-        int i = start + 1;
-
-        while (i < java.length()) {
-            char c = java.charAt(i);
-
-            if (c == quote) {
-                return i + 1;
-            }
-
-            if (c == '\n' || c == '\r' || c == REFERENCE) {
-                throw invalidExpression(original);
-            }
-
-            if (c == '\\') {
-                if (i + 1 >= java.length()
-                        || "btnfrs\"'\\01234567".indexOf(java.charAt(i + 1)) < 0) {
-                    throw invalidExpression(original); // includes \\u escapes
-                }
-
-                i += 2;
-                continue;
-            }
-
-            if (Character.isISOControl(c)) {
-                throw invalidExpression(original);
-            }
-
-            i++;
-        }
-
-        throw invalidExpression(original);
-    }
-
-    /**
-     * Skips a numeric literal: decimal digits or {@code 0x} hex digits, an optional exponent and an
-     * optional type suffix. A letter after it is scanned as an identifier, so it is checked.
-     */
-    private static int skipNumber(String java, int start) {
-        int i = start;
-        int length = java.length();
-
-        if (java.charAt(i) == '0'
-                && i + 1 < length
-                && (java.charAt(i + 1) == 'x' || java.charAt(i + 1) == 'X')) {
-            i += 2;
-
-            while (i < length && (CharUtils.isHex(java.charAt(i)) || java.charAt(i) == '_')) {
-                i++;
-            }
-        } else {
-            while (i < length
-                    && (CharUtils.isAsciiNumeric(java.charAt(i)) || java.charAt(i) == '_')) {
-                i++;
-            }
-
-            if (i + 1 < length
-                    && (java.charAt(i) == 'e' || java.charAt(i) == 'E')
-                    && CharUtils.isAsciiNumeric(java.charAt(i + 1))) {
-                i++;
-
-                while (i < length && CharUtils.isAsciiNumeric(java.charAt(i))) {
-                    i++;
-                }
-            }
-        }
-
-        if (i < length && "lLfFdD".indexOf(java.charAt(i)) >= 0) {
-            i++;
-        }
-
-        return i;
-    }
-
-    private static char nextSignificant(String java, int start) {
-        for (int i = start; i < java.length(); i++) {
-            char c = java.charAt(i);
-
-            if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
-                return c;
-            }
-        }
-
-        return 0;
+    private static boolean isAllowedExpressionNode(com.github.javaparser.ast.Node node) {
+        return switch (node) {
+            // Names are checked through the NameExpr or MethodCallExpr that holds them.
+            case SimpleName _ -> true;
+            case NameExpr name -> REFERENCE.equals(name.getNameAsString());
+            case MethodCallExpr call ->
+                    call.getScope().isPresent()
+                            && call.getTypeArguments().isEmpty()
+                            && ALLOWED_METHODS.contains(call.getNameAsString());
+            // A reference inside a literal would put Jasper's generated code there.
+            case StringLiteralExpr literal -> !literal.getValue().contains(REFERENCE);
+            case CharLiteralExpr literal -> !literal.getValue().contains(REFERENCE);
+            case UnaryExpr unary -> ALLOWED_UNARY_OPERATORS.contains(unary.getOperator());
+            case IntegerLiteralExpr _,
+                    LongLiteralExpr _,
+                    DoubleLiteralExpr _,
+                    BooleanLiteralExpr _,
+                    NullLiteralExpr _,
+                    BinaryExpr _,
+                    ConditionalExpr _,
+                    EnclosedExpr _,
+                    ArrayAccessExpr _ ->
+                    true;
+            default -> false;
+        };
     }
 
     private static void checkQuery(String language, String text, Set<String> parameters)
@@ -890,14 +829,6 @@ public class JrxmlTemplateValidator {
 
     private static String localName(Node node) {
         return node.getLocalName() != null ? node.getLocalName() : node.getNodeName();
-    }
-
-    private static boolean isIdentifierStart(char c) {
-        return CharUtils.isAsciiAlpha(c) || c == '_';
-    }
-
-    private static boolean isIdentifierPart(char c) {
-        return CharUtils.isAsciiAlphanumeric(c) || c == '_';
     }
 
     private static ReportException invalidExpression(String expression) {

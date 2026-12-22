@@ -95,6 +95,7 @@ class JrxmlTemplateValidatorTest {
                 "$P{inicio}.length() > 0L && 1.5e3 > 0x1F",
                 "$R{titulo.rotulo}",
                 "'a' == 'b' || \"x\\ty\\\"\".isEmpty()",
+                "-1 + ~2 > 0 && !($F{titulo} == null)",
             })
     void acceptsSafeExpressions(String expression) {
         accept(template("SELECT titulo FROM biblio_records WHERE x = $P{inicio}", expression));
@@ -127,6 +128,17 @@ class JrxmlTemplateValidatorTest {
                 "\"abc $F{titulo}\"",
                 "this.toString()",
                 "true.toString().getBytes()",
+                "$V{PAGE_NUMBER}++",
+                "--$V{PAGE_NUMBER}",
+                "$F{titulo} = null",
+                "(Object) $F{titulo}",
+                "$F{titulo} instanceof String",
+                "$F{titulo}.<String>toString()",
+                "new int[] {1}",
+                "toString()",
+                "__biblivre_reference__",
+                "\"\\user\"",
+                "switch (1) { default -> 1; }",
             })
     void refusesUnsafeExpressions(String expression) {
         refuse(template("", expression));
