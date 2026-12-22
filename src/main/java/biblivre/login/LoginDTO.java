@@ -37,6 +37,8 @@ public class LoginDTO extends AbstractDTO {
     /** The salted password was derived from the SHA-1 of the password, not from the password. */
     private boolean legacyPassword;
 
+    private boolean admin;
+
     private transient String name;
 
     public int getId() {
@@ -84,6 +86,14 @@ public class LoginDTO extends AbstractDTO {
 
     public void setLegacyPassword(boolean legacyPassword) {
         this.legacyPassword = legacyPassword;
+    }
+
+    public boolean isAdmin() {
+        return this.admin;
+    }
+
+    public void setAdmin(boolean admin) {
+        this.admin = admin;
     }
 
     @Override

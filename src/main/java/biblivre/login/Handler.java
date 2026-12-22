@@ -83,8 +83,6 @@ public class Handler extends AbstractHandler {
         if (user != null) {
             AuthorizationPoints atps = permissionBO.getUserAuthorizationPoints(user);
 
-            _setAdmin(user, atps);
-
             _performChecks(request, password, atps);
 
             _populateSessionAttributes(request, user, atps);
@@ -200,13 +198,6 @@ public class Handler extends AbstractHandler {
             _populateMenus(request, atps);
         } catch (Exception e) { // Should never happen
             this.setMessage(e);
-        }
-    }
-
-    private void _setAdmin(LoginDTO user, AuthorizationPoints atps) {
-
-        if ((user.getId() == 1) || SchemaThreadLocal.isGlobalSchema()) {
-            atps.setAdmin(true);
         }
     }
 
