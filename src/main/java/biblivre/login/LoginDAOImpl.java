@@ -115,6 +115,22 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
     }
 
     @Override
+    public boolean updateEmployee(LoginDTO login) {
+        String sql =
+                "UPDATE logins SET employee = ?, modified = now(), modified_by = ? WHERE id = ?";
+
+        try (Connection con = datasource.getConnection();
+                PreparedStatement pst = con.prepareStatement(sql)) {
+            PreparedStatementUtil.setAllParameters(
+                    pst, login.isEmployee(), login.getModifiedBy(), login.getId());
+
+            return pst.executeUpdate() > 0;
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+    }
+
+    @Override
     public LoginDTO getByLogin(String loginName) {
         try (Connection con = datasource.getConnection()) {
             String sqlSelectLogin =
