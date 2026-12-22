@@ -38,7 +38,7 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
     public LoginDTO get(Integer loginId) {
         try (Connection con = datasource.getConnection()) {
             String sql =
-                    "SELECT id, login, employee, password, password_salt, salted_password FROM logins WHERE id = ?;";
+                    "SELECT id, login, employee, password, password_salt, salted_password, legacy_password FROM logins WHERE id = ?;";
             PreparedStatement st = con.prepareStatement(sql);
             st.setInt(1, loginId);
             ResultSet rs = st.executeQuery();
@@ -60,14 +60,14 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
             sql =
                     """
                             SELECT id, login, employee, login as name, password, password_salt,
-                                    salted_password
+                                    salted_password, legacy_password
                             FROM logins
                             WHERE login = ? and password = ?""";
         } else {
             sql =
                     """
                             SELECT L.id, L.login, L.employee, coalesce(U.name, L.login) as name, password,
-                                password_salt, salted_password
+                                password_salt, salted_password, legacy_password
                             FROM logins L
                             LEFT JOIN users U ON U.login_id = L.id
                             WHERE L.login = ? and L.password = ?""";
@@ -96,7 +96,9 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
             String sql =
                     """
                             UPDATE logins SET employee = ?, modified = now(), modified_by = ?,
-                                password_salt = ?, salted_password = ?, password = null WHERE id = ?""";
+                                password_salt = ?, salted_password = ?, password = null,
+                                legacy_password = false
+                            WHERE id = ?""";
 
             PreparedStatement pst = con.prepareStatement(sql);
 
@@ -118,7 +120,7 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
     public LoginDTO getByLogin(String loginName) {
         try (Connection con = datasource.getConnection()) {
             String sqlSelectLogin =
-                    "SELECT id, login, employee, password, password_salt, salted_password FROM logins WHERE login = ?;";
+                    "SELECT id, login, employee, password, password_salt, salted_password, legacy_password FROM logins WHERE login = ?;";
 
             PreparedStatement pstSelectLogin = con.prepareStatement(sqlSelectLogin);
             pstSelectLogin.setString(1, loginName);
@@ -216,14 +218,15 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
             sql =
                     """
                             SELECT id, login, employee, login as name, password_salt, salted_password,
-                                    password
+                                    password, legacy_password
                             FROM logins
                             WHERE login = ? and salted_password = ?""";
         } else {
             sql =
                     """
                             SELECT L.id, L.login, L.employee, coalesce(U.name, L.login) as name,
-                                    password_salt, salted_password, password
+                                    password_salt, salted_password, password,
+                                    legacy_password
                             FROM logins L
                             LEFT JOIN users U ON U.login_id = L.id
                             WHERE L.login = ? and L.salted_password = ?""";
@@ -253,6 +256,7 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
         dto.setEmployee(rs.getBoolean("employee"));
         dto.setPasswordSalt(rs.getBytes("password_salt"));
         dto.setSaltedPassword(rs.getBytes("salted_password"));
+        dto.setLegacyPassword(rs.getBoolean("legacy_password"));
 
         return dto;
     }
