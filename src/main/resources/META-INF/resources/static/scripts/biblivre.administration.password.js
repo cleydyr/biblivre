@@ -45,7 +45,13 @@ Administration.password.submit = function(button) {
 				Core.formErrors(response.errors);
 			} else {
 				$('div.biblivre_form input').val('');
-				$('.system_warning_password').remove();
+
+				if ($('.system_warning_password').length) {
+					// The rest of the system was blocked until now: reload to get the full menu.
+					window.setTimeout(function() {
+						window.location.href = window.location.pathname;
+					}, 1500);
+				}
 			}
 		}
 	});

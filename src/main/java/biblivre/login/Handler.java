@@ -56,6 +56,8 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class Handler extends AbstractHandler {
+    private static final String PASSWORD_CHANGE_REQUIRED = "password_change_required";
+
     private LoginBO loginBO;
     private IndexingBO indexingBO;
     private PermissionBO permissionBO;
@@ -81,15 +83,19 @@ public class Handler extends AbstractHandler {
         LoginDTO user = loginBO.login(username, password);
 
         if (user != null) {
-            AuthorizationPoints atps = permissionBO.getUserAuthorizationPoints(user);
+            boolean passwordChangeRequired = LoginBO.isDefaultPassword(password);
 
-            _performChecks(request, password, atps);
-
-            _populateSessionAttributes(request, user, atps);
-
-            authenticateWithSpringSecurity(user, request, response);
+            _openSession(request, response, user, passwordChangeRequired);
 
             successfulLoginNotifier.notifySuccessfulLogin(user, request);
+
+            put(PASSWORD_CHANGE_REQUIRED, passwordChangeRequired);
+
+            if (passwordChangeRequired) {
+                setMessage(ActionResult.NORMAL, "login.password.change_required");
+                setJspURL("/WEB-INF/jsp/administration/password.jsp");
+                return;
+            }
 
             setMessage(ActionResult.NORMAL, "login.welcome");
         } else {
@@ -103,7 +109,13 @@ public class Handler extends AbstractHandler {
         JSONObject json = getJson();
         Optional<LoginDTO> user = request.getLoggedUser().filter(login -> login.getId() > 0);
         json.put("logged", user.isPresent());
-        user.ifPresent(login -> json.put("username", login.getLogin()));
+        user.ifPresent(
+                login -> {
+                    json.put("username", login.getLogin());
+                    json.put(
+                            PASSWORD_CHANGE_REQUIRED,
+                            request.getAuthorizationPoints().isPasswordChangeRequired());
+                });
         setMessage(ActionResult.NORMAL);
     }
 
@@ -164,27 +176,41 @@ public class Handler extends AbstractHandler {
 
         login.setPasswordSalt(passwordSalt);
 
-        loginBO.update(login);
+        if (!loginBO.update(login)) {
+            setMessage(ActionResult.WARNING, "error.runtime_error");
+            setJspURL("/WEB-INF/jsp/administration/password.jsp");
+            return;
+        }
 
-        boolean warningPassword =
-                newPassword.equals("abracadabra") && login.getLogin().equals("admin");
-        request.setScopedSessionAttribute("system_warning_password", warningPassword);
+        _openSession(request, response, login, false);
 
         setMessage(ActionResult.SUCCESS, "login.password.success");
         setJspURL("/WEB-INF/jsp/administration/password.jsp");
     }
 
-    private void _performChecks(
-            ExtendedRequest request, String password, AuthorizationPoints atps) {
+    private void _openSession(
+            ExtendedRequest request,
+            ExtendedResponse response,
+            LoginDTO user,
+            boolean passwordChangeRequired) {
+        AuthorizationPoints atps = permissionBO.getUserAuthorizationPoints(user);
 
-        if (atps.isAdmin()) {
-            _checkDefaultPassword(request, password);
-        }
+        atps.setPasswordChangeRequired(passwordChangeRequired);
+
+        request.setScopedSessionAttribute("system_warning_password", passwordChangeRequired);
 
         if (!SchemaThreadLocal.isGlobalSchema()) {
             _checkLastBackup(request, atps);
 
             _checkOutdatedIndexes(request, atps);
+        }
+
+        _populateSessionAttributes(request, user, atps);
+
+        // Some REST endpoints only ask Spring Security for an authenticated session, so it must
+        // not have one before the password is changed.
+        if (!passwordChangeRequired) {
+            authenticateWithSpringSecurity(user, request, response);
         }
     }
 
@@ -199,11 +225,6 @@ public class Handler extends AbstractHandler {
         } catch (Exception e) { // Should never happen
             this.setMessage(e);
         }
-    }
-
-    private void _checkDefaultPassword(ExtendedRequest request, String password) {
-        boolean warningPassword = password.equalsIgnoreCase("abracadabra");
-        request.setScopedSessionAttribute("system_warning_password", warningPassword);
     }
 
     private void _checkLastBackup(ExtendedRequest request, AuthorizationPoints atps) {

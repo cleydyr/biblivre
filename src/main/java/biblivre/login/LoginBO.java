@@ -31,6 +31,13 @@ public class LoginBO extends AbstractBO {
     private LoginDAO loginDAO;
     private PermissionBO permissionBO;
 
+    /** The password shipped with every new library. */
+    private static final String DEFAULT_PASSWORD = "abracadabra";
+
+    public static boolean isDefaultPassword(String password) {
+        return DEFAULT_PASSWORD.equalsIgnoreCase(password);
+    }
+
     public final LoginDTO login(String login, String password) {
         LoginDTO stored = loginDAO.getByLogin(login);
 
