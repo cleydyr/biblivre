@@ -11,6 +11,7 @@ const showBrowser =
 
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './tests/helpers/global-setup.ts',
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
