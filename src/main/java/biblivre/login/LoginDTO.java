@@ -81,6 +81,10 @@ public class LoginDTO extends AbstractDTO {
 
         json.putOpt("employee", isEmployee());
 
+        // Credentials must never leave the server
+        json.remove("passwordSalt");
+        json.remove("saltedPassword");
+
         return json;
     }
 
