@@ -738,22 +738,22 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@emnapi/core@npm:2.0.0-beta.5":
-  version: 2.0.0-beta.5
-  resolution: "@emnapi/core@npm:2.0.0-beta.5"
+"@emnapi/core@npm:2.0.0-beta.6":
+  version: 2.0.0-beta.6
+  resolution: "@emnapi/core@npm:2.0.0-beta.6"
   dependencies:
     "@emnapi/wasi-threads": "npm:2.3.0"
     tslib: "npm:^2.4.0"
-  checksum: 10c0/45118760033458a7c3e3c798e1cbcf3747e21fd0b4958bce11dddcd78e4684ec867672d536e5f8cbf066cb40ec9d422bc23a2e5dbf35d845c0a1da63f60f38a6
+  checksum: 10c0/37936ef956454bb157e6818113e41b53845aa00390dda6da9c77101c1e906c1d869d6b4306e574ae632d47e2804cd8b3d15c0b8c2cd7013cec484a56d4a0d558
   languageName: node
   linkType: hard
 
-"@emnapi/runtime@npm:2.0.0-beta.3":
-  version: 2.0.0-beta.3
-  resolution: "@emnapi/runtime@npm:2.0.0-beta.3"
+"@emnapi/runtime@npm:2.0.0-beta.6":
+  version: 2.0.0-beta.6
+  resolution: "@emnapi/runtime@npm:2.0.0-beta.6"
   dependencies:
     tslib: "npm:^2.4.0"
-  checksum: 10c0/d6ddee4458aacaaff5e83762e72adb369470319ffd3fe2ebf13db0750aecca026e84786ed67cf209afb94c4318d265e937276bcafd8b7e8a169e547a541e2df1
+  checksum: 10c0/65cdb74ffb0c12e6648f21221a166213e710b09f01cc9ce069f39b31a818e8ad261514ea1714f7deb6eff151fe1a7850ab9c125b5b6646dc50703daef331508f
   languageName: node
   linkType: hard
 
@@ -1040,95 +1040,80 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-darwin-arm64@npm:1.1.42":
-  version: 1.1.42
-  resolution: "@formatjs/cli-native-darwin-arm64@npm:1.1.42"
+"@formatjs/cli-native-darwin-arm64@npm:1.1.55":
+  version: 1.1.55
+  resolution: "@formatjs/cli-native-darwin-arm64@npm:1.1.55"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-darwin-x64@npm:1.1.10":
-  version: 1.1.10
-  resolution: "@formatjs/cli-native-darwin-x64@npm:1.1.10"
+"@formatjs/cli-native-darwin-x64@npm:1.1.23":
+  version: 1.1.23
+  resolution: "@formatjs/cli-native-darwin-x64@npm:1.1.23"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-freebsd-x64@npm:1.1.3":
-  version: 1.1.3
-  resolution: "@formatjs/cli-native-freebsd-x64@npm:1.1.3"
-  conditions: os=freebsd & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@formatjs/cli-native-linux-arm64-musl@npm:1.0.40":
-  version: 1.0.40
-  resolution: "@formatjs/cli-native-linux-arm64-musl@npm:1.0.40"
+"@formatjs/cli-native-linux-arm64-musl@npm:1.1.7":
+  version: 1.1.7
+  resolution: "@formatjs/cli-native-linux-arm64-musl@npm:1.1.7"
   conditions: os=linux & cpu=arm64 & libc=musl
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-linux-arm64@npm:1.2.42":
-  version: 1.2.42
-  resolution: "@formatjs/cli-native-linux-arm64@npm:1.2.42"
+"@formatjs/cli-native-linux-arm64@npm:1.2.55":
+  version: 1.2.55
+  resolution: "@formatjs/cli-native-linux-arm64@npm:1.2.55"
   conditions: os=linux & cpu=arm64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-linux-x64-musl@npm:1.0.40":
-  version: 1.0.40
-  resolution: "@formatjs/cli-native-linux-x64-musl@npm:1.0.40"
+"@formatjs/cli-native-linux-x64-musl@npm:1.1.7":
+  version: 1.1.7
+  resolution: "@formatjs/cli-native-linux-x64-musl@npm:1.1.7"
   conditions: os=linux & cpu=x64 & libc=musl
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-linux-x64@npm:1.1.42":
-  version: 1.1.42
-  resolution: "@formatjs/cli-native-linux-x64@npm:1.1.42"
+"@formatjs/cli-native-linux-x64@npm:1.1.55":
+  version: 1.1.55
+  resolution: "@formatjs/cli-native-linux-x64@npm:1.1.55"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-win32-arm64@npm:1.1.10":
-  version: 1.1.10
-  resolution: "@formatjs/cli-native-win32-arm64@npm:1.1.10"
+"@formatjs/cli-native-win32-arm64@npm:1.1.23":
+  version: 1.1.23
+  resolution: "@formatjs/cli-native-win32-arm64@npm:1.1.23"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
 
-"@formatjs/cli-native-win32-x64@npm:1.1.43":
-  version: 1.1.43
-  resolution: "@formatjs/cli-native-win32-x64@npm:1.1.43"
+"@formatjs/cli-native-win32-x64@npm:1.1.56":
+  version: 1.1.56
+  resolution: "@formatjs/cli-native-win32-x64@npm:1.1.56"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
 "@formatjs/cli@npm:^6.7.2":
-  version: 6.23.4
-  resolution: "@formatjs/cli@npm:6.23.4"
+  version: 6.24.8
+  resolution: "@formatjs/cli@npm:6.24.8"
   dependencies:
-    "@emnapi/core": "npm:2.0.0-beta.5"
-    "@emnapi/runtime": "npm:2.0.0-beta.3"
-    "@formatjs/cli-native-darwin-arm64": "npm:1.1.42"
-    "@formatjs/cli-native-darwin-x64": "npm:1.1.10"
-    "@formatjs/cli-native-freebsd-x64": "npm:1.1.3"
-    "@formatjs/cli-native-linux-arm64": "npm:1.2.42"
-    "@formatjs/cli-native-linux-arm64-musl": "npm:1.0.40"
-    "@formatjs/cli-native-linux-x64": "npm:1.1.42"
-    "@formatjs/cli-native-linux-x64-musl": "npm:1.0.40"
-    "@formatjs/cli-native-win32-arm64": "npm:1.1.10"
-    "@formatjs/cli-native-win32-x64": "npm:1.1.43"
-  peerDependencies:
-    "@glimmer/syntax": ^0.84.3 || ^0.95.0 || ^0.97.0
-    "@vue/compiler-core": 3
-    content-tag: 4
-    vue: 3
+    "@emnapi/core": "npm:2.0.0-beta.6"
+    "@emnapi/runtime": "npm:2.0.0-beta.6"
+    "@formatjs/cli-native-darwin-arm64": "npm:1.1.55"
+    "@formatjs/cli-native-darwin-x64": "npm:1.1.23"
+    "@formatjs/cli-native-linux-arm64": "npm:1.2.55"
+    "@formatjs/cli-native-linux-arm64-musl": "npm:1.1.7"
+    "@formatjs/cli-native-linux-x64": "npm:1.1.55"
+    "@formatjs/cli-native-linux-x64-musl": "npm:1.1.7"
+    "@formatjs/cli-native-win32-arm64": "npm:1.1.23"
+    "@formatjs/cli-native-win32-x64": "npm:1.1.56"
   dependenciesMeta:
     "@formatjs/cli-native-darwin-arm64":
       optional: true
     "@formatjs/cli-native-darwin-x64":
-      optional: true
-    "@formatjs/cli-native-freebsd-x64":
       optional: true
     "@formatjs/cli-native-linux-arm64":
       optional: true
@@ -1142,24 +1127,9 @@ __metadata:
       optional: true
     "@formatjs/cli-native-win32-x64":
       optional: true
-  peerDependenciesMeta:
-    "@glimmer/env":
-      optional: true
-    "@glimmer/reference":
-      optional: true
-    "@glimmer/syntax":
-      optional: true
-    "@glimmer/validator":
-      optional: true
-    "@vue/compiler-core":
-      optional: true
-    content-tag:
-      optional: true
-    vue:
-      optional: true
   bin:
     formatjs: bin/formatjs
-  checksum: 10c0/f076f904dc4d562ce3d38c7216369fbe28762749bc00167165fea128e8b25f170b2d5351de15d24c78685df20bbb40e2ad1a633dd2fba10e05f81a30d022b4bc
+  checksum: 10c0/9882d6b5828e3a25fc60e5a3835faee6ce790fc85f92c10a377b0519f5e23778b8c3260d52a3285eb570c43714707f2c7288c6105569aa8589d27e852237dba2
   languageName: node
   linkType: hard
 
