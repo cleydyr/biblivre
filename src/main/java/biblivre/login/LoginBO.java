@@ -85,6 +85,11 @@ public class LoginBO extends AbstractBO {
         return this.loginDAO.update(login);
     }
 
+    /** Updates everything {@link #update(LoginDTO)} does, except the password. */
+    public boolean updateEmployee(LoginDTO login) {
+        return this.loginDAO.updateEmployee(login);
+    }
+
     public boolean delete(UserDTO user) {
         permissionBO.delete(user);
         return this.loginDAO.delete(user);
