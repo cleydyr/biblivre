@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
+import biblivre.administration.setup.State;
+import biblivre.core.SchemaThreadLocal;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.schemas.SchemaDTO;
 import biblivre.core.utils.TextUtils;
@@ -23,6 +25,8 @@ import java.sql.Statement;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,10 +50,26 @@ class DefaultPasswordFlowTest extends AbstractContainerDatabaseTest {
     @LocalServerPort private int port;
     @Autowired private SchemaBO schemaBO;
 
+    private final SchemaDTO schema = new SchemaDTO(SCHEMA, SCHEMA);
+
+    @BeforeEach
+    void createLibrary() {
+        // createSchema writes to the setup log, which only exists after State.start().
+        State.start();
+        try {
+            assertTrue(schemaBO.createSchema(schema, true, SCHEMA));
+        } finally {
+            State.finish();
+        }
+    }
+
+    @AfterEach
+    void deleteLibrary() {
+        SchemaThreadLocal.withGlobalSchema(() -> schemaBO.deleteSchema(schema));
+    }
+
     @Test
     void shippedPasswordOnlyAllowsChangingItAndAdminCanBeRevoked() throws Exception {
-        assertTrue(schemaBO.createSchema(new SchemaDTO(SCHEMA, SCHEMA), true, SCHEMA));
-
         Browser browser = new Browser();
 
         assertFalse(
