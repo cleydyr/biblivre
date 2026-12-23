@@ -101,15 +101,20 @@ public class ReportFillService {
             throws ReportException {
         Report report = reportService.findInCurrentLibrary(reportId);
 
-        JasperReportImpl compileReport =
-                jasperReportPersistence.getById(report.getDigitalMediaId());
+        // Loading compiles the template, so it counts against the fill limits too.
+        byte[] bytes =
+                withFillPermits(
+                        () -> {
+                            JasperReportImpl compileReport =
+                                    jasperReportPersistence.getById(report.getDigitalMediaId());
 
-        Map<String, Object> parameters =
-                adaptParameters(
-                        fillParameters == null ? Map.of() : fillParameters,
-                        compileReport.getParameters());
+                            Map<String, Object> parameters =
+                                    adaptParameters(
+                                            fillParameters == null ? Map.of() : fillParameters,
+                                            compileReport.getParameters());
 
-        byte[] bytes = fill(compileReport.getJasperReport(), parameters);
+                            return fillReadOnly(compileReport.getJasperReport(), parameters);
+                        });
 
         int reportFillDigitalMediaId =
                 digitalMediaDAO.save(
@@ -171,6 +176,20 @@ public class ReportFillService {
     byte[] fill(
             net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
             throws ReportException {
+        return withFillPermits(() -> fillReadOnly(jasperReport, parameters));
+    }
+
+    /** Work done while holding a fill permit. */
+    @FunctionalInterface
+    private interface FillWork<T> {
+        T run() throws ReportException;
+    }
+
+    /**
+     * Runs the work while holding a permit of the current library and one of the server, or refuses
+     * it at once with {@link #BUSY_MESSAGE} if either has none left.
+     */
+    private <T> T withFillPermits(FillWork<T> work) throws ReportException {
         Semaphore libraryFills =
                 fillsByLibrary.computeIfAbsent(
                         String.valueOf(SchemaThreadLocal.get()),
@@ -186,7 +205,7 @@ public class ReportFillService {
             }
 
             try {
-                return fillReadOnly(jasperReport, parameters);
+                return work.run();
             } finally {
                 fills.release();
             }

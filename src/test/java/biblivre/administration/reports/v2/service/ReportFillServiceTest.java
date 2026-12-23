@@ -221,6 +221,7 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
     void fill_refusesMoreConcurrentFillsThanTheLibraryLimit() throws Exception {
         SchemaThreadLocal.setSchema("single");
 
+        Report report = upload("SELECT 'a' AS valor");
         JasperReport slow = compileUnchecked("SELECT pg_sleep(3)::text AS valor");
         JasperReport quick = compileUnchecked("SELECT 'a' AS valor");
 
@@ -247,6 +248,14 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                             ReportException.class, () -> reportFillService.fill(quick, Map.of()));
 
             assertEquals(ReportFillService.BUSY_MESSAGE, exception.getMessage());
+
+            // A request for a stored template is refused before its template is compiled.
+            ReportException busy =
+                    assertThrows(
+                            ReportException.class,
+                            () -> reportFillService.createReportFill(report.getId(), Map.of()));
+
+            assertEquals(ReportFillService.BUSY_MESSAGE, busy.getMessage());
 
             for (Future<byte[]> fill : running) {
                 assertTrue(fill.get(30, TimeUnit.SECONDS).length > 0);
