@@ -10,7 +10,7 @@ Custom report templates are now tied to their library and checked more strictly.
 - **Each library sees only its own templates.** A template uploaded before this
   version without a library recorded no longer appears anywhere. Re-upload it from
   the library that uses it. The steps below list those templates and remove them
-  with their files.
+  while keeping their files private.
 - **Template queries are restricted.** A query must be a single `SELECT` (or
   `WITH ... SELECT`) that reads only the library's own tables, unqualified by schema,
   and calls only common aggregate, window, text, number and date functions. It may
@@ -30,27 +30,18 @@ Templates in `global.report` whose `schema` is empty or `global`, or names a lib
 that no longer exists, can no longer be listed, filled or deleted from the
 application.
 
-**Do not delete these records with plain SQL while their files may still exist.**
-Their template files and generated PDFs stay in the `digital_media` table of the
-library they were uploaded in, and only these records keep those files off the
-public media link: a generated PDF can hold patron data, and media ids are
-sequential. Leaving the records in place is safe; they are hidden and keep their
-files private.
-
-To remove them properly, assign each template to its library, then delete it from
-that library's report page, which deletes its files as well.
+**Do not delete these records before running the first step below.** Their template
+files and generated PDFs stay in the `digital_media` tables. Before this version
+they were stored as `report.jrxml` and `report.pdf`, and only these records keep
+such files off the public media link: a generated PDF can hold patron data, and media
+ids are sequential. Leaving the records in place is safe; they are hidden and keep
+their files private.
 
 Back up the database first. Then list them:
 
 ```sql
 SELECT r.id, r.name, r.schema, r.digital_media_id,
-       (SELECT count(*) FROM global.report_fill f WHERE f.report_id = r.id) AS fills,
-       CASE
-           WHEN r.schema IS NULL OR btrim(r.schema) IN ('', 'global') THEN 'unknown library'
-           WHEN EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = r.schema)
-               THEN 'removed library, schema still in the database'
-           ELSE 'removed library, schema dropped'
-       END AS situation
+       (SELECT count(*) FROM global.report_fill f WHERE f.report_id = r.id) AS fills
 FROM global.report r
 WHERE r.schema IS NULL
    OR btrim(r.schema) IN ('', 'global')
@@ -58,85 +49,75 @@ WHERE r.schema IS NULL
 ORDER BY r.id;
 ```
 
-### Templates of an unknown library
+### 1. Make their files private
 
-Media ids are numbered per library, so the same id can exist in several libraries.
-Before this version, templates were stored as `report.jrxml` and PDFs as
-`report.pdf`. This block reports which library holds files with those names and ids
-for each template; it changes nothing:
+This block gives their files the names that keep report files private whether or not
+a record points at them. Media ids are numbered per library and these templates
+don't say which library they came from, so for templates of an unknown library it
+renames files with their ids and old names in every schema that has a
+`digital_media` table. That includes schemas of removed libraries still in the
+database, and PDFs stored in a library other than the template's. For templates of a
+removed library it renames only in that library's schema. Other files are left
+alone, and running it again changes nothing.
 
 ```sql
 DO $$
 DECLARE
-    r record;
     s record;
-    has_template boolean;
-    pdfs integer;
+    renamed integer;
 BEGIN
-    FOR r IN
-        SELECT id, name, digital_media_id,
-               (SELECT count(*) FROM global.report_fill f WHERE f.report_id = report.id) AS fills
-        FROM global.report
-        WHERE schema IS NULL OR btrim(schema) IN ('', 'global')
+    FOR s IN
+        SELECT n.nspname AS schema
+        FROM pg_namespace n
+        JOIN pg_class c ON c.relnamespace = n.oid
+        WHERE c.relname = 'digital_media' AND c.relkind = 'r'
     LOOP
-        FOR s IN SELECT schema FROM global.schemas LOOP
-            EXECUTE format(
-                'SELECT EXISTS (SELECT 1 FROM %I.digital_media
-                                WHERE id = $1 AND name = ''report.jrxml''),
-                        (SELECT count(*) FROM %I.digital_media d
-                         JOIN global.report_fill f ON f.digital_media_id = d.id
-                         WHERE f.report_id = $2 AND d.name = ''report.pdf'')',
-                s.schema, s.schema)
-            INTO has_template, pdfs
-            USING r.digital_media_id::integer, r.id;
+        EXECUTE format(
+            'WITH orphan AS (
+                 SELECT r.id, r.digital_media_id
+                 FROM global.report r
+                 WHERE (r.schema IS NULL OR btrim(r.schema) IN ('''', ''global'')
+                        OR (r.schema = %L
+                            AND r.schema NOT IN (SELECT schema FROM global.schemas)))
+             )
+             UPDATE %I.digital_media d
+             SET name = CASE d.name
+                            WHEN ''report.jrxml'' THEN ''biblivre-report-template.jrxml''
+                            ELSE ''biblivre-report-fill.pdf''
+                        END
+             WHERE (d.name = ''report.jrxml''
+                    AND d.id IN (SELECT digital_media_id FROM orphan))
+                OR (d.name = ''report.pdf''
+                    AND d.id IN (SELECT f.digital_media_id FROM global.report_fill f
+                                 JOIN orphan o ON o.id = f.report_id))',
+            s.schema, s.schema);
+        GET DIAGNOSTICS renamed = ROW_COUNT;
 
-            IF has_template OR pdfs > 0 THEN
-                RAISE NOTICE 'template % (%): library "%" holds its file: %, and % of its % PDFs',
-                    r.id, r.name, s.schema, has_template, pdfs, r.fills;
-            END IF;
-        END LOOP;
+        IF renamed > 0 THEN
+            RAISE NOTICE '%: % files made private', s.schema, renamed;
+        END IF;
     END LOOP;
 END $$;
 ```
 
-For each template, take the library that holds its file and its PDFs, assign the
-template to it, and check that one row was updated:
+An unrelated file uploaded as exactly `report.jrxml` or `report.pdf` whose id matches
+one of these templates or their PDFs is renamed too, and becomes private. The notices
+give a count per library if you want to check.
 
-```sql
-UPDATE global.report SET schema = 'library_schema' WHERE id = 123;
-```
+### 2. Delete the records
 
-Then open that library's report page, where the template now appears, and delete
-it. If no library holds its files, they are already gone and the record can be
-deleted: `DELETE FROM global.report WHERE id = 123;`.
-
-Assign a template only to the library the block names. Deleting it removes the
-media with its ids from that library, whatever they are.
-
-If the block names more than one library for the same template, the ids alone don't
-tell which one it came from. Compare the `created` column of those rows in each
-library's `digital_media` with when the template was uploaded and its reports
-generated, and assign it only once you are sure. If you can't tell, leave the record
-in place: while it exists, files with its ids and old names stay private in every
-library.
-
-### Templates of a removed library
-
-If the library's schema was dropped, its files went with it, and the records can be
-deleted. The transaction ends in `ROLLBACK`, so running it as is changes nothing:
-check the count it reports, then change `ROLLBACK` to `COMMIT` and run it again.
+The transaction ends in `ROLLBACK`, so running it as is changes nothing: check that
+the count matches the list above, then change `ROLLBACK` to `COMMIT` and run it again.
 
 ```sql
 BEGIN;
 
 DELETE FROM global.report r
-WHERE r.schema IS NOT NULL
-  AND btrim(r.schema) NOT IN ('', 'global')
-  AND r.schema NOT IN (SELECT s.schema FROM global.schemas s)
-  AND NOT EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = r.schema);
+WHERE r.schema IS NULL
+   OR btrim(r.schema) IN ('', 'global')
+   OR r.schema NOT IN (SELECT s.schema FROM global.schemas s);
 
 ROLLBACK; -- change to COMMIT once the count above is right
 ```
 
-If the schema is still in the database, its files are too: leave those records in
-place, so the files stay private if the library is added back.
+The files stay in place, private, and keep taking up space.
