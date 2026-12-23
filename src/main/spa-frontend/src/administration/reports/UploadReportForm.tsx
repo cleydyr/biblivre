@@ -12,6 +12,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui'
 import { useRef, useState } from 'react'
+import { FormattedMessage } from 'react-intl'
 
 import type { ComponentRef } from 'react'
 
@@ -58,7 +59,12 @@ const UploadReportForm = ({ onSubmit }: UploadReportFormProps) => {
       </EuiFormRow>
       <EuiFormRow>
         <EuiDescribedFormGroup
-          description='Faça upload de um relatório personalizado no formato .jrxml do JasperReports 7 (Jaspersoft Studio 7 ou mais recente). Arquivos do JasperReports 6 são convertidos automaticamente.'
+          description={
+            <FormattedMessage
+              defaultMessage='Faça upload de um relatório personalizado no formato .jrxml do JasperReports 7 (Jaspersoft Studio 7 ou mais recente). Arquivos do JasperReports 6 são convertidos automaticamente.'
+              id='app.reports.upload.description'
+            />
+          }
           title={
             <EuiTitle size='m'>
               <EuiText>Upload de relatório</EuiText>

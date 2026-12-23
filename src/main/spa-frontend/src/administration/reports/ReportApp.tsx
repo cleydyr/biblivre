@@ -14,6 +14,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui'
 import { Fragment, useCallback, useState } from 'react'
+import { FormattedMessage } from 'react-intl'
 
 import { useToasts } from '../../toasts/useToasts'
 
@@ -112,11 +113,18 @@ export default function ReportApp() {
 
   const [isDownloading, setIsDownloading] = useState(false)
 
+  const [downloadError, setDownloadError] = useState<string | undefined>(
+    undefined,
+  )
+
   const handleDownloadReportFill = useCallback((fill: ReportFill) => {
     setIsDownloading(true)
+    setDownloadError(undefined)
     downloadReportFill(fill)
       .catch((error: unknown) =>
-        getRestApiErrorMessage(error).then((message) => setFillError(message)),
+        getRestApiErrorMessage(error).then((message) =>
+          setDownloadError(message),
+        ),
       )
       .finally(() => setIsDownloading(false))
   }, [])
@@ -175,6 +183,7 @@ export default function ReportApp() {
     useFillReportMutation({
       onSuccess: (fill: ReportFill) => {
         setFillError(undefined)
+        setDownloadError(undefined)
         setReportFill(fill)
         showToast(toastsById['report-filled'])
       },
@@ -193,19 +202,37 @@ export default function ReportApp() {
   const downloadReportFillBanner = screen === 'fill' && reportFill && (
     <EuiCallOut
       announceOnMount
+      color={downloadError ? 'danger' : 'primary'}
       text={
-        <p>
-          O relatório foi gerado com sucesso.{' '}
-          <EuiButtonEmpty
-            flush='left'
-            iconType='download'
-            isLoading={isDownloading}
-            size='s'
-            onClick={() => handleDownloadReportFill(reportFill)}
-          >
-            Baixar o relatório gerado
-          </EuiButtonEmpty>
-        </p>
+        <Fragment>
+          <p>
+            <FormattedMessage
+              defaultMessage='O relatório foi gerado com sucesso.'
+              id='app.reports.fill.download.ready'
+            />{' '}
+            <EuiButtonEmpty
+              flush='left'
+              iconType='download'
+              isLoading={isDownloading}
+              size='s'
+              onClick={() => handleDownloadReportFill(reportFill)}
+            >
+              <FormattedMessage
+                defaultMessage='Baixar o relatório gerado'
+                id='app.reports.fill.download.button'
+              />
+            </EuiButtonEmpty>
+          </p>
+          {downloadError && (
+            <p>
+              <FormattedMessage
+                defaultMessage='Não foi possível baixar o relatório: {message}'
+                id='app.reports.fill.download.error'
+                values={{ message: downloadError }}
+              />
+            </p>
+          )}
+        </Fragment>
       }
     />
   )
@@ -222,6 +249,7 @@ export default function ReportApp() {
             setReportTemplateToFill(undefined)
             setReportFill(undefined)
             setFillError(undefined)
+            setDownloadError(undefined)
           }}
         >
           <EuiFlyoutHeader hasBorder>
