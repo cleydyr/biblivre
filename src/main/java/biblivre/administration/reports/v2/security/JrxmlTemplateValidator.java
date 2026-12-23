@@ -69,9 +69,7 @@ import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
-import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
 
 /**
  * Checks an uploaded JRXML template (JasperReports 7 format) before Jasper compiles or fills it.
@@ -297,10 +295,8 @@ public class JrxmlTemplateValidator {
             checkExpression(element.getTextContent(), parameters);
         }
 
-        NodeList children = element.getChildNodes();
-
-        for (int i = 0; i < children.getLength(); i++) {
-            if (children.item(i) instanceof Element child) {
+        for (Node node : SecureXml.nodes(element.getChildNodes())) {
+            if (node instanceof Element child) {
                 checkElement(child, parameters);
             }
         }
@@ -318,10 +314,7 @@ public class JrxmlTemplateValidator {
     }
 
     private static void checkAttributes(Element element) throws ReportException {
-        NamedNodeMap attributes = element.getAttributes();
-
-        for (int i = 0; i < attributes.getLength(); i++) {
-            Node attribute = attributes.item(i);
+        for (Node attribute : SecureXml.nodes(element.getAttributes())) {
             String attributeName = localName(attribute);
             String value = attribute.getNodeValue();
 
@@ -793,10 +786,8 @@ public class JrxmlTemplateValidator {
     private static Set<String> declaredParameters(Document document) throws ReportException {
         Set<String> names = new HashSet<>();
 
-        NodeList all = document.getElementsByTagNameNS("*", "parameter");
-
-        for (int i = 0; i < all.getLength(); i++) {
-            Element parameter = (Element) all.item(i);
+        for (Node node : SecureXml.nodes(document.getElementsByTagNameNS("*", "parameter"))) {
+            Element parameter = (Element) node;
             String name = parameter.getAttribute("name");
 
             if (SYSTEM_PARAMETERS.contains(name)) {

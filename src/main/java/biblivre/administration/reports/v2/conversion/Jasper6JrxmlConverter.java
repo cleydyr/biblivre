@@ -18,9 +18,7 @@ import org.springframework.stereotype.Component;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
-import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
 
 /**
  * Rewrites a JRXML template from the JasperReports 6 format into the JasperReports 7 format.
@@ -132,11 +130,9 @@ public class Jasper6JrxmlConverter {
             throws XMLStreamException {
         List<Node> children = new ArrayList<>();
         boolean hasElements = false;
-        NodeList nodes = element.getChildNodes();
-
-        for (int i = 0; i < nodes.getLength(); i++) {
-            children.add(nodes.item(i));
-            hasElements |= nodes.item(i) instanceof Element;
+        for (Node node : SecureXml.nodes(element.getChildNodes())) {
+            children.add(node);
+            hasElements |= node instanceof Element;
         }
 
         if (children.isEmpty()) {
@@ -149,11 +145,7 @@ public class Jasper6JrxmlConverter {
             writer.writeAttribute("kind", element.getAttribute("kind"));
         }
 
-        NamedNodeMap attributes = element.getAttributes();
-
-        for (int i = 0; i < attributes.getLength(); i++) {
-            Node attribute = attributes.item(i);
-
+        for (Node attribute : SecureXml.nodes(element.getAttributes())) {
             if (!"kind".equals(attribute.getNodeName())) {
                 writer.writeAttribute(attribute.getNodeName(), attribute.getNodeValue());
             }
@@ -1415,11 +1407,7 @@ public class Jasper6JrxmlConverter {
 
             List<Element> children() throws ReportException {
                 List<Element> children = new ArrayList<>();
-                NodeList nodes = element.getChildNodes();
-
-                for (int i = 0; i < nodes.getLength(); i++) {
-                    Node node = nodes.item(i);
-
+                for (Node node : SecureXml.nodes(element.getChildNodes())) {
                     if (node instanceof Element child) {
                         if (!JASPER6_NAMESPACE.equals(child.getNamespaceURI())) {
                             throw refused(child);
@@ -1455,10 +1443,8 @@ public class Jasper6JrxmlConverter {
              * element text when it loads a template.
              */
             String text() throws ReportException {
-                NodeList nodes = element.getChildNodes();
-
-                for (int i = 0; i < nodes.getLength(); i++) {
-                    if (nodes.item(i) instanceof Element child) {
+                for (Node node : SecureXml.nodes(element.getChildNodes())) {
+                    if (node instanceof Element child) {
                         throw refused(child);
                     }
                 }
@@ -1472,10 +1458,8 @@ public class Jasper6JrxmlConverter {
             }
 
             void checkAttributes() throws ReportException {
-                NamedNodeMap attributes = element.getAttributes();
-
-                for (int i = 0; i < attributes.getLength(); i++) {
-                    Attr attribute = (Attr) attributes.item(i);
+                for (Node node : SecureXml.nodes(element.getAttributes())) {
+                    Attr attribute = (Attr) node;
                     String namespace = attribute.getNamespaceURI();
 
                     if (XMLConstants.XMLNS_ATTRIBUTE_NS_URI.equals(namespace)
