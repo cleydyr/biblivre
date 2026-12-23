@@ -1,7 +1,6 @@
 package biblivre.administration.reports.v2.persistence;
 
 import biblivre.core.AbstractDAO;
-import biblivre.core.SchemaThreadLocal;
 import biblivre.core.exceptions.DAOException;
 import biblivre.digitalmedia.RestrictedMediaRegistry;
 import java.sql.Connection;
@@ -17,11 +16,10 @@ import org.springframework.stereotype.Repository;
  * are saved, whether or not a report or fill record points at them: a PDF whose fill could not be
  * recorded, or whose template was deleted meanwhile, stays private.
  *
- * <p>Templates and PDFs stored before the reserved names, under their old names, are private while
- * a report or fill record points at them. Records without a proper library (from before uploads
- * required one) count as belonging to every library, so their media stay private wherever they were
- * stored. Media under any other name are never restricted, even when their id matches such a record
- * from another library.
+ * <p>Templates and PDFs stored before the reserved names are renamed to them by an update. Any left
+ * under their old names are private while any report or fill record points at their id, whatever
+ * library the record names: before reports were scoped to libraries, a report could be filled from
+ * any library, so its PDF may sit in another one. Media under any other name are never restricted.
  */
 @Repository
 public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaRegistry {
@@ -38,9 +36,6 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
     /** Name generated report PDFs had before {@link #FILL_FILE_NAME}. */
     public static final String LEGACY_FILL_FILE_NAME = "report.pdf";
 
-    private static final String LIBRARY_MATCHES =
-            "(r.schema = ? OR r.schema IS NULL OR r.schema IN ('', 'global'))";
-
     /*
      * Also restricted once no media with this id holds the old name any more: deleting a report
      * renames its legacy media to the reserved names in the transaction that deletes its records,
@@ -51,17 +46,11 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
             " OR NOT EXISTS (SELECT 1 FROM digital_media d WHERE d.id = ? AND d.name = ?)";
 
     private static final String TEMPLATE_RECORD_QUERY =
-            "SELECT EXISTS (SELECT 1 FROM global.report r WHERE r.digital_media_id = ? AND "
-                    + LIBRARY_MATCHES
-                    + ")"
+            "SELECT EXISTS (SELECT 1 FROM global.report r WHERE r.digital_media_id = ?)"
                     + MEDIA_GONE;
 
     private static final String FILL_RECORD_QUERY =
-            "SELECT EXISTS (SELECT 1 FROM global.report_fill f"
-                    + " JOIN global.report r ON r.id = f.report_id"
-                    + " WHERE f.digital_media_id = ? AND "
-                    + LIBRARY_MATCHES
-                    + ")"
+            "SELECT EXISTS (SELECT 1 FROM global.report_fill f WHERE f.digital_media_id = ?)"
                     + MEDIA_GONE;
 
     @Override
@@ -83,9 +72,8 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
         try (Connection connection = datasource.getConnection();
                 PreparedStatement pst = connection.prepareStatement(query)) {
             pst.setInt(1, mediaId);
-            pst.setString(2, SchemaThreadLocal.get());
-            pst.setInt(3, mediaId);
-            pst.setString(4, name);
+            pst.setInt(2, mediaId);
+            pst.setString(3, name);
 
             try (ResultSet rs = pst.executeQuery()) {
                 return rs.next() && rs.getBoolean(1);

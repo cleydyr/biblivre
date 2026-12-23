@@ -51,14 +51,14 @@ ORDER BY r.id;
 
 ### 1. Make their files private
 
-This block gives their files the names that keep report files private whether or not
-a record points at them. Media ids are numbered per library and these templates
-don't say which library they came from, so for templates of an unknown library it
-renames files with their ids and old names in every schema that has a
-`digital_media` table. That includes schemas of removed libraries still in the
-database, and PDFs stored in a library other than the template's. For templates of a
-removed library it renames only in that library's schema. Other files are left
-alone, and running it again changes nothing.
+The upgrade renames report files stored under the old names to names that keep them
+private whether or not a record points at them, in every current library. It
+matches each library's files against every report and fill, because before this
+version a report could be generated from any library, so its PDFs may be in another
+one. Libraries that were removed but whose schema is still in the database are not
+updated, so run this block, which does the same in every schema that has a
+`digital_media` table. Other files are left alone, and running it again changes
+nothing.
 
 ```sql
 DO $$
@@ -73,24 +73,16 @@ BEGIN
         WHERE c.relname = 'digital_media' AND c.relkind = 'r'
     LOOP
         EXECUTE format(
-            'WITH orphan AS (
-                 SELECT r.id, r.digital_media_id
-                 FROM global.report r
-                 WHERE (r.schema IS NULL OR btrim(r.schema) IN ('''', ''global'')
-                        OR (r.schema = %L
-                            AND r.schema NOT IN (SELECT schema FROM global.schemas)))
-             )
-             UPDATE %I.digital_media d
-             SET name = CASE d.name
+            'UPDATE %I.digital_media
+             SET name = CASE name
                             WHEN ''report.jrxml'' THEN ''biblivre-report-template.jrxml''
                             ELSE ''biblivre-report-fill.pdf''
                         END
-             WHERE (d.name = ''report.jrxml''
-                    AND d.id IN (SELECT digital_media_id FROM orphan))
-                OR (d.name = ''report.pdf''
-                    AND d.id IN (SELECT f.digital_media_id FROM global.report_fill f
-                                 JOIN orphan o ON o.id = f.report_id))',
-            s.schema, s.schema);
+             WHERE (name = ''report.jrxml''
+                    AND id IN (SELECT digital_media_id FROM global.report))
+                OR (name = ''report.pdf''
+                    AND id IN (SELECT digital_media_id FROM global.report_fill))',
+            s.schema);
         GET DIAGNOSTICS renamed = ROW_COUNT;
 
         IF renamed > 0 THEN
@@ -101,8 +93,7 @@ END $$;
 ```
 
 An unrelated file uploaded as exactly `report.jrxml` or `report.pdf` whose id matches
-one of these templates or their PDFs is renamed too, and becomes private. The notices
-give a count per library if you want to check.
+a report or a generated PDF is renamed too, and becomes private.
 
 ### 2. Delete the records
 
