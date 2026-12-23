@@ -1,6 +1,11 @@
 package biblivre.administration.reports.v2.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
@@ -14,6 +19,7 @@ import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
+import biblivre.digitalmedia.DirectMediaStore;
 import com.lowagie.text.pdf.PdfReader;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
@@ -523,5 +529,43 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                                         templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME),
                                 null)
                         .isEmpty());
+    }
+
+    @Test
+    void aDirectDownloadOverlappingALegacyReportDeletionSignsNothing() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload("SELECT 'a' AS valor");
+        ReportFill fill = reportFillService.createReportFill(report.getId(), Map.of());
+        int fillMediaId = fill.getDigitalMediaId();
+
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    "UPDATE single.digital_media SET name = 'report.pdf' WHERE id = "
+                            + fillMediaId);
+        }
+
+        // The download reads the media under its old name; the deletion commits before the
+        // download asks whether that media is restricted.
+        DigitalMediaBO directDownloads = new DigitalMediaBO();
+        DirectMediaStore store = mock(DirectMediaStore.class);
+        directDownloads.setDigitalMediaDAO(digitalMediaDAO);
+        directDownloads.setDirectMediaStore(store);
+        directDownloads.setRestrictedMediaRegistry(
+                (mediaId, name) -> {
+                    reportRepository.deleteById(report.getId());
+
+                    return reportMediaRegistry.isRestricted(mediaId, name);
+                });
+
+        assertTrue(
+                directDownloads
+                        .resolveDownload(
+                                DigitalMediaEncodingUtil.getEncodedId(
+                                        fillMediaId, ReportMediaRegistry.LEGACY_FILL_FILE_NAME),
+                                null)
+                        .isEmpty());
+        verify(store, never()).presignDownload(any(), anyString(), anyString());
     }
 }
