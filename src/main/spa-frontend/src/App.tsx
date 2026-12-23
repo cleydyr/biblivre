@@ -3,6 +3,7 @@ import { useIntl } from 'react-intl'
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import ReportApp from './administration/reports/ReportApp'
+import { useAuthSession } from './api-helpers/login/hooks'
 import { ACTIONS } from './api-helpers/menu/constants'
 import CatalogingBibliographicPage from './cataloging/CatalogingBibliographicPage'
 import CirculationLendingPage from './circulation/lending'
@@ -18,6 +19,7 @@ import {
   useAreFeatureFlagsLoading,
 } from './config/features'
 import useDocumentTitle from './hooks/useDocumentTitle'
+import ChangePasswordPage from './login/ChangePasswordPage'
 import LoginPage from './login/LoginPage'
 import BibliographicRecordPage from './open_record/BibliographicRecordPage'
 import BibliographicSearchPage from './search/BibliographicSearchPage'
@@ -37,6 +39,10 @@ interface AppProps {
 const App = ({ isDarkMode, setIsDarkMode }: AppProps) => {
   const { euiTheme } = useEuiTheme()
 
+  const { data: session } = useAuthSession()
+  const mustChangePassword =
+    session?.logged === true && session.password_change_required
+
   return (
     // Each page renders its own `<main>`, so this wrapper must not be one.
     <EuiPageTemplate
@@ -48,15 +54,23 @@ const App = ({ isDarkMode, setIsDarkMode }: AppProps) => {
         <AppSideNavigation />
       </EuiPageTemplate.Sidebar>
       <AppHeader isDarkMode={isDarkMode} setIsDarkMode={setIsDarkMode} />
-      <Routes>
-        <Route path='/spa'>
-          <Route index element={<Navigate replace to='/spa/search' />} />
-          {appRoutes.map((route) => (
-            <Route key={route.path} element={route.element} path={route.path} />
-          ))}
-        </Route>
-        <Route element={<PageNotFound />} path='*' />
-      </Routes>
+      {mustChangePassword ? (
+        <ChangePasswordPage />
+      ) : (
+        <Routes>
+          <Route path='/spa'>
+            <Route index element={<Navigate replace to='/spa/search' />} />
+            {appRoutes.map((route) => (
+              <Route
+                key={route.path}
+                element={route.element}
+                path={route.path}
+              />
+            ))}
+          </Route>
+          <Route element={<PageNotFound />} path='*' />
+        </Routes>
+      )}
     </EuiPageTemplate>
   )
 }

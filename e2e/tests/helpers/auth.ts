@@ -1,14 +1,14 @@
 import { expect, type Page } from '@playwright/test'
 
-const DEFAULT_USERNAME = process.env.BIBLIVRE_USERNAME ?? 'admin'
-const DEFAULT_PASSWORD = process.env.BIBLIVRE_PASSWORD ?? 'abracadabra'
+import { PASSWORD, USERNAME } from './credentials'
+
 const SCHEMA_STORAGE_KEY = 'biblivre.selectedSchema'
 
 export async function login(page: Page): Promise<void> {
   await page.goto('/spa/login')
 
-  await page.getByRole('textbox', { name: 'Usuário' }).fill(DEFAULT_USERNAME)
-  await page.locator('input[name="password"]').fill(DEFAULT_PASSWORD)
+  await page.getByRole('textbox', { name: 'Usuário' }).fill(USERNAME)
+  await page.locator('input[name="password"]').fill(PASSWORD)
   await page
     .getByRole('button', { name: 'Entrar', exact: true })
     .click()

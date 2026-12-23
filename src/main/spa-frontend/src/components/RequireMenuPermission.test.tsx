@@ -82,6 +82,7 @@ describe('RequireMenuPermission', () => {
       success: true,
       logged: true,
       username: 'leitor',
+      password_change_required: false,
     })
     renderPage()
 

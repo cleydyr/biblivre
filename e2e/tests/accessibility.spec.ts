@@ -96,6 +96,25 @@ test.describe('Accessibility', () => {
     )
   })
 
+  test('page to replace the shipped password', async ({ page }) => {
+    // The global setup already replaced it, so only the session answer is faked.
+    await page.route('/', (route) =>
+      route.request().postData()?.includes('action=session')
+        ? route.fulfill({
+            json: {
+              success: true,
+              logged: true,
+              username: 'admin',
+              password_change_required: true,
+            },
+          })
+        : route.fallback(),
+    )
+
+    await page.goto('/spa/search')
+    await expectAccessiblePage(page, 'Escolha uma nova senha')
+  })
+
   test('refused page explains why and offers to sign in', async ({ page }) => {
     await page.goto('/spa/circulation_user')
     await expectAccessiblePage(page, 'Acesso não permitido')
