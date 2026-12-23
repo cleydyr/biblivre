@@ -16,14 +16,27 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.sql.Statement;
+import java.text.AttributedCharacterIterator.Attribute;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.*;
+import net.sf.jasperreports.engine.util.JRTextAttribute;
+import net.sf.jasperreports.export.SimpleExporterInput;
+import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
+import net.sf.jasperreports.pdf.JRPdfExporter;
+import net.sf.jasperreports.pdf.common.FontRecipient;
+import net.sf.jasperreports.repo.RepositoryContext;
+import net.sf.jasperreports.repo.RepositoryService;
+import net.sf.jasperreports.repo.Resource;
+import net.sf.jasperreports.repo.ResourceInfo;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -183,7 +196,7 @@ public class ReportFillService {
     private byte[] fillReadOnly(
             net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
             throws ReportException {
-        SimpleJasperReportsContext context = new SimpleJasperReportsContext();
+        SimpleJasperReportsContext context = new NoResourcesContext();
         context.setProperty(
                 "net.sf.jasperreports.jdbc.query.timeout", String.valueOf(QUERY_TIMEOUT_SECONDS));
 
@@ -208,7 +221,10 @@ public class ReportFillService {
 
                 BoundedOutputStream pdf = new BoundedOutputStream(maxPdfBytes);
 
-                JasperExportManager.getInstance(context).exportToPdfStream(jasperPrint, pdf);
+                JRPdfExporter exporter = new BuiltInFontsPdfExporter(context);
+                exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
+                exporter.setExporterOutput(new SimpleOutputStreamExporterOutput(pdf));
+                exporter.exportReport();
 
                 return pdf.toByteArray();
             } finally {
@@ -245,6 +261,101 @@ public class ReportFillService {
         log.warn("Report fill failed", e);
 
         return new ReportException(FAILURE_MESSAGE, e);
+    }
+
+    /** The fonts every PDF reader has, which the exporter loads without reading any file. */
+    private static final Set<String> BUILT_IN_PDF_FONTS =
+            Set.of(
+                    "Courier",
+                    "Courier-Bold",
+                    "Courier-BoldOblique",
+                    "Courier-Oblique",
+                    "Helvetica",
+                    "Helvetica-Bold",
+                    "Helvetica-BoldOblique",
+                    "Helvetica-Oblique",
+                    "Symbol",
+                    "Times-Roman",
+                    "Times-Bold",
+                    "Times-BoldItalic",
+                    "Times-Italic",
+                    "ZapfDingbats");
+
+    /**
+     * Exports to PDF using only the built-in PDF fonts. The PDF font name of a text run can come
+     * from the data, through {@code <style pdfFontName="...">} in a field shown as styled text, and
+     * the PDF library opens any file or URL it names. Other names are dropped, so the default font
+     * is used.
+     */
+    private static final class BuiltInFontsPdfExporter extends JRPdfExporter {
+        BuiltInFontsPdfExporter(JasperReportsContext context) {
+            super(context);
+        }
+
+        @Override
+        protected void setFont(
+                Map<Attribute, Object> attributes,
+                Locale locale,
+                boolean setFontLines,
+                FontRecipient recipient) {
+            Object pdfFontName = attributes.get(JRTextAttribute.PDF_FONT_NAME);
+
+            if (pdfFontName != null && !BUILT_IN_PDF_FONTS.contains(pdfFontName)) {
+                Map<Attribute, Object> builtIn = new HashMap<>(attributes);
+                builtIn.remove(JRTextAttribute.PDF_FONT_NAME);
+
+                super.setFont(builtIn, locale, setFontLines, recipient);
+            } else {
+                super.setFont(attributes, locale, setFontLines, recipient);
+            }
+        }
+    }
+
+    /**
+     * A Jasper context whose repository finds nothing, so neither the fill nor the PDF export can
+     * load a file, URL or classpath resource by name. Names can come from the data as well as from
+     * the template: a field shown as styled text can carry {@code <style pdfFontName="...">}, which
+     * the exporter would otherwise fetch.
+     */
+    private static final class NoResourcesContext extends SimpleJasperReportsContext {
+        private static final RepositoryService NO_RESOURCES =
+                new RepositoryService() {
+                    @Override
+                    public Resource getResource(String uri) {
+                        return null;
+                    }
+
+                    @Override
+                    public void saveResource(String uri, Resource resource) {
+                        throw new UnsupportedOperationException("Reports save no resources");
+                    }
+
+                    @Override
+                    public <K extends Resource> K getResource(String uri, Class<K> resourceType) {
+                        return null;
+                    }
+
+                    @Override
+                    public <K extends Resource> K getResource(
+                            RepositoryContext context, String uri, Class<K> resourceType) {
+                        return null;
+                    }
+
+                    @Override
+                    public ResourceInfo getResourceInfo(
+                            RepositoryContext context, String location) {
+                        return null;
+                    }
+                };
+
+        @Override
+        public <T> List<T> getExtensions(Class<T> extensionType) {
+            if (RepositoryService.class.equals(extensionType)) {
+                return List.of(extensionType.cast(NO_RESOURCES));
+            }
+
+            return super.getExtensions(extensionType);
+        }
     }
 
     /** Collects bytes in memory and fails once more than {@code limit} are written. */

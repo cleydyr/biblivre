@@ -13,7 +13,9 @@ import biblivre.core.SchemaThreadLocal;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
+import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -23,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
@@ -289,5 +292,41 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         }
 
         fail("The slow fills did not start");
+    }
+
+    @Test
+    void fill_loadsNoFontNamedInStyledText() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        AtomicInteger requests = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(
+                "/",
+                exchange -> {
+                    requests.incrementAndGet();
+                    exchange.sendResponseHeaders(404, -1);
+                    exchange.close();
+                });
+        server.start();
+
+        try {
+            String location = "http://127.0.0.1:" + server.getAddress().getPort() + "/font.ttf";
+            // The styled text comes from the data, as a catalog field could.
+            String jrxml =
+                    template("SELECT '<style pdfFontName=\"" + location + "\">x</style>' AS valor")
+                            .replace(
+                                    "<element kind=\"textField\"",
+                                    "<element kind=\"textField\" markup=\"styled\"");
+
+            JasperReport jasperReport =
+                    JasperCompileManager.compileReport(
+                            new ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8)));
+
+            // The named font is dropped: the PDF is generated with the default font.
+            assertTrue(reportFillService.fill(jasperReport, Map.of()).length > 0);
+            assertEquals(0, requests.get());
+        } finally {
+            server.stop(0);
+        }
     }
 }
