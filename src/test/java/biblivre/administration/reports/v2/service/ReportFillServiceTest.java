@@ -19,7 +19,9 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -429,5 +431,35 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
 
         // Other media, under any other name, stay public.
         assertFalse(reportMediaRegistry.isRestricted(orphan, "capa.pdf"));
+    }
+
+    @Test
+    void legacyReportMediaArePrivateOnlyUnderTheirOldNames() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        // Records from before uploads required a library, pointing at media 9001 and 9002.
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    "INSERT INTO global.report (id, name, description, schema, digital_media_id)"
+                            + " VALUES (9000, 'Legado', '', NULL, 9001)");
+            statement.executeUpdate(
+                    "INSERT INTO global.report_fill (report_id, digital_media_id)"
+                            + " VALUES (9000, 9002)");
+        }
+
+        assertTrue(
+                reportMediaRegistry.isRestricted(
+                        9001, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME));
+        assertTrue(
+                reportMediaRegistry.isRestricted(9002, ReportMediaRegistry.LEGACY_FILL_FILE_NAME));
+
+        // Media of another library with the same ids, under other names, stay public.
+        assertFalse(reportMediaRegistry.isRestricted(9001, "capa.jpg"));
+        assertFalse(reportMediaRegistry.isRestricted(9002, "catalogo.pdf"));
+
+        // An old name alone restricts nothing without a record.
+        assertFalse(
+                reportMediaRegistry.isRestricted(9003, ReportMediaRegistry.LEGACY_FILL_FILE_NAME));
     }
 }

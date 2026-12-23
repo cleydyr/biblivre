@@ -17,9 +17,11 @@ import org.springframework.stereotype.Repository;
  * are saved, whether or not a report or fill record points at them: a PDF whose fill could not be
  * recorded, or whose template was deleted meanwhile, stays private.
  *
- * <p>Media stored before the reserved names are private while a report or fill record points at
- * them. Records without a proper library (from before uploads required one) count as belonging to
- * every library, so their media stay private wherever they were stored.
+ * <p>Templates and PDFs stored before the reserved names, under their old names, are private while
+ * a report or fill record points at them. Records without a proper library (from before uploads
+ * required one) count as belonging to every library, so their media stay private wherever they were
+ * stored. Media under any other name are never restricted, even when their id matches such a record
+ * from another library.
  */
 @Repository
 public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaRegistry {
@@ -30,8 +32,26 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
     /** Name of the media that holds a generated report PDF. */
     public static final String FILL_FILE_NAME = "biblivre-report-fill.pdf";
 
+    /** Name report templates had before {@link #TEMPLATE_FILE_NAME}. */
+    public static final String LEGACY_TEMPLATE_FILE_NAME = "report.jrxml";
+
     /** Name generated report PDFs had before {@link #FILL_FILE_NAME}. */
     public static final String LEGACY_FILL_FILE_NAME = "report.pdf";
+
+    private static final String LIBRARY_MATCHES =
+            "(r.schema = ? OR r.schema IS NULL OR r.schema IN ('', 'global'))";
+
+    private static final String TEMPLATE_RECORD_QUERY =
+            "SELECT EXISTS (SELECT 1 FROM global.report r WHERE r.digital_media_id = ? AND "
+                    + LIBRARY_MATCHES
+                    + ")";
+
+    private static final String FILL_RECORD_QUERY =
+            "SELECT EXISTS (SELECT 1 FROM global.report_fill f"
+                    + " JOIN global.report r ON r.id = f.report_id"
+                    + " WHERE f.digital_media_id = ? AND "
+                    + LIBRARY_MATCHES
+                    + ")";
 
     @Override
     public boolean isRestricted(int mediaId, String name) {
@@ -39,29 +59,20 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
             return true;
         }
 
-        String schema = SchemaThreadLocal.get();
+        String query;
+
+        if (LEGACY_TEMPLATE_FILE_NAME.equals(name)) {
+            query = TEMPLATE_RECORD_QUERY;
+        } else if (LEGACY_FILL_FILE_NAME.equals(name)) {
+            query = FILL_RECORD_QUERY;
+        } else {
+            return false;
+        }
 
         try (Connection connection = datasource.getConnection();
-                PreparedStatement pst =
-                        connection.prepareStatement(
-                                """
-                                SELECT EXISTS (
-                                    SELECT 1 FROM global.report r
-                                    WHERE r.digital_media_id = ?
-                                      AND (r.schema = ? OR r.schema IS NULL
-                                           OR r.schema IN ('', 'global'))
-                                ) OR EXISTS (
-                                    SELECT 1 FROM global.report_fill f
-                                    JOIN global.report r ON r.id = f.report_id
-                                    WHERE f.digital_media_id = ?
-                                      AND (r.schema = ? OR r.schema IS NULL
-                                           OR r.schema IN ('', 'global'))
-                                )
-                                """)) {
+                PreparedStatement pst = connection.prepareStatement(query)) {
             pst.setInt(1, mediaId);
-            pst.setString(2, schema);
-            pst.setInt(3, mediaId);
-            pst.setString(4, schema);
+            pst.setString(2, SchemaThreadLocal.get());
 
             try (ResultSet rs = pst.executeQuery()) {
                 return rs.next() && rs.getBoolean(1);
