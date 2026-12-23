@@ -1443,18 +1443,23 @@ public class Jasper6JrxmlConverter {
              * element text when it loads a template.
              */
             String text() throws ReportException {
-                for (Node node : SecureXml.nodes(element.getChildNodes())) {
-                    if (node instanceof Element child) {
-                        throw refused(child);
-                    }
-                }
+                noChildElements();
 
                 return element.getTextContent().strip();
             }
 
             String rawText() throws ReportException {
-                String text = text();
+                noChildElements();
+
                 return element.getTextContent();
+            }
+
+            private void noChildElements() throws ReportException {
+                for (Node node : SecureXml.nodes(element.getChildNodes())) {
+                    if (node instanceof Element child) {
+                        throw refused(child);
+                    }
+                }
             }
 
             void checkAttributes() throws ReportException {

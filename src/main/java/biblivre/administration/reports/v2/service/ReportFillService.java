@@ -190,9 +190,7 @@ public class ReportFillService {
      * <p>Failures carry a message safe to show the user; database and Jasper details are only
      * logged.
      */
-    byte[] fill(
-            net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
-            throws ReportException {
+    byte[] fill(JasperReport jasperReport, Map<String, Object> parameters) throws ReportException {
         return withFillPermits(() -> fillReadOnly(jasperReport, parameters));
     }
 
@@ -231,8 +229,7 @@ public class ReportFillService {
         }
     }
 
-    private byte[] fillReadOnly(
-            net.sf.jasperreports.engine.JasperReport jasperReport, Map<String, Object> parameters)
+    private byte[] fillReadOnly(JasperReport jasperReport, Map<String, Object> parameters)
             throws ReportException {
         SimpleJasperReportsContext context = new NoResourcesContext();
         context.setProperty(

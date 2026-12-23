@@ -288,10 +288,7 @@ public class JrxmlTemplateValidator {
 
         if ("query".equals(name)) {
             checkQuery(element.getAttribute("language"), element.getTextContent(), parameters);
-        } else if ("connectionExpression".equals(name)
-                && REPORT_CONNECTION_EXPRESSION.equals(element.getTextContent().strip())) {
-            // Hands the report's own (read-only) connection to a dataset run; nothing else.
-        } else if (isExpression(name)) {
+        } else if (isExpression(name) && !isReportConnection(name, element)) {
             checkExpression(element.getTextContent(), parameters);
         }
 
@@ -354,6 +351,12 @@ public class JrxmlTemplateValidator {
                 throw invalid("a propriedade \"" + propertyName + "\" não é permitida.");
             }
         }
+    }
+
+    /** A dataset run handed the report's own (read-only) connection, and nothing else. */
+    private static boolean isReportConnection(String name, Element element) {
+        return "connectionExpression".equals(name)
+                && REPORT_CONNECTION_EXPRESSION.equals(element.getTextContent().strip());
     }
 
     private static boolean isExpression(String elementName) {
