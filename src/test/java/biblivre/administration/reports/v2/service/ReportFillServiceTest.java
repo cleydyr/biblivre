@@ -13,6 +13,7 @@ import biblivre.core.SchemaThreadLocal;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
+import com.lowagie.text.pdf.PdfReader;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.net.InetSocketAddress;
@@ -328,5 +329,64 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void fill_limitsTheRowsOfSubDatasetQueries() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        String jrxml =
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <jasperReport name="crosstab" whenNoDataType="AllSectionsNoDetail" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
+                    <dataset name="sub">
+                        <query language="sql"><![CDATA[SELECT 'a' AS k, 1 AS n FROM generate_series(1, %d)]]></query>
+                        <field name="k" class="java.lang.String"/>
+                        <field name="n" class="java.lang.Integer"/>
+                    </dataset>
+                    <summary height="50">
+                        <element kind="crosstab" x="0" y="0" width="200" height="50">
+                            <dataset>
+                                <datasetRun subDataset="sub">
+                                    <connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+                                </datasetRun>
+                            </dataset>
+                            <rowGroup name="k" width="50">
+                                <bucket class="java.lang.String">
+                                    <expression><![CDATA[$F{k}]]></expression>
+                                </bucket>
+                            </rowGroup>
+                            <columnGroup name="c" height="20">
+                                <bucket class="java.lang.String">
+                                    <expression><![CDATA[$F{k}]]></expression>
+                                </bucket>
+                            </columnGroup>
+                            <measure name="total" calculation="Sum" class="java.lang.Integer">
+                                <expression><![CDATA[$F{n}]]></expression>
+                            </measure>
+                            <cell width="100" height="20">
+                                <contents>
+                                    <element kind="textField" x="0" y="0" width="100" height="20">
+                                        <expression><![CDATA["total=" + $V{total}]]></expression>
+                                    </element>
+                                </contents>
+                            </cell>
+                        </element>
+                    </summary>
+                </jasperReport>
+                """
+                        .formatted(ReportFillService.MAX_RECORDS * 2);
+
+        JasperReport jasperReport =
+                JasperCompileManager.compileReport(
+                        new ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8)));
+
+        byte[] pdf = reportFillService.fill(jasperReport, Map.of());
+
+        // Jasper writes the built-in font's text as plain strings in the page content.
+        String content =
+                new String(new PdfReader(pdf).getPageContent(1), StandardCharsets.ISO_8859_1);
+
+        assertTrue(content.contains("total=" + ReportFillService.MAX_RECORDS + ")"), content);
     }
 }

@@ -12,6 +12,8 @@ import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
@@ -217,7 +219,7 @@ public class ReportFillService {
 
                 JasperPrint jasperPrint =
                         JasperFillManager.getInstance(context)
-                                .fill(jasperReport, fillParameters, connection);
+                                .fill(jasperReport, fillParameters, limitRows(connection));
 
                 BoundedOutputStream pdf = new BoundedOutputStream(maxPdfBytes);
 
@@ -234,6 +236,33 @@ public class ReportFillService {
         } catch (JRException | SQLException | RuntimeException e) {
             throw failure(e);
         }
+    }
+
+    /**
+     * Wraps a connection so that every statement it creates returns at most {@link #MAX_RECORDS}
+     * rows. Jasper applies {@code REPORT_MAX_COUNT} to the main query only: it removes it from the
+     * parameters of sub-dataset runs, such as a crosstab's.
+     */
+    static Connection limitRows(Connection connection) {
+        return (Connection)
+                Proxy.newProxyInstance(
+                        Connection.class.getClassLoader(),
+                        new Class<?>[] {Connection.class},
+                        (proxy, method, arguments) -> {
+                            Object result;
+
+                            try {
+                                result = method.invoke(connection, arguments);
+                            } catch (InvocationTargetException e) {
+                                throw e.getCause();
+                            }
+
+                            if (result instanceof Statement statement) {
+                                statement.setMaxRows(MAX_RECORDS);
+                            }
+
+                            return result;
+                        });
     }
 
     static ReportException failure(Exception e) {
