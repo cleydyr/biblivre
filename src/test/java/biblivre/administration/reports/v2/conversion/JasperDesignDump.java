@@ -114,7 +114,6 @@ public final class JasperDesignDump {
                             "getPropertyExpressionsList",
                             "getHyperlinkParametersList",
                             "getConditionalStylesList",
-                            "getCellsList",
                             "getRowGroupsList",
                             "getColumnGroupsList",
                             "getMeasuresList",

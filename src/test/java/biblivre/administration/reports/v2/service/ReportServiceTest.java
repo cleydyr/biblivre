@@ -185,23 +185,23 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
 
         String unsafe =
                 jrxmlWithParameters.replace(
-                        "<text><![CDATA[Report Title]]></text>",
-                        "<text><![CDATA[Report Title]]></text></staticText><textField>"
-                                + "<reportElement x=\"0\" y=\"30\" width=\"10\" height=\"10\"/>"
-                                + "<textFieldExpression><![CDATA[Runtime.getRuntime().exec(\"id\")]]>"
-                                + "</textFieldExpression></textField><staticText>"
-                                + "<reportElement x=\"0\" y=\"40\" width=\"1\" height=\"1\"/>"
-                                + "<text><![CDATA[]]></text>");
+                        "</title>",
+                        "<element kind=\"textField\" x=\"0\" y=\"30\" width=\"10\" height=\"10\">"
+                                + "<expression><![CDATA[Runtime.getRuntime().exec(\"id\")]]>"
+                                + "</expression></element></title>");
 
-        assertThrows(
-                ReportException.class,
-                () ->
-                        reportService.compileReportTemplate(
-                                "Unsafe",
-                                "",
-                                new ByteArrayInputStream(unsafe.getBytes()),
-                                unsafe.length()));
+        ReportException exception =
+                assertThrows(
+                        ReportException.class,
+                        () ->
+                                reportService.compileReportTemplate(
+                                        "Unsafe",
+                                        "",
+                                        new ByteArrayInputStream(unsafe.getBytes()),
+                                        unsafe.length()));
 
+        // Refused by the expression check, not by the XML parser.
+        assertTrue(exception.getMessage().contains("Runtime.getRuntime()"), exception.getMessage());
         assertTrue(digitalMediaDAO.list().isEmpty());
         assertTrue(reportRepository.findAllWithParameters().isEmpty());
     }
