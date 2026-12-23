@@ -2,8 +2,9 @@ package biblivre.administration.reports.v2.security;
 
 import biblivre.administration.reports.v2.exception.ReportException;
 import java.io.ByteArrayInputStream;
-import java.util.List;
-import java.util.stream.IntStream;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
+import java.util.function.IntFunction;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -47,13 +48,33 @@ public final class SecureXml {
         }
     }
 
-    /** The nodes of a DOM node list, in order. */
-    public static List<Node> nodes(NodeList list) {
-        return IntStream.range(0, list.getLength()).mapToObj(list::item).toList();
+    /** The nodes of a DOM node list, in order, read from the list as the loop goes. */
+    public static Iterable<Node> nodes(NodeList list) {
+        return () -> iterator(list.getLength(), list::item);
     }
 
-    /** The nodes of a DOM attribute map, in order. */
-    public static List<Node> nodes(NamedNodeMap map) {
-        return IntStream.range(0, map.getLength()).mapToObj(map::item).toList();
+    /** The nodes of a DOM attribute map, in order, read from the map as the loop goes. */
+    public static Iterable<Node> nodes(NamedNodeMap map) {
+        return () -> iterator(map.getLength(), map::item);
+    }
+
+    private static Iterator<Node> iterator(int length, IntFunction<Node> item) {
+        return new Iterator<>() {
+            private int next;
+
+            @Override
+            public boolean hasNext() {
+                return next < length;
+            }
+
+            @Override
+            public Node next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+
+                return item.apply(next++);
+            }
+        };
     }
 }
