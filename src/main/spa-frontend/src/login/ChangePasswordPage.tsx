@@ -8,7 +8,7 @@ import {
   EuiSpacer,
 } from '@elastic/eui'
 import { Fragment, useState } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useChangePassword } from '../api-helpers/login/hooks'
 import PageTemplate from '../components/PageTemplate'
@@ -16,6 +16,7 @@ import PageTemplate from '../components/PageTemplate'
 import type { FormEvent } from 'react'
 
 const ChangePasswordPage = () => {
+  const { formatMessage } = useIntl()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [repeatPassword, setRepeatPassword] = useState('')
@@ -29,12 +30,10 @@ const ChangePasswordPage = () => {
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Escolha uma nova senha'
-          id='app.changePassword.pageTitle'
-        />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Escolha uma nova senha',
+        id: 'app.changePassword.pageTitle',
+      })}
     >
       <EuiPanel hasBorder paddingSize='l'>
         <EuiCallOut

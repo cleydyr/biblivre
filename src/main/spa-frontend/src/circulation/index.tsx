@@ -1,5 +1,5 @@
 import { EuiButton, EuiFlexGroup, EuiFlexItem } from '@elastic/eui'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 import PageTemplate from '../components/PageTemplate'
 
@@ -8,16 +8,15 @@ import CirculationUsersControlsAndTable from './CirculationUsersControlsAndTable
 import useCirculationUsersControlsAndTable from './useCirculationUsersControlsAndTable'
 
 const CirculationPage = () => {
+  const { formatMessage } = useIntl()
   const controlsAndTable = useCirculationUsersControlsAndTable()
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Circulação'
-          id='circulation.header.1'
-        />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Circulação',
+        id: 'circulation.header.1',
+      })}
       rightSideItems={[
         <EuiButton
           key='new-user'

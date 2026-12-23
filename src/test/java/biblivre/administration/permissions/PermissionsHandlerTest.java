@@ -107,22 +107,26 @@ class PermissionsHandlerTest extends AbstractContainerDatabaseTest {
 
     @Test
     void save_withBlankPassword_keepsLegacyPassword() throws SQLException {
-        String legacyPassword = TextUtils.encodePasswordSHA(PASSWORD);
+        // How the 6.0.0-9.0.17 update stores a password that was an unsalted SHA-1 hash.
+        byte[] salt = TextUtils.generatePasswordSalt();
 
         execute(
-                "UPDATE logins SET password = ?, password_salt = null, salted_password = null"
-                        + " WHERE id = ?",
-                legacyPassword,
+                "UPDATE logins SET password = null, password_salt = ?, salted_password = ?,"
+                        + " legacy_password = true WHERE id = ?",
+                salt,
+                TextUtils.encodeSaltedPassword(TextUtils.encodePasswordSHA(PASSWORD), salt),
                 loginId);
+
+        LoginRow before = loginRow();
 
         save("");
 
         LoginRow after = loginRow();
 
         assertTrue(after.employee());
-        assertEquals(legacyPassword, after.password());
-        assertNull(after.salt());
-        assertNull(after.saltedPassword());
+        assertTrue(after.legacyPassword());
+        assertArrayEquals(before.salt(), after.salt());
+        assertArrayEquals(before.saltedPassword(), after.saltedPassword());
         assertNotNull(loginBO.login(LOGIN, PASSWORD));
     }
 
@@ -153,7 +157,7 @@ class PermissionsHandlerTest extends AbstractContainerDatabaseTest {
         try (Connection con = dataSource.getConnection();
                 PreparedStatement pst =
                         con.prepareStatement(
-                                "SELECT employee, modified_by, password, password_salt,"
+                                "SELECT employee, modified_by, legacy_password, password_salt,"
                                         + " salted_password FROM logins WHERE id = ?")) {
             pst.setInt(1, loginId);
 
@@ -163,7 +167,7 @@ class PermissionsHandlerTest extends AbstractContainerDatabaseTest {
                 return new LoginRow(
                         rs.getBoolean("employee"),
                         rs.getInt("modified_by"),
-                        rs.getString("password"),
+                        rs.getBoolean("legacy_password"),
                         rs.getBytes("password_salt"),
                         rs.getBytes("salted_password"));
             }
@@ -184,7 +188,7 @@ class PermissionsHandlerTest extends AbstractContainerDatabaseTest {
     private record LoginRow(
             boolean employee,
             int modifiedBy,
-            String password,
+            boolean legacyPassword,
             byte[] salt,
             byte[] saltedPassword) {}
 }

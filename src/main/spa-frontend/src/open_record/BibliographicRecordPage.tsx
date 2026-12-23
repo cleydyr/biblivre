@@ -1,29 +1,44 @@
-import { FormattedMessage } from 'react-intl'
+import { useIntl } from 'react-intl'
 import { useParams } from 'react-router-dom'
 
+import PageNotFound from '../components/PageNotFound'
 import PageTemplate from '../components/PageTemplate'
+import { useOpenBibliographicRecord } from '../search/hooks'
 
 import BibliographicRecordDetails from './BibliographicRecordDetails'
 import { isValidRecordId } from './lib'
 
+import type { FC } from 'react'
+
 const BibliographicRecordPage = () => {
   const { recordId } = useParams()
 
-  // TODO: redirect the user to a 404 page to be added later
   if (!isValidRecordId(recordId)) {
-    return <div>Record ID not found</div>
+    return <PageNotFound />
   }
+
+  return <ValidBibliographicRecordPage recordId={Number(recordId)} />
+}
+
+const ValidBibliographicRecordPage: FC<{ recordId: number }> = ({
+  recordId,
+}) => {
+  const { formatMessage } = useIntl()
+  const { data: record } = useOpenBibliographicRecord(recordId)
+
+  const pageTitle = formatMessage({
+    defaultMessage: 'Registro Bibliográfico',
+    id: 'bibliographic-record.header.1',
+  })
+
+  const recordTitle = record?.success ? record.data.title : undefined
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Registro Bibliográfico'
-          id='bibliographic-record.header.1'
-        />
-      }
+      documentTitle={recordTitle ? `${recordTitle} – ${pageTitle}` : pageTitle}
+      pageTitle={pageTitle}
     >
-      <BibliographicRecordDetails recordId={Number(recordId)} />
+      <BibliographicRecordDetails recordId={recordId} />
     </PageTemplate>
   )
 }
