@@ -5,5 +5,5 @@ package biblivre.digitalmedia;
  * must not serve, because another feature serves them behind its own authorization.
  */
 public interface RestrictedMediaRegistry {
-    boolean isRestricted(int mediaId);
+    boolean isRestricted(int mediaId, String name);
 }

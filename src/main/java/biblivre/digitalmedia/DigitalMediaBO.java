@@ -92,7 +92,7 @@ public class DigitalMediaBO extends AbstractBO {
      */
     public Optional<MediaDownload> resolveDownload(String encodedId, String acceptHeader) {
         Optional<StoredMedia> media =
-                findByEncodedId(encodedId).filter(found -> !isRestricted(found.id()));
+                findByEncodedId(encodedId).filter(found -> !isRestricted(found.id(), found.name()));
 
         if (directMediaStore == null) {
             return media.map(found -> digitalMediaDAO.load(found.id(), found.name()))
@@ -235,8 +235,9 @@ public class DigitalMediaBO extends AbstractBO {
         return directMediaStore;
     }
 
-    private boolean isRestricted(int mediaId) {
-        return restrictedMediaRegistry != null && restrictedMediaRegistry.isRestricted(mediaId);
+    private boolean isRestricted(int mediaId, String name) {
+        return restrictedMediaRegistry != null
+                && restrictedMediaRegistry.isRestricted(mediaId, name);
     }
 
     private Optional<StoredMedia> findByEncodedId(String encodedId) {

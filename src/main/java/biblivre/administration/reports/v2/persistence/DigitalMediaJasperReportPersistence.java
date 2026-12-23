@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class DigitalMediaJasperReportPersistence implements JasperReportPersistence {
     /** Name of the stored JRXML source. Templates stored compiled used {@code report.jrxml}. */
-    static final String TEMPLATE_FILE_NAME = "report-template.jrxml";
+    static final String TEMPLATE_FILE_NAME = ReportMediaRegistry.TEMPLATE_FILE_NAME;
 
     private DigitalMediaDAO digitalMediaDAO;
 

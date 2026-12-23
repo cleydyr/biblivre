@@ -6,6 +6,7 @@ import biblivre.administration.reports.v2.model.Report;
 import biblivre.administration.reports.v2.model.ReportFill;
 import biblivre.administration.reports.v2.persistence.JasperReportPersistence;
 import biblivre.administration.reports.v2.persistence.ReportFillRepository;
+import biblivre.administration.reports.v2.persistence.ReportMediaRegistry;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.file.BiblivreFile;
 import biblivre.core.file.MemoryFile;
@@ -47,7 +48,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ReportFillService {
-    static final String PDF_FILE_NAME = "report.pdf";
 
     /** Longest a report query may run, in seconds. */
     static final int QUERY_TIMEOUT_SECONDS = 60;
@@ -119,14 +119,22 @@ public class ReportFillService {
         int reportFillDigitalMediaId =
                 digitalMediaDAO.save(
                         new MemoryFile(
-                                PDF_FILE_NAME,
+                                ReportMediaRegistry.FILL_FILE_NAME,
                                 "application/pdf",
                                 bytes.length,
                                 new ByteArrayInputStream(bytes)));
 
         ReportFill reportFill = new ReportFill(0, fillParameters, report, reportFillDigitalMediaId);
 
-        return reportFillRepository.save(reportFill);
+        try {
+            return reportFillRepository.save(reportFill);
+        } catch (RuntimeException e) {
+            // Such as when the template was deleted meanwhile. The PDF is private by its name
+            // either way; this only keeps it from taking up space.
+            digitalMediaDAO.delete(reportFillDigitalMediaId);
+
+            throw new ReportException("Não foi possível registrar o relatório gerado.", e);
+        }
     }
 
     /**
@@ -147,8 +155,7 @@ public class ReportFillService {
             return Optional.empty();
         }
 
-        try (BiblivreFile file =
-                digitalMediaDAO.load(fill.get().getDigitalMediaId(), PDF_FILE_NAME)) {
+        try (BiblivreFile file = loadPdf(fill.get().getDigitalMediaId())) {
             if (file == null) {
                 return Optional.empty();
             }
@@ -160,6 +167,16 @@ public class ReportFillService {
         } catch (Exception e) {
             throw new ReportException("Não foi possível carregar o relatório gerado.", e);
         }
+    }
+
+    /** Loads a generated PDF, stored under its current name or under the name it had before. */
+    private BiblivreFile loadPdf(int digitalMediaId) {
+        BiblivreFile file =
+                digitalMediaDAO.load(digitalMediaId, ReportMediaRegistry.FILL_FILE_NAME);
+
+        return file != null
+                ? file
+                : digitalMediaDAO.load(digitalMediaId, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
     }
 
     /**

@@ -10,6 +10,7 @@ import biblivre.administration.reports.v2.model.ReportFill;
 import biblivre.administration.reports.v2.persistence.ReportMediaRegistry;
 import biblivre.administration.reports.v2.persistence.ReportRepository;
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
@@ -109,13 +110,18 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         assertEquals("%PDF", new String(pdf, 0, 4));
 
         // The public DigitalMediaController download refuses both the PDF and the template.
-        assertTrue(reportMediaRegistry.isRestricted(fill.getDigitalMediaId()));
-        assertTrue(reportMediaRegistry.isRestricted((int) report.getDigitalMediaId()));
+        assertTrue(
+                reportMediaRegistry.isRestricted(
+                        fill.getDigitalMediaId(), ReportMediaRegistry.FILL_FILE_NAME));
+        assertTrue(
+                reportMediaRegistry.isRestricted(
+                        (int) report.getDigitalMediaId(), ReportMediaRegistry.TEMPLATE_FILE_NAME));
         assertTrue(
                 digitalMediaBO
                         .resolveDownload(
                                 DigitalMediaEncodingUtil.getEncodedId(
-                                        fill.getDigitalMediaId(), "report.pdf"),
+                                        fill.getDigitalMediaId(),
+                                        ReportMediaRegistry.FILL_FILE_NAME),
                                 null)
                         .isEmpty());
 
@@ -397,5 +403,31 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                 new String(new PdfReader(pdf).getPageContent(1), StandardCharsets.ISO_8859_1);
 
         assertTrue(content.contains("total=" + ReportFillService.MAX_RECORDS + ")"), content);
+    }
+
+    @Test
+    void reportMediaArePrivateByNameWithoutAnyRecord() {
+        SchemaThreadLocal.setSchema("single");
+
+        // A PDF whose fill was never recorded, as when its template is deleted meanwhile.
+        int orphan =
+                digitalMediaDAO.save(
+                        new MemoryFile(
+                                ReportMediaRegistry.FILL_FILE_NAME,
+                                "application/pdf",
+                                4,
+                                new ByteArrayInputStream("%PDF".getBytes())));
+
+        assertTrue(reportMediaRegistry.isRestricted(orphan, ReportMediaRegistry.FILL_FILE_NAME));
+        assertTrue(
+                digitalMediaBO
+                        .resolveDownload(
+                                DigitalMediaEncodingUtil.getEncodedId(
+                                        orphan, ReportMediaRegistry.FILL_FILE_NAME),
+                                null)
+                        .isEmpty());
+
+        // Other media, under any other name, stay public.
+        assertFalse(reportMediaRegistry.isRestricted(orphan, "capa.pdf"));
     }
 }

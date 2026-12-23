@@ -16,10 +16,13 @@ public interface ReportRepository {
 
     Optional<Report> findById(Long id);
 
-    /** Digital media ids of the PDFs generated from a template. */
-    List<Integer> findFillDigitalMediaIds(Long reportId);
-
-    void deleteById(Long id);
+    /**
+     * Deletes a template with its parameters and fills, holding a lock on the template so a fill
+     * being recorded meanwhile either is deleted too or fails.
+     *
+     * @return the digital media ids of the deleted fills' PDFs
+     */
+    List<Integer> deleteById(Long id);
 
     void deleteAll();
 }

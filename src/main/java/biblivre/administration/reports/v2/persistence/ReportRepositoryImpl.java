@@ -148,25 +148,6 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
     }
 
     @Override
-    public List<Integer> findFillDigitalMediaIds(Long reportId) {
-        try (Connection connection = datasource.getConnection();
-                PreparedStatement pst =
-                        connection.prepareStatement(
-                                "SELECT digital_media_id FROM global.report_fill WHERE report_id = ?")) {
-            pst.setLong(1, reportId);
-            try (ResultSet rs = pst.executeQuery()) {
-                List<Integer> ids = new ArrayList<>();
-                while (rs.next()) {
-                    ids.add(rs.getInt(1));
-                }
-                return ids;
-            }
-        } catch (Exception e) {
-            throw new DAOException(e);
-        }
-    }
-
-    @Override
     public Optional<Report> findByIdWithParameters(Long id) {
         try (Connection connection = datasource.getConnection();
                 PreparedStatement pst =
@@ -213,9 +194,33 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
     }
 
     @Override
-    public void deleteById(Long id) {
-        withTransactionContext(
+    public List<Integer> deleteById(Long id) {
+        return withTransactionContext(
                 connection -> {
+                    // A fill row inserted meanwhile waits for this lock, then fails its foreign
+                    // key.
+                    try (PreparedStatement pst =
+                            connection.prepareStatement(
+                                    "SELECT id FROM global.report WHERE id = ? FOR UPDATE")) {
+                        pst.setLong(1, id);
+                        pst.executeQuery().close();
+                    }
+
+                    List<Integer> fillMediaIds = new ArrayList<>();
+
+                    try (PreparedStatement pst =
+                            connection.prepareStatement(
+                                    "SELECT digital_media_id FROM global.report_fill"
+                                            + " WHERE report_id = ?")) {
+                        pst.setLong(1, id);
+
+                        try (ResultSet rs = pst.executeQuery()) {
+                            while (rs.next()) {
+                                fillMediaIds.add(rs.getInt(1));
+                            }
+                        }
+                    }
+
                     deleteFillParametersByReportId(connection, id);
                     deleteFillsByReportId(connection, id);
                     deleteParametersByReportId(connection, id);
@@ -224,6 +229,8 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                         pst.setLong(1, id);
                         pst.executeUpdate();
                     }
+
+                    return fillMediaIds;
                 });
     }
 

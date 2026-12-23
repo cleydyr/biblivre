@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.function.Predicate;
 import net.sf.jasperreports.engine.*;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -30,6 +32,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ReportService {
+    private static final Logger log = LoggerFactory.getLogger(ReportService.class);
+
     /** Largest JRXML accepted, in bytes. */
     static final int MAX_TEMPLATE_SIZE = 1024 * 1024;
 
@@ -108,13 +112,15 @@ public class ReportService {
     public void deleteReport(Long reportTemplateId) throws ReportException {
         Report report = findInCurrentLibrary(reportTemplateId);
 
-        for (int fillMediaId : reportRepository.findFillDigitalMediaIds(reportTemplateId)) {
-            digitalMediaDAO.delete(fillMediaId);
+        // The records go first, in one transaction, so a failure leaves the template whole. Its
+        // files are private by their names, so any left behind by a failure below stay private.
+        List<Integer> fillMediaIds = reportRepository.deleteById(reportTemplateId);
+
+        for (int fillMediaId : fillMediaIds) {
+            deleteMedia(fillMediaId);
         }
 
-        digitalMediaDAO.delete((int) report.getDigitalMediaId());
-
-        reportRepository.deleteById(reportTemplateId);
+        deleteMedia((int) report.getDigitalMediaId());
     }
 
     /** Finds a template uploaded in the library of the current request. */
@@ -157,6 +163,14 @@ public class ReportService {
                 jrParameter.getValueClassName(),
                 jrParameter.getDescription(),
                 null);
+    }
+
+    private void deleteMedia(int digitalMediaId) {
+        try {
+            digitalMediaDAO.delete(digitalMediaId);
+        } catch (RuntimeException e) {
+            log.warn("Could not delete report media {}", digitalMediaId, e);
+        }
     }
 
     @Autowired

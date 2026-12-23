@@ -7,6 +7,7 @@ import biblivre.TestDatasourceConfiguration;
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.Report;
 import biblivre.administration.reports.v2.model.ReportParameter;
+import biblivre.administration.reports.v2.persistence.ReportMediaRegistry;
 import biblivre.administration.reports.v2.persistence.ReportRepository;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
@@ -150,7 +151,8 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
         var stored = new java.io.ByteArrayOutputStream();
 
         try (var file =
-                digitalMediaDAO.load((int) report.getDigitalMediaId(), "report-template.jrxml")) {
+                digitalMediaDAO.load(
+                        (int) report.getDigitalMediaId(), ReportMediaRegistry.TEMPLATE_FILE_NAME)) {
             file.copy(stored);
         }
 
@@ -168,12 +170,13 @@ class ReportServiceTest extends AbstractContainerDatabaseTest {
 
         int mediaId = (int) report.getDigitalMediaId();
 
-        assertTrue(digitalMediaDAO.find(mediaId, "report-template.jrxml").isPresent());
+        assertTrue(
+                digitalMediaDAO.find(mediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME).isPresent());
 
         reportService.deleteReport(report.getId());
 
         assertTrue(reportRepository.findById(report.getId()).isEmpty());
-        assertTrue(digitalMediaDAO.find(mediaId, "report-template.jrxml").isEmpty());
+        assertTrue(digitalMediaDAO.find(mediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME).isEmpty());
     }
 
     @Test
