@@ -41,17 +41,28 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
     private static final String LIBRARY_MATCHES =
             "(r.schema = ? OR r.schema IS NULL OR r.schema IN ('', 'global'))";
 
+    /*
+     * Also restricted once no media with this id holds the old name any more: deleting a report
+     * renames its legacy media to the reserved names in the transaction that deletes its records,
+     * so a download that read the old name before that commit is refused after it. One statement
+     * reads both from the same snapshot.
+     */
+    private static final String MEDIA_GONE =
+            " OR NOT EXISTS (SELECT 1 FROM digital_media d WHERE d.id = ? AND d.name = ?)";
+
     private static final String TEMPLATE_RECORD_QUERY =
             "SELECT EXISTS (SELECT 1 FROM global.report r WHERE r.digital_media_id = ? AND "
                     + LIBRARY_MATCHES
-                    + ")";
+                    + ")"
+                    + MEDIA_GONE;
 
     private static final String FILL_RECORD_QUERY =
             "SELECT EXISTS (SELECT 1 FROM global.report_fill f"
                     + " JOIN global.report r ON r.id = f.report_id"
                     + " WHERE f.digital_media_id = ? AND "
                     + LIBRARY_MATCHES
-                    + ")";
+                    + ")"
+                    + MEDIA_GONE;
 
     @Override
     public boolean isRestricted(int mediaId, String name) {
@@ -73,6 +84,8 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
                 PreparedStatement pst = connection.prepareStatement(query)) {
             pst.setInt(1, mediaId);
             pst.setString(2, SchemaThreadLocal.get());
+            pst.setInt(3, mediaId);
+            pst.setString(4, name);
 
             try (ResultSet rs = pst.executeQuery()) {
                 return rs.next() && rs.getBoolean(1);

@@ -459,8 +459,17 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         assertFalse(reportMediaRegistry.isRestricted(9002, "catalogo.pdf"));
 
         // An old name alone restricts nothing without a record.
+        int upload =
+                digitalMediaDAO.save(
+                        new MemoryFile(
+                                ReportMediaRegistry.LEGACY_FILL_FILE_NAME,
+                                "application/pdf",
+                                4,
+                                new ByteArrayInputStream("%PDF".getBytes())));
+
         assertFalse(
-                reportMediaRegistry.isRestricted(9003, ReportMediaRegistry.LEGACY_FILL_FILE_NAME));
+                reportMediaRegistry.isRestricted(
+                        upload, ReportMediaRegistry.LEGACY_FILL_FILE_NAME));
     }
 
     @Test
@@ -485,6 +494,14 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
 
         // The records are gone, as when deleting the media fails afterwards.
         reportRepository.deleteById(report.getId());
+
+        // A download that read the old names before the deletion committed is refused too.
+        assertTrue(
+                reportMediaRegistry.isRestricted(
+                        templateMediaId, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME));
+        assertTrue(
+                reportMediaRegistry.isRestricted(
+                        fillMediaId, ReportMediaRegistry.LEGACY_FILL_FILE_NAME));
 
         assertTrue(
                 digitalMediaDAO
