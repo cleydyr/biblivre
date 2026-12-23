@@ -193,17 +193,54 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
         }
     }
 
+    /**
+     * Renames the current library's report media stored under the names they had before the
+     * reserved ones, so they stay private once the records that kept them private are deleted,
+     * until the media themselves are.
+     */
+    private static void reserveLegacyMediaNames(
+            Connection connection, long templateMediaId, List<Integer> fillMediaIds)
+            throws Exception {
+        try (PreparedStatement pst =
+                connection.prepareStatement(
+                        "UPDATE digital_media SET name = ? WHERE id = ? AND name = ?")) {
+            pst.setString(1, ReportMediaRegistry.TEMPLATE_FILE_NAME);
+            pst.setInt(2, (int) templateMediaId);
+            pst.setString(3, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
+            pst.addBatch();
+
+            for (int fillMediaId : fillMediaIds) {
+                pst.setString(1, ReportMediaRegistry.FILL_FILE_NAME);
+                pst.setInt(2, fillMediaId);
+                pst.setString(3, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
+                pst.addBatch();
+            }
+
+            pst.executeBatch();
+        }
+    }
+
     @Override
     public List<Integer> deleteById(Long id) {
         return withTransactionContext(
                 connection -> {
                     // A fill row inserted meanwhile waits for this lock, then fails its foreign
                     // key.
+                    long templateMediaId;
+
                     try (PreparedStatement pst =
                             connection.prepareStatement(
-                                    "SELECT id FROM global.report WHERE id = ? FOR UPDATE")) {
+                                    "SELECT digital_media_id FROM global.report"
+                                            + " WHERE id = ? FOR UPDATE")) {
                         pst.setLong(1, id);
-                        pst.executeQuery().close();
+
+                        try (ResultSet rs = pst.executeQuery()) {
+                            if (!rs.next()) {
+                                return List.of();
+                            }
+
+                            templateMediaId = rs.getLong(1);
+                        }
                     }
 
                     List<Integer> fillMediaIds = new ArrayList<>();
@@ -220,6 +257,8 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                             }
                         }
                     }
+
+                    reserveLegacyMediaNames(connection, templateMediaId, fillMediaIds);
 
                     deleteFillParametersByReportId(connection, id);
                     deleteFillsByReportId(connection, id);

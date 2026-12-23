@@ -113,6 +113,13 @@ deleted: `DELETE FROM global.report WHERE id = 123;`.
 Assign a template only to the library the block names. Deleting it removes the
 media with its ids from that library, whatever they are.
 
+If the block names more than one library for the same template, the ids alone don't
+tell which one it came from. Compare the `created` column of those rows in each
+library's `digital_media` with when the template was uploaded and its reports
+generated, and assign it only once you are sure. If you can't tell, leave the record
+in place: while it exists, files with its ids and old names stay private in every
+library.
+
 ### Templates of a removed library
 
 If the library's schema was dropped, its files went with it, and the records can be

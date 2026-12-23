@@ -462,4 +462,49 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         assertFalse(
                 reportMediaRegistry.isRestricted(9003, ReportMediaRegistry.LEGACY_FILL_FILE_NAME));
     }
+
+    @Test
+    void deletingALegacyReportKeepsItsMediaPrivateUntilTheyAreDeleted() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload("SELECT 'a' AS valor");
+        ReportFill fill = reportFillService.createReportFill(report.getId(), Map.of());
+        int templateMediaId = (int) report.getDigitalMediaId();
+        int fillMediaId = fill.getDigitalMediaId();
+
+        // As stored before the reserved names.
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    "UPDATE single.digital_media SET name = 'report.jrxml' WHERE id = "
+                            + templateMediaId);
+            statement.executeUpdate(
+                    "UPDATE single.digital_media SET name = 'report.pdf' WHERE id = "
+                            + fillMediaId);
+        }
+
+        // The records are gone, as when deleting the media fails afterwards.
+        reportRepository.deleteById(report.getId());
+
+        assertTrue(
+                digitalMediaDAO
+                        .find(templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME)
+                        .isPresent());
+        assertTrue(
+                digitalMediaDAO.find(fillMediaId, ReportMediaRegistry.FILL_FILE_NAME).isPresent());
+        assertTrue(
+                digitalMediaBO
+                        .resolveDownload(
+                                DigitalMediaEncodingUtil.getEncodedId(
+                                        fillMediaId, ReportMediaRegistry.FILL_FILE_NAME),
+                                null)
+                        .isEmpty());
+        assertTrue(
+                digitalMediaBO
+                        .resolveDownload(
+                                DigitalMediaEncodingUtil.getEncodedId(
+                                        templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME),
+                                null)
+                        .isEmpty());
+    }
 }
