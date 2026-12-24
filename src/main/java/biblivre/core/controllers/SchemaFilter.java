@@ -100,6 +100,15 @@ public class SchemaFilter implements Filter {
             return Constants.SINGLE_SCHEMA;
         }
 
+        // A removed, disabled or misspelled library. Showing the library list here would answer
+        // 200 for any path, which crawlers then follow and index.
+        if (StringUtils.isNotBlank(pathSchema) && schemaBO.isNotLoaded(pathSchema)) {
+            if (!isErrorDispatch(request)) {
+                ((HttpServletResponse) response).sendError(HttpServletResponse.SC_NOT_FOUND);
+            }
+            return null;
+        }
+
         return Constants.GLOBAL_SCHEMA;
     }
 
