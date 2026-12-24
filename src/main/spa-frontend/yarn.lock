@@ -579,13 +579,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@elastic/eui-theme-borealis@npm:8.4.0":
-  version: 8.4.0
-  resolution: "@elastic/eui-theme-borealis@npm:8.4.0"
+"@elastic/eui-theme-borealis@npm:8.5.0":
+  version: 8.5.0
+  resolution: "@elastic/eui-theme-borealis@npm:8.5.0"
   dependencies:
     "@elastic/eui-theme-common": "npm:10.3.0"
     chroma-js: "npm:^2.4.2"
-  checksum: 10c0/1f812aaf2f40c10cc867fbbf4d59b7aef3a25509279a6fbed755d8022760f2549af1c0536435046194cdc13208952ade550bb19e94dbdd90998aac4cc5b4c197
+  checksum: 10c0/2d06648f2a67cfd28cfaac47230b3ca13d19ff8d38c20b9d40318049b78acd11a14861a6d5ed1ea9ecc4cc9a99b9709972ebad1f32cfa8ed15640cfe6149ccf8
   languageName: node
   linkType: hard
 
@@ -7135,7 +7135,7 @@ __metadata:
     "@elastic/datemath": "npm:^5.0.3"
     "@elastic/eslint-plugin-eui": "npm:^4.0.0"
     "@elastic/eui": "patch:@elastic/eui@npm%3A123.6.0#~/.yarn/patches/@elastic-eui-npm-123.6.0-1848ca9992.patch"
-    "@elastic/eui-theme-borealis": "npm:8.4.0"
+    "@elastic/eui-theme-borealis": "npm:8.5.0"
     "@emotion/css": "npm:^11.13.5"
     "@emotion/react": "npm:^11.14.0"
     "@eslint/js": "npm:^10.0.0"
