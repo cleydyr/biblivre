@@ -92,14 +92,24 @@ public class SchemaFilter implements Filter {
                         ? boundSchema
                         : SchemaUtil.extractSchema(schemaRequest);
 
-        if (StringUtils.isBlank(schema) || schemaBO.isNotLoaded(schema)) {
-            schema =
-                    configurationBO.isMultipleSchemasEnabled()
-                            ? Constants.GLOBAL_SCHEMA
-                            : Constants.SINGLE_SCHEMA;
+        if (StringUtils.isNotBlank(schema) && !schemaBO.isNotLoaded(schema)) {
+            return schema;
         }
 
-        return schema;
+        if (!configurationBO.isMultipleSchemasEnabled()) {
+            return Constants.SINGLE_SCHEMA;
+        }
+
+        // A removed, disabled or misspelled library. Showing the library list here would answer
+        // 200 for any path, which crawlers then follow and index.
+        if (StringUtils.isNotBlank(pathSchema) && schemaBO.isNotLoaded(pathSchema)) {
+            if (!isErrorDispatch(request)) {
+                ((HttpServletResponse) response).sendError(HttpServletResponse.SC_NOT_FOUND);
+            }
+            return null;
+        }
+
+        return Constants.GLOBAL_SCHEMA;
     }
 
     private void bindSchema(
