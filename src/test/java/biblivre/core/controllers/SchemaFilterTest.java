@@ -282,6 +282,44 @@ class SchemaFilterTest {
     }
 
     @Test
+    void ignoresThePathWhenOnlyOneLibraryIsEnabled() throws Exception {
+        SchemaFilter filter = filterWithUnknownSchemas(false);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+        filter.doFilter(
+                requestAt("/Biblivre6/ghost/"),
+                response,
+                (req, res) -> {
+                    chainCalled.set(true);
+                    assertEquals(Constants.SINGLE_SCHEMA, SchemaThreadLocal.get());
+                });
+
+        assertTrue(chainCalled.get());
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+    }
+
+    @Test
+    void usesGlobalSchemaOnReservedPathsWhenMultipleSchemasAreEnabled() throws Exception {
+        for (String path : List.of("static/scripts/jquery.js", "api/v2/users", "spa/search")) {
+            SchemaFilter filter = filterWithUnknownSchemas(true);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+            filter.doFilter(
+                    requestAt("/Biblivre6/" + path),
+                    response,
+                    (req, res) -> {
+                        chainCalled.set(true);
+                        assertEquals(Constants.GLOBAL_SCHEMA, SchemaThreadLocal.get());
+                    });
+
+            assertTrue(chainCalled.get(), path);
+            assertEquals(HttpServletResponse.SC_OK, response.getStatus(), path);
+        }
+    }
+
+    @Test
     void exposesMonitoringConfigWhenEnabled() throws Exception {
         SchemaFilter filter = boundFilter("temp", true);
         ClientMonitoringService monitoring = mock(ClientMonitoringService.class);
