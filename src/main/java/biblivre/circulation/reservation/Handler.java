@@ -40,6 +40,7 @@ import biblivre.core.auth.AuthorizationPoints;
 import biblivre.core.enums.ActionResult;
 import biblivre.search.SearchException;
 import java.util.List;
+import org.apache.commons.lang3.StringUtils;
 import org.json.JSONException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -90,6 +91,15 @@ public class Handler extends AbstractHandler {
     }
 
     public void paginate(ExtendedRequest request, ExtendedResponse response) {
+        this.paginate(request, true);
+    }
+
+    /** Pages a reader's own search, without telling who reserved each record. */
+    public void selfPaginate(ExtendedRequest request, ExtendedResponse response) {
+        this.paginate(request, false);
+    }
+
+    private void paginate(ExtendedRequest request, boolean includeReservationInfo) {
         Integer defaultSortableGroupId =
                 indexingGroupBO.getDefaultSortableGroupId(biblioRecordBO.getRecordType());
 
@@ -109,7 +119,9 @@ public class Handler extends AbstractHandler {
             return;
         }
 
-        reservationBO.populateReservationInfoByBiblio(search);
+        if (includeReservationInfo) {
+            reservationBO.populateReservationInfoByBiblio(search);
+        }
 
         put("search", search.toJSONObject());
 
@@ -157,12 +169,13 @@ public class Handler extends AbstractHandler {
     }
 
     public void reserve(ExtendedRequest request, ExtendedResponse response) {
+        this.reserve(request, userBO.get(request.getInteger("user_id")));
+    }
+
+    private void reserve(ExtendedRequest request, UserDTO user) {
         int recordId = request.getInteger("record_id");
-        int userId = request.getInteger("user_id");
 
         BiblioRecordDTO record = (BiblioRecordDTO) biblioRecordBO.get(recordId, RecordBO.MARC_INFO);
-
-        UserDTO user = userBO.get(userId);
 
         int reservationId = reservationBO.reserve(record, user, request.getLoggedUserId());
 
@@ -232,42 +245,46 @@ public class Handler extends AbstractHandler {
     }
 
     public void selfReserve(ExtendedRequest request, ExtendedResponse response) {
+        UserDTO reader = this.getLoggedReader(request);
+        Integer userId = request.getInteger("user_id", null);
 
-        try {
-            int userId = request.getInteger("user_id");
-            int loggedUser = request.getLoggedUserId();
-            int dbUserId = userBO.getUserByLoginId(loggedUser).getId();
-
-            if (userId != dbUserId) {
-                this.setMessage(ActionResult.WARNING, "circulation.error.no_users_found");
-                return;
-            }
-        } catch (NumberFormatException nfe) {
+        // user_id is optional; when sent, it must be the logged reader's own id
+        if (reader == null || (userId != null && !userId.equals(reader.getId()))) {
             this.setMessage(ActionResult.WARNING, "circulation.error.no_users_found");
             return;
         }
 
-        this.reserve(request, response);
+        this.reserve(request, reader);
+    }
+
+    /** The reader the current login belongs to, or null when it has no reader record. */
+    private UserDTO getLoggedReader(ExtendedRequest request) {
+        return userBO.getUserByLoginId(request.getLoggedUserId());
     }
 
     public void selfOpen(ExtendedRequest request, ExtendedResponse response) {
+        UserDTO reader = this.getLoggedReader(request);
+
+        if (reader == null) {
+            // Tells this apart from other refusals, such as a missing permission
+            put("has_reader", false);
+            this.setMessage(ActionResult.WARNING, "circulation.error.no_users_found");
+            return;
+        }
 
         String searchParameters = request.getString("search_parameters");
+
+        if (StringUtils.isBlank(searchParameters)) {
+            put("data", this.populateReservationList(reader));
+            return;
+        }
+
         UserSearchDTO searchDto = new UserSearchDTO(searchParameters);
 
         try {
             int userId = Integer.parseInt(searchDto.getQuery());
-            int loggedUser = request.getLoggedUserId();
-            UserDTO readerUser = userBO.getUserByLoginId(loggedUser);
 
-            if (readerUser == null) {
-                this.setMessage(ActionResult.WARNING, "circulation.error.no_users_found");
-                return;
-            }
-
-            int dbUserId = readerUser.getId();
-
-            if (userId != dbUserId) {
+            if (userId != reader.getId()) {
                 this.setMessage(ActionResult.WARNING, "circulation.error.no_users_found");
                 return;
             }
@@ -303,7 +320,6 @@ public class Handler extends AbstractHandler {
 
     public void selfDelete(ExtendedRequest request, ExtendedResponse response) {
         int reservationId = request.getInteger("id");
-        int loggedUser = request.getLoggedUserId();
 
         ReservationDTO reservationDto = reservationBO.get(reservationId);
 
@@ -312,9 +328,10 @@ public class Handler extends AbstractHandler {
             return;
         }
 
-        int userId = reservationDto.getUserId();
+        UserDTO reader = this.getLoggedReader(request);
 
-        if (userId != loggedUser) {
+        // Reservations belong to a reader, whose id is not the id of their login
+        if (reader == null || !reservationDto.getUserId().equals(reader.getId())) {
             this.setMessage(ActionResult.WARNING, "circulation.reservation.delete_failure");
             return;
         }

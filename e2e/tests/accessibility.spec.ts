@@ -21,6 +21,7 @@ const PAGES = [
   { path: '/spa/circulation_user', heading: 'Circulação' },
   { path: '/spa/circulation_lending', heading: 'Empréstimo' },
   { path: '/spa/circulation_return', heading: 'Devolução' },
+  { path: '/spa/circulation_reservation', heading: 'Reservas' },
   { path: '/spa/reports', heading: 'Relatórios personalizados' },
 ]
 
