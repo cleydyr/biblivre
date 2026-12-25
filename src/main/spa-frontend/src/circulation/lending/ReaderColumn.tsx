@@ -366,7 +366,7 @@ const SelectedReaderPanel: FC<
             ]
               .filter(Boolean)
               .join(' · '),
-            ...getStandardNumbers(biblio).map(
+            ...getStandardNumbers(biblio, { formatMessage }).map(
               ({ label, value }) => `${label} ${value}`,
             ),
           ]

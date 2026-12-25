@@ -7,6 +7,7 @@ import { when } from '../lib/arrays'
 import { UserStatusBadge, UserTypeBadge } from './UserBadges'
 
 import type { Moment } from 'moment'
+import type { IntlShape } from 'react-intl'
 
 import type { User } from '../api-helpers/circulation/response-types'
 import type { CirculationSearchPayload } from '../api-helpers/circulation/types'
@@ -140,11 +141,30 @@ export function formatFineAmount(value: number, currencySymbol = ''): string {
 
 export function getStandardNumbers(
   biblio: Pick<BibliographicRecord, 'isbn' | 'issn' | 'isrc'> | undefined,
+  { formatMessage }: Pick<IntlShape, 'formatMessage'>,
 ): { label: string; value: string }[] {
   return [
-    ...when(biblio?.isbn).element((value) => ({ label: 'ISBN', value })),
-    ...when(biblio?.issn).element((value) => ({ label: 'ISSN', value })),
-    ...when(biblio?.isrc).element((value) => ({ label: 'ISRC', value })),
+    ...when(biblio?.isbn).element((value) => ({
+      label: formatMessage({
+        defaultMessage: 'ISBN',
+        id: 'search.bibliographic.isbn',
+      }),
+      value,
+    })),
+    ...when(biblio?.issn).element((value) => ({
+      label: formatMessage({
+        defaultMessage: 'ISSN',
+        id: 'search.bibliographic.issn',
+      }),
+      value,
+    })),
+    ...when(biblio?.isrc).element((value) => ({
+      label: formatMessage({
+        defaultMessage: 'ISRC',
+        id: 'search.bibliographic.isrc',
+      }),
+      value,
+    })),
   ]
 }
 

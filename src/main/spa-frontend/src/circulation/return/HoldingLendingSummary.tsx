@@ -24,7 +24,7 @@ const HoldingLendingSummary: FC<Props> = ({
   holdingLendingBag,
   currencySymbol = '',
 }) => {
-  const { formatNumber } = useIntl()
+  const { formatMessage, formatNumber } = useIntl()
   const { biblio, holding, user, lending: anyLending } = holdingLendingBag
   const lateLending =
     anyLending?.daysLate !== undefined && anyLending.daysLate > 0
@@ -49,10 +49,12 @@ const HoldingLendingSummary: FC<Props> = ({
 
   const items: EuiDescriptionListItem[] = [
     ...when(biblio).elements(biblioItems),
-    ...getStandardNumbers(biblio).map(({ label, value }) => ({
-      title: label,
-      description: value,
-    })),
+    ...getStandardNumbers(biblio, { formatMessage }).map(
+      ({ label, value }) => ({
+        title: label,
+        description: value,
+      }),
+    ),
     ...when(holding.accession_number).element((accessionNumber) => ({
       title: (
         <FormattedMessage

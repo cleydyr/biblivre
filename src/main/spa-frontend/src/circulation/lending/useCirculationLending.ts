@@ -92,6 +92,8 @@ const useCirculationLending = () => {
   const [announcement, setAnnouncement] = useState('')
   const holdingInputRef = useRef<HTMLInputElement | null>(null)
   const readerInputRef = useRef<HTMLInputElement | null>(null)
+  // Identifies the reader search whose response is still wanted.
+  const readerRequestRef = useRef(0)
   const lastReturnTitleRef = useRef<HTMLHeadingElement>(null)
 
   const [operations, setOperations] = useState<SessionOperation[]>([])
@@ -216,39 +218,56 @@ const useCirculationLending = () => {
     setHoldingResults((current) => applyBagToResults(current, bag))
   }
 
-  const loadReaders = async (query: string, field: string, page: number) => {
+  const discardReaderRequests = () => {
+    readerRequestRef.current += 1
+  }
+
+  // Resolves to null when the response came too late to matter: staff cleared
+  // the reader or the search, or started another one, in the meantime.
+  const requestReaders = async (query: string, field: string, page: number) => {
+    discardReaderRequests()
+    const request = readerRequestRef.current
     const response = await readerSearchMutation.mutateAsync({
       query,
       field,
       page,
     })
 
-    setReaderPaging(toPaging(response))
-    setSearchedField(field)
-
-    if (!response.success) {
-      setReaderResults([])
-      setReaderEmptyMessage(response.message)
-      setAnnouncement(response.message)
+    if (request !== readerRequestRef.current) {
       return null
     }
 
-    setReaderResults(response.search.data)
-    setReaderEmptyMessage(undefined)
-    setCurrencySymbol(response.currency_symbol ?? '')
+    if (response.success) {
+      setReaderPaging(toPaging(response))
+      setSearchedField(field)
+      setReaderResults(response.search.data)
+      setReaderEmptyMessage(undefined)
+      setCurrencySymbol(response.currency_symbol ?? '')
+    }
 
-    return response.search
+    return response
   }
 
   // queryOverride lets callers (e.g. a barcode scan) search with a value that
   // was just set but is not yet visible in readerQuery state.
   const searchReaders = async (page = 1, queryOverride?: string) => {
     const query = (queryOverride ?? readerQuery).trim()
-    const search = await loadReaders(query, readerField, page)
+    const response = await requestReaders(query, readerField, page)
 
-    if (!search) {
+    if (!response) {
       return
     }
+
+    if (!response.success) {
+      setReaderPaging(null)
+      setSearchedField(readerField)
+      setReaderResults([])
+      setReaderEmptyMessage(response.message)
+      setAnnouncement(response.message)
+      return
+    }
+
+    const { search } = response
 
     setLoadedReaderQuery(query)
 
@@ -289,10 +308,12 @@ const useCirculationLending = () => {
   }
 
   const clearReader = () => {
+    discardReaderRequests()
     setReader(null)
   }
 
   const clearReaderSearch = () => {
+    discardReaderRequests()
     setReaderQuery('')
     setReaderResults(null)
     setReaderPaging(null)
@@ -328,12 +349,30 @@ const useCirculationLending = () => {
       return
     }
 
-    const search = await loadReaders(
+    const response = await requestReaders(
       loadedReaderQuery,
       searchedField,
       neighbour.page,
     )
-    const next = search?.data.at(step === 1 ? 0 : -1)
+
+    if (!response) {
+      return
+    }
+
+    // The current page stays, so the step can be tried again.
+    if (!response.success) {
+      notify(
+        false,
+        response.message,
+        formatMessage({
+          defaultMessage: 'Não foi possível carregar o leitor',
+          id: 'circulation.lending.page.toast.reader_step_failed',
+        }),
+      )
+      return
+    }
+
+    const next = response.search.data.at(step === 1 ? 0 : -1)
 
     if (next) {
       showReader(next)
@@ -587,7 +626,8 @@ const useCirculationLending = () => {
     lastReturnPanel: lastReturn && {
       lastReturn,
       undoStillAvailable,
-      isBusy: isLastReturnBusy,
+      // Another return in progress is about to replace this panel.
+      isBusy: isMutating,
       adjustFineId,
       setAdjustFineId,
       adjustValue,
