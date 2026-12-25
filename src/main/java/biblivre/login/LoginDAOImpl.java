@@ -160,17 +160,21 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
     }
 
     @Override
-    public boolean saveInitialPassword(LoginDTO login) {
+    public boolean replacePassword(LoginDTO login, byte[] currentSaltedPassword) {
         String sql =
                 """
                 UPDATE logins SET password_salt = ?, salted_password = ?, password = null,
                     legacy_password = false, password_change_required = true, modified = now()
-                WHERE id = ?""";
+                WHERE id = ? AND salted_password = ?""";
 
         try (Connection con = datasource.getConnection();
                 PreparedStatement pst = con.prepareStatement(sql)) {
             PreparedStatementUtil.setAllParameters(
-                    pst, login.getPasswordSalt(), login.getSaltedPassword(), login.getId());
+                    pst,
+                    login.getPasswordSalt(),
+                    login.getSaltedPassword(),
+                    login.getId(),
+                    currentSaltedPassword);
 
             return pst.executeUpdate() > 0;
         } catch (Exception e) {

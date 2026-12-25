@@ -113,6 +113,12 @@ class DefaultPasswordFlowTest extends AbstractContainerDatabaseTest {
 
     @Test
     void restoredLibraryDoesNotBringTheDefaultPasswordBack() throws Exception {
+        Browser browser = new Browser();
+        String initialPassword = schema.getInitialAdminPassword();
+        browser.login(initialPassword);
+        browser.changePassword(initialPassword, NEW_PASSWORD);
+        assertEquals(200, browser.reportTemplatesStatus());
+
         byte[] salt = TextUtils.generatePasswordSalt();
         String hash =
                 HexFormat.of().formatHex(TextUtils.encodeSaltedPassword(DEFAULT_PASSWORD, salt));
@@ -128,7 +134,11 @@ class DefaultPasswordFlowTest extends AbstractContainerDatabaseTest {
                 SchemaThreadLocal.withSchema(
                         SCHEMA, () -> initialAdminPassword.replaceShippedPasswords());
 
-        assertTrue(new Browser().login(password.orElseThrow()).getBoolean("success"));
+        assertTrue(browser.login(password.orElseThrow()).getBoolean("password_change_required"));
+        assertNotEquals(
+                200,
+                browser.reportTemplatesStatus(),
+                "the earlier login must not stay authenticated in the same session");
         assertTrue(
                 SchemaThreadLocal.withSchema(
                                 SCHEMA, () -> initialAdminPassword.replaceShippedPasswords())

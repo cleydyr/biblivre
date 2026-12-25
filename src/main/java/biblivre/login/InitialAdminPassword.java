@@ -51,12 +51,13 @@ public class InitialAdminPassword {
             Optional<String> configured = shippedAdmin ? getConfiguredPassword() : Optional.empty();
             String password = configured.orElseGet(InitialAdminPassword::generate);
             byte[] salt = TextUtils.generatePasswordSalt();
+            byte[] shippedHash = admin.getSaltedPassword();
 
             admin.setPasswordSalt(salt);
             admin.setSaltedPassword(TextUtils.encodeSaltedPassword(password, salt));
 
-            loginDAO.saveInitialPassword(admin);
-
+            // Logged before it is stored: stopping in between must not leave an account whose
+            // password nobody has seen.
             log.warn(
                     "The login \"{}\" of \"{}\" had the public default password. Initial password,"
                             + " to be changed on the first login: {}",
@@ -65,6 +66,11 @@ public class InitialAdminPassword {
                     configured.isPresent()
                             ? "the value of BIBLIVRE_INITIAL_ADMIN_PASSWORD"
                             : password);
+
+            if (!loginDAO.replacePassword(admin, shippedHash)) {
+                log.warn("That login changed its password meanwhile. The one above is not valid.");
+                continue;
+            }
 
             if (shippedAdmin) {
                 shippedAdminPassword = password;

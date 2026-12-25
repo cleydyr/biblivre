@@ -27,7 +27,7 @@
 				<div>
 					<div class="label"><i18n:text key="administration.change_password.current_password" /></div>
 					<div class="value">
-						<input type="password" name="current_password" maxlength="50" class="finput auto_focus">
+						<input type="password" name="current_password" class="finput auto_focus">
 					</div>
 					<div class="extra"></div>
 					<div class="clear"></div>

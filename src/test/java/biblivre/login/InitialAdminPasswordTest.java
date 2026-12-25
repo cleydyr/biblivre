@@ -13,12 +13,25 @@ import biblivre.core.SchemaThreadLocal;
 import biblivre.core.utils.TextUtils;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class InitialAdminPasswordTest {
     private static final String CONFIGURED = "chosen by the operator";
 
     private final LoginDAO loginDAO = mock(LoginDAO.class);
+
+    @BeforeEach
+    void acceptReplacement() {
+        when(loginDAO.replacePassword(any(), any())).thenReturn(true);
+    }
+
+    @Test
+    void aPasswordChangedMeanwhileIsNotAnnounced() {
+        when(loginDAO.replacePassword(any(), any())).thenReturn(false);
+
+        assertTrue(replace("library", "").isEmpty());
+    }
 
     @Test
     void newInstallationUsesTheConfiguredPassword() {
@@ -47,7 +60,7 @@ class InitialAdminPasswordTest {
         when(loginDAO.listAdmins()).thenReturn(List.of(admin("their own", false)));
 
         assertTrue(replaceIn("library", "").isEmpty());
-        verify(loginDAO, never()).saveInitialPassword(any());
+        verify(loginDAO, never()).replacePassword(any(), any());
     }
 
     @Test

@@ -38,7 +38,7 @@ services:
       PGUSER: biblivre
       PGPASSWORD: abracadabra
       PGDATABASE: biblivre4
-      BIBLIVRE_INITIAL_ADMIN_PASSWORD: e2e-initial-password
+      BIBLIVRE_INITIAL_ADMIN_PASSWORD: "${BIBLIVRE_INITIAL_ADMIN_PASSWORD:-e2e-initial-password}"
     depends_on:
       database:
         condition: service_healthy
