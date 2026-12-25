@@ -28,9 +28,11 @@ export type ReservationReader = {
 export type ReservationReaderSearchResponse =
   PaginatedResponsePayload<ReservationReader>
 
-export type ReservationSelfOpenResponse = MaybeSuccessfulResponse<{
-  data: ReservationReader
-}>
+export type ReservationSelfOpenResponse = MaybeSuccessfulResponse<
+  { data: ReservationReader },
+  /** Sent, as false, only when the login has no reader record. */
+  { has_reader?: false }
+>
 
 /** Fields without a value in the MARC record are omitted. */
 export type ReservableRecord = Pick<BibliographicRecord, 'id'> &

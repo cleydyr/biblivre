@@ -1,6 +1,7 @@
 package biblivre.circulation.reservation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -86,7 +87,7 @@ class ReservationHandlerSelfServiceTest {
         handler.selfOpen(request, response);
 
         assertEquals(ActionResult.WARNING, handler.getMessage().getLevel());
-        assertTrue(handler.getJson().isEmpty());
+        assertFalse(handler.getJson().getBoolean("has_reader"));
     }
 
     @Test

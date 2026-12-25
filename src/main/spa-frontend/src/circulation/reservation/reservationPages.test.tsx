@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { IntlProvider } from 'react-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AUTH_SESSION_QUERY_KEY } from '../../api-helpers/login/hooks'
 import * as reservationApi from '../../api-helpers/reservation'
 import { ToastProvider } from '../../toasts/ToastProvider'
 import { iso, openHoldingLendingBag } from '../return/testFixtures'
@@ -16,7 +17,11 @@ import type { ReactElement } from 'react'
 import type { ReservationBag } from '../../api-helpers/circulation/response-types'
 import type {
   ReservableRecord,
+  ReservationDeleteResponse,
   ReservationReader,
+  ReservationRecordSearchResponse,
+  ReservationReserveResponse,
+  ReservationSelfOpenResponse,
 } from '../../api-helpers/reservation/response-types'
 
 vi.mock('../../api-helpers/reservation', () => ({
@@ -85,13 +90,37 @@ const paged = <T,>(data: T[], page = 1, pageCount = 1) => ({
 
 const record: ReservableRecord = biblio!
 
-const renderPage = (page: ReactElement) =>
+const createQueryClient = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  signIn(queryClient, 'joao')
+
+  return queryClient
+}
+
+const signIn = (queryClient: QueryClient, username: string) => {
+  queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, {
+    success: true,
+    logged: true,
+    username,
+    password_change_required: false,
+  })
+}
+
+/** A response the test sends when it wants to. */
+const deferred = <T,>() => {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise
+  })
+
+  return { promise, resolve }
+}
+
+const renderPage = (page: ReactElement, queryClient = createQueryClient()) =>
   render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={queryClient}>
       <IntlProvider locale='pt-BR' messages={{}}>
         <ToastProvider>{page}</ToastProvider>
       </IntlProvider>
@@ -216,6 +245,30 @@ describe('CirculationReservationPage', () => {
   })
 })
 
+describe('ReaderSearch', () => {
+  it('pages the readers on screen while another search loads', async () => {
+    const user = userEvent.setup()
+    api.searchReadersForReservation.mockResolvedValueOnce(
+      paged([reader()], 1, 2),
+    )
+    renderPage(<CirculationReservationPage />)
+    const searchbox = screen.getByRole('searchbox', {
+      name: 'Pesquisar Leitor',
+    })
+
+    await user.type(searchbox, 'joão{Enter}')
+    await screen.findByRole('button', { name: 'Selecionar João' })
+    api.searchReadersForReservation.mockReturnValueOnce(new Promise(() => {}))
+    await user.clear(searchbox)
+    await user.type(searchbox, 'maria{Enter}')
+    await user.click(screen.getByRole('button', { name: /2 of 2|2 de 2/ }))
+
+    expect(api.searchReadersForReservation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: 'joão', page: 2 }),
+    )
+  })
+})
+
 describe('UserReservationPage', () => {
   it('reserves for the signed-in reader', async () => {
     const user = userEvent.setup()
@@ -285,12 +338,95 @@ describe('UserReservationPage', () => {
       success: false,
       message_level: 'warning',
       message: '',
+      has_reader: false,
     })
     renderPage(<UserReservationPage />)
 
     expect(
       await screen.findByText(/Este login não pertence a um leitor/),
     ).toBeInTheDocument()
+  })
+
+  it('does not take other refusals for a login without a reader', async () => {
+    api.openOwnReservations.mockResolvedValue({
+      success: false,
+      message_level: 'warning',
+      message: 'Sem permissão',
+    })
+    renderPage(<UserReservationPage />)
+
+    expect(
+      await screen.findByText('Não foi possível carregar suas reservas'),
+    ).toBeInTheDocument()
+  })
+
+  it('never shows the reservations of the previous user', async () => {
+    const queryClient = createQueryClient()
+    api.openOwnReservations.mockResolvedValueOnce({
+      success: true,
+      data: reader([bag(9)]),
+    })
+    const { unmount } = renderPage(<UserReservationPage />, queryClient)
+    await screen.findByText('Registros reservados: 1 de 2')
+    unmount()
+
+    const nextUser = deferred<ReservationSelfOpenResponse>()
+    api.openOwnReservations.mockReturnValueOnce(nextUser.promise)
+    signIn(queryClient, 'maria')
+    renderPage(<UserReservationPage />, queryClient)
+
+    expect(screen.queryByText(/Registros reservados/)).not.toBeInTheDocument()
+    nextUser.resolve({ success: true, data: reader() })
+    expect(
+      await screen.findByText('Registros reservados: 0 de 2'),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the dialog open while the reservation is being cancelled', async () => {
+    const user = userEvent.setup()
+    const deletion = deferred<ReservationDeleteResponse>()
+    api.openOwnReservations.mockResolvedValueOnce({
+      success: true,
+      data: reader([bag(9)]),
+    })
+    api.deleteReservation.mockReturnValue(deletion.promise)
+    renderPage(<UserReservationPage />)
+
+    await cancelReservation(user)
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+
+    deletion.resolve({ success: true })
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+  })
+
+  it('refreshes the newest search after a reservation', async () => {
+    const user = userEvent.setup()
+    const reservation = deferred<ReservationReserveResponse>()
+    const secondSearch = deferred<ReservationRecordSearchResponse>()
+    api.reserveRecordForSelf.mockReturnValue(reservation.promise)
+    renderPage(<UserReservationPage />)
+
+    await searchRecords(user)
+    await user.click(await reserveButton())
+
+    api.searchRecordsForReservation.mockReturnValueOnce(secondSearch.promise)
+    await searchRecords(user)
+    reservation.resolve({ success: true, data: bag(9) })
+    await screen.findByText('Reserva efetuada com sucesso')
+    expect(api.paginateRecordsForReservation).not.toHaveBeenCalled()
+
+    const found = paged([record])
+    secondSearch.resolve({ ...found, search: { ...found.search, id: 88 } })
+    await waitFor(() => {
+      expect(api.paginateRecordsForReservation).toHaveBeenCalledWith(
+        'self',
+        expect.objectContaining({ searchId: 88 }),
+      )
+    })
+    expect(api.paginateRecordsForReservation).toHaveBeenCalledTimes(1)
   })
 
   it('pages the results and keeps the focus on them', async () => {

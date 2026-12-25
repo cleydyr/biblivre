@@ -46,11 +46,13 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
   const [query, setQuery] = useState('')
   const [field, setField] = useState('')
   const resultsRef = useRef<HTMLElement>(null)
-  // What the results on screen were searched with; paging keeps to it even if
-  // the form was edited since.
-  const [submitted, setSubmitted] = useState<ReservationReaderSearchPayload>()
-  // Kept while another page loads, so the pagination does not lose the focus.
-  const [response, setResponse] = useState<ReservationReaderSearchResponse>()
+  // Kept while others load, so the pagination does not lose the focus. The
+  // payload is the one that found them, and paging keeps to it.
+  const [results, setResults] = useState<{
+    payload: ReservationReaderSearchPayload
+    response: ReservationReaderSearchResponse
+  }>()
+  const response = results?.response
   const { isPending, isError, mutate } = useReservationReaderSearchMutation()
   const { data: searchableFields = [] } = useUserSearchableFields()
 
@@ -60,10 +62,12 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
     }
   }, [focusOnMount])
 
-  const search = (searchQuery: string) => {
-    const payload = { query: searchQuery.trim(), field }
-    setSubmitted(payload)
-    mutate(payload, { onSuccess: setResponse })
+  const search = (payload: ReservationReaderSearchPayload) => {
+    mutate(payload, {
+      onSuccess: (newResponse) => {
+        setResults({ payload, response: newResponse })
+      },
+    })
   }
 
   return (
@@ -77,7 +81,7 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
         role='search'
         onSubmit={(event) => {
           event.preventDefault()
-          search(query)
+          search({ query: query.trim(), field })
         }}
       >
         <EuiFormRow
@@ -138,7 +142,7 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
             <BarcodeScannerButton
               onScan={(text) => {
                 setQuery(text)
-                search(text)
+                search({ query: text.trim(), field })
               }}
             />
           </EuiFlexItem>
@@ -182,7 +186,7 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
         </Fragment>
       )}
 
-      {response && !isError && (
+      {results && response && !isError && (
         <Fragment>
           <EuiSpacer size='m' />
           <section
@@ -212,15 +216,10 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
                   })}
                   pageCount={response.search.page_count}
                   onPageClick={(index) => {
-                    if (submitted) {
-                      // The button of the current page is disabled and would
-                      // drop the focus.
-                      resultsRef.current?.focus()
-                      mutate(
-                        { ...submitted, page: index + 1 },
-                        { onSuccess: setResponse },
-                      )
-                    }
+                    // The button of the current page is disabled and would
+                    // drop the focus.
+                    resultsRef.current?.focus()
+                    search({ ...results.payload, page: index + 1 })
                   }}
                 />
               </EuiFlexGroup>

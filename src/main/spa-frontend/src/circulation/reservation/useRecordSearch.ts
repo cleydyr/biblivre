@@ -41,7 +41,25 @@ const useRecordSearch = (scope: ReservationScope) => {
   const pageMutation = useReservationRecordPageMutation(scope)
   const [result, setResult] = useState<RecordSearchResult>({ status: 'idle' })
   const [view, setView] = useState<View | null>(null)
+  // Same as `view`, for a refresh that was asked for in an earlier render.
+  const latestView = useRef<View | null>(null)
   const latestRequest = useRef(0)
+  const pendingLoad = useRef<Promise<void> | null>(null)
+
+  const updateView = (nextView: View | null) => {
+    latestView.current = nextView
+    setView(nextView)
+  }
+
+  /** Remembers what is loading, so that a refresh can wait for it. */
+  const track = async (loading: Promise<void>) => {
+    pendingLoad.current = loading
+    await loading
+
+    if (pendingLoad.current === loading) {
+      pendingLoad.current = null
+    }
+  }
 
   /** Runs a request and keeps its answer, unless a newer one was started. */
   const load = async (
@@ -62,11 +80,11 @@ const useRecordSearch = (scope: ReservationScope) => {
     return next
   }
 
-  const search = async (payload: ReservationRecordSearchPayload) => {
+  const runSearch = async (payload: ReservationRecordSearchPayload) => {
     const next = await load(() => searchMutation.mutateAsync(payload))
 
     if (next) {
-      setView(
+      updateView(
         next.status === 'found'
           ? {
               searchId: next.response.search.id,
@@ -78,14 +96,32 @@ const useRecordSearch = (scope: ReservationScope) => {
     }
   }
 
-  const changeView = async (change: Partial<Omit<View, 'searchId'>>) => {
-    if (!view) {
+  const runChangeView = async (change: Partial<Omit<View, 'searchId'>>) => {
+    if (!latestView.current) {
       return
     }
 
-    const nextView = { ...view, ...change }
-    setView(nextView)
+    const nextView = { ...latestView.current, ...change }
+    updateView(nextView)
     await load(() => pageMutation.mutateAsync(nextView))
+  }
+
+  const search = (payload: ReservationRecordSearchPayload) =>
+    track(runSearch(payload))
+
+  const changeView = (change: Partial<Omit<View, 'searchId'>>) =>
+    track(runChangeView(change))
+
+  /**
+   * Reloads the current page, whose reservations may have changed. Waits for
+   * a search in progress instead of taking its place.
+   */
+  const refresh = async () => {
+    while (pendingLoad.current) {
+      await pendingLoad.current
+    }
+
+    await changeView({})
   }
 
   return {
@@ -97,8 +133,7 @@ const useRecordSearch = (scope: ReservationScope) => {
     sortBy: (sort: number) => changeView({ sort, page: 1 }),
     filterByGroup: (indexingGroup: number) =>
       changeView({ indexingGroup, page: 1 }),
-    /** Reloads the current page, whose reservations may have changed. */
-    refresh: () => changeView({}),
+    refresh,
   }
 }
 

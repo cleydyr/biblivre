@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
 import { circulationQueryKeys } from '../circulation/hooks'
+import { useAuthSession } from '../login/hooks'
 import { LegacyRejectionError } from '..'
 
 import {
@@ -24,21 +25,38 @@ import type {
 
 export const reservationQueryKeys = {
   all: ['reservation'] as const,
-  self: () => [...reservationQueryKeys.all, 'self'] as const,
+  self: (username: string | undefined) =>
+    [...reservationQueryKeys.all, 'self', username] as const,
   reader: (userId: number | undefined) =>
     [...reservationQueryKeys.all, 'reader', userId] as const,
 }
 
 /** The signed-in reader; `null` when the login has no reader record. */
 export const useOwnReservations = () => {
-  return useQuery({
-    queryKey: reservationQueryKeys.self(),
+  const { data: session, isError: isSessionError } = useAuthSession()
+  const username = session?.logged ? session.username : undefined
+
+  // Keyed by user, so the next one to sign in never sees the cached
+  // reservations of the previous one.
+  const { data, isPending } = useQuery({
+    queryKey: reservationQueryKeys.self(username),
     queryFn: async (): Promise<ReservationReader | null> => {
       const response = await openOwnReservations()
 
-      return response.success ? response.data : null
+      if (response.success) {
+        return response.data
+      }
+
+      if (response.has_reader === false) {
+        return null
+      }
+
+      throw new LegacyRejectionError(response.message)
     },
+    enabled: username !== undefined,
   })
+
+  return { data, isPending: isPending && !isSessionError }
 }
 
 /** Keeps the reader staff picked from the search results up to date. */

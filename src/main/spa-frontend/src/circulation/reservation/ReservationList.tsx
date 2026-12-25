@@ -194,7 +194,12 @@ const CancelReservationModal: FC<{
         id: 'circulation.reservation.cancel_modal.title',
       })}
       titleProps={{ id: titleId }}
-      onCancel={onClose}
+      onCancel={() => {
+        // Closing now would let the pending request close a later dialog.
+        if (!isCancelling) {
+          onClose()
+        }
+      }}
       onConfirm={() => {
         setIsCancelling(true)
         void onCancel(bag).then((cancelled) => {

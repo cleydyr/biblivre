@@ -266,6 +266,8 @@ public class Handler extends AbstractHandler {
         UserDTO reader = this.getLoggedReader(request);
 
         if (reader == null) {
+            // Tells this apart from other refusals, such as a missing permission
+            put("has_reader", false);
             this.setMessage(ActionResult.WARNING, "circulation.error.no_users_found");
             return;
         }
