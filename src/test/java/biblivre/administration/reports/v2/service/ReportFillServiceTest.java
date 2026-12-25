@@ -512,44 +512,75 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
 
         assertTrue(
                 digitalMediaDAO
-                        .find(templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME)
+                        .find(
+                                templateMediaId,
+                                ReportMediaRegistry.RESERVED_LEGACY_TEMPLATE_FILE_NAME)
                         .isPresent());
         assertTrue(
-                digitalMediaDAO.find(fillMediaId, ReportMediaRegistry.FILL_FILE_NAME).isPresent());
+                digitalMediaDAO
+                        .find(fillMediaId, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME)
+                        .isPresent());
         assertTrue(
                 digitalMediaBO
                         .resolveDownload(
                                 DigitalMediaEncodingUtil.getEncodedId(
-                                        fillMediaId, ReportMediaRegistry.FILL_FILE_NAME),
+                                        fillMediaId,
+                                        ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME),
                                 null)
                         .isEmpty());
         assertTrue(
                 digitalMediaBO
                         .resolveDownload(
                                 DigitalMediaEncodingUtil.getEncodedId(
-                                        templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME),
+                                        templateMediaId,
+                                        ReportMediaRegistry.RESERVED_LEGACY_TEMPLATE_FILE_NAME),
                                 null)
                         .isEmpty());
     }
 
     @Test
-    void deletingALegacyReportDeletesOnlyFilesThatAreItsOwn() throws Exception {
+    void aPdfRenamedByTheUpgradeIsStillServedByTheReportApi() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload("SELECT 'a' AS valor");
+        ReportFill fill = reportFillService.createReportFill(report.getId(), Map.of());
+
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    "UPDATE single.digital_media SET name = '"
+                            + ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME
+                            + "' WHERE id = "
+                            + fill.getDigitalMediaId());
+        }
+
+        byte[] pdf = reportFillService.getReportFillPdf(fill.getId()).orElseThrow();
+
+        assertEquals("%PDF", new String(pdf, 0, 4, StandardCharsets.US_ASCII));
+        assertTrue(
+                reportMediaRegistry.isRestricted(
+                        fill.getDigitalMediaId(),
+                        ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME));
+    }
+
+    @Test
+    void deletingAReportDeletesOnlyFilesThisVersionStoredForIt() throws Exception {
         SchemaThreadLocal.setSchema("single");
 
         Report report = upload("SELECT 'a' AS valor");
         Report other = upload("SELECT 'b' AS valor");
         int templateMediaId = (int) report.getDigitalMediaId();
-        int crossLibraryId =
-                reportFillService.createReportFill(report.getId(), Map.of()).getDigitalMediaId();
-        int sharedId =
-                reportFillService.createReportFill(report.getId(), Map.of()).getDigitalMediaId();
-        int ownId =
-                reportFillService.createReportFill(report.getId(), Map.of()).getDigitalMediaId();
+        int coverId = fillMediaId(report);
+        int sameNameId = fillMediaId(report);
+        int sharedId = fillMediaId(report);
+        int legacyId = fillMediaId(report);
+        int currentId = fillMediaId(report);
 
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
-            // Before reports were scoped to libraries, this PDF was generated from another
-            // library; here the id belongs to an unrelated cover.
+            // Before reports were scoped to libraries, these two PDFs were generated from another
+            // library. Here their ids belong to an unrelated cover and to an unrelated upload that
+            // happens to have the old PDF name.
             statement.execute("DROP SCHEMA IF EXISTS legacy_other_library CASCADE");
             statement.execute("CREATE SCHEMA legacy_other_library");
             statement.execute(
@@ -557,11 +588,14 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                             + " (id integer, name character varying)");
             statement.executeUpdate(
                     "INSERT INTO legacy_other_library.digital_media VALUES ("
-                            + crossLibraryId
+                            + coverId
+                            + ", 'report.pdf'), ("
+                            + sameNameId
                             + ", 'report.pdf')");
             statement.executeUpdate(
-                    "UPDATE single.digital_media SET name = 'capa.jpg' WHERE id = "
-                            + crossLibraryId);
+                    "UPDATE single.digital_media SET name = 'capa.jpg' WHERE id = " + coverId);
+            statement.executeUpdate(
+                    "UPDATE single.digital_media SET name = 'report.pdf' WHERE id = " + sameNameId);
             // Another report's fill points at this id too.
             statement.executeUpdate(
                     "INSERT INTO global.report_fill (report_id, digital_media_id) VALUES ("
@@ -569,30 +603,42 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                             + ", "
                             + sharedId
                             + ")");
+            // A PDF of this report, stored before the reserved names.
             statement.executeUpdate(
-                    "UPDATE single.digital_media SET name = 'report.pdf' WHERE id = " + ownId);
+                    "UPDATE single.digital_media SET name = 'report.pdf' WHERE id = " + legacyId);
         }
 
         try {
             reportService.deleteReport(report.getId());
 
-            assertTrue(digitalMediaDAO.find(crossLibraryId, "capa.jpg").isPresent());
+            assertTrue(digitalMediaDAO.find(coverId, "capa.jpg").isPresent());
+            assertTrue(
+                    digitalMediaDAO
+                            .find(sameNameId, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME)
+                            .isPresent());
             assertTrue(
                     digitalMediaDAO.find(sharedId, ReportMediaRegistry.FILL_FILE_NAME).isPresent());
-            assertTrue(digitalMediaDAO.find(ownId, ReportMediaRegistry.FILL_FILE_NAME).isEmpty());
+            // Legacy files are kept, private: whose they are is not known for sure.
+            assertTrue(
+                    digitalMediaDAO
+                            .find(legacyId, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME)
+                            .isPresent());
+            assertTrue(
+                    digitalMediaDAO.find(currentId, ReportMediaRegistry.FILL_FILE_NAME).isEmpty());
             assertTrue(
                     digitalMediaDAO
                             .find(templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME)
                             .isEmpty());
 
-            // The other library's PDF stays private without the deleted fill record.
+            // The other library's PDFs stay private without the deleted fill records.
             try (Connection connection = dataSource.getConnection();
                     Statement statement = connection.createStatement();
                     ResultSet rs =
                             statement.executeQuery(
-                                    "SELECT name FROM legacy_other_library.digital_media")) {
+                                    "SELECT DISTINCT name FROM legacy_other_library.digital_media")) {
                 assertTrue(rs.next());
-                assertEquals(ReportMediaRegistry.FILL_FILE_NAME, rs.getString(1));
+                assertEquals(ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME, rs.getString(1));
+                assertFalse(rs.next());
             }
         } finally {
             try (Connection connection = dataSource.getConnection();
@@ -600,6 +646,10 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                 statement.execute("DROP SCHEMA legacy_other_library CASCADE");
             }
         }
+    }
+
+    private int fillMediaId(Report report) throws Exception {
+        return reportFillService.createReportFill(report.getId(), Map.of()).getDigitalMediaId();
     }
 
     @Test

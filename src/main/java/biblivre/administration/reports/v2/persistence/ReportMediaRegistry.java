@@ -6,6 +6,7 @@ import biblivre.digitalmedia.RestrictedMediaRegistry;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.Set;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -16,10 +17,11 @@ import org.springframework.stereotype.Repository;
  * are saved, whether or not a report or fill record points at them: a PDF whose fill could not be
  * recorded, or whose template was deleted meanwhile, stays private.
  *
- * <p>Templates and PDFs stored before the reserved names are renamed to them by an update. Any left
- * under their old names are private while any report or fill record points at their id, whatever
- * library the record names: before reports were scoped to libraries, a report could be filled from
- * any library, so its PDF may sit in another one. Media under any other name are never restricted.
+ * <p>Templates and PDFs stored before the reserved names are renamed by an update to reserved names
+ * of their own, which are private too. Any left under their old names are private while any report
+ * or fill record points at their id, whatever library the record names: before reports were scoped
+ * to libraries, a report could be filled from any library, so its PDF may sit in another one. Media
+ * under any other name are never restricted.
  */
 @Repository
 public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaRegistry {
@@ -36,9 +38,32 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
     /** Name generated report PDFs had before {@link #FILL_FILE_NAME}. */
     public static final String LEGACY_FILL_FILE_NAME = "report.pdf";
 
+    /**
+     * Reserved name given to a template stored under {@link #LEGACY_TEMPLATE_FILE_NAME}, by the
+     * upgrade or when its report is deleted. Its own name, so that it is never taken for a file
+     * this version stored: which library holds such a file is not known for sure.
+     */
+    public static final String RESERVED_LEGACY_TEMPLATE_FILE_NAME =
+            "biblivre-report-template-legacy.jrxml";
+
+    /**
+     * Reserved name given to a PDF stored under {@link #LEGACY_FILL_FILE_NAME}, by the upgrade or
+     * when its report is deleted. Before reports were scoped to libraries, a PDF could be generated
+     * in another library than its report's, and an unrelated upload may share its name and id, so
+     * such files are kept private and never deleted by the application.
+     */
+    public static final String RESERVED_LEGACY_FILL_FILE_NAME = "biblivre-report-fill-legacy.pdf";
+
+    private static final Set<String> RESERVED_NAMES =
+            Set.of(
+                    TEMPLATE_FILE_NAME,
+                    FILL_FILE_NAME,
+                    RESERVED_LEGACY_TEMPLATE_FILE_NAME,
+                    RESERVED_LEGACY_FILL_FILE_NAME);
+
     /*
      * Also restricted once no media with this id holds the old name any more: deleting a report
-     * renames its legacy media to the reserved names in the transaction that deletes its records,
+     * renames its legacy media to reserved names in the transaction that deletes its records,
      * so a download that read the old name before that commit is refused after it. One statement
      * reads both from the same snapshot.
      */
@@ -55,7 +80,7 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
 
     @Override
     public boolean isRestricted(int mediaId, String name) {
-        if (TEMPLATE_FILE_NAME.equals(name) || FILL_FILE_NAME.equals(name)) {
+        if (RESERVED_NAMES.contains(name)) {
             return true;
         }
 

@@ -75,8 +75,8 @@ BEGIN
         EXECUTE format(
             'UPDATE %I.digital_media
              SET name = CASE name
-                            WHEN ''report.jrxml'' THEN ''biblivre-report-template.jrxml''
-                            ELSE ''biblivre-report-fill.pdf''
+                            WHEN ''report.jrxml'' THEN ''biblivre-report-template-legacy.jrxml''
+                            ELSE ''biblivre-report-fill-legacy.pdf''
                         END
              WHERE (name = ''report.jrxml''
                     AND id IN (SELECT digital_media_id FROM global.report))
@@ -93,7 +93,10 @@ END $$;
 ```
 
 An unrelated file uploaded as exactly `report.jrxml` or `report.pdf` whose id matches
-a report or a generated PDF is renamed too, and becomes private.
+a report or a generated PDF is renamed too, and becomes private. The application never
+deletes files under the names this step gives (`biblivre-report-template-legacy.jrxml`
+and `biblivre-report-fill-legacy.pdf`), including when a report is deleted, because
+which library such a file belongs to is not known for sure.
 
 ### 2. Delete the records
 

@@ -78,8 +78,8 @@ class UpdateTest extends AbstractContainerDatabaseTest {
 
                 assertEquals(
                         Map.of(
-                                "91", "biblivre-report-template.jrxml,capa.jpg",
-                                "92", "biblivre-report-fill.pdf",
+                                "91", "biblivre-report-template-legacy.jrxml,capa.jpg",
+                                "92", "biblivre-report-fill-legacy.pdf",
                                 // No fill points at it: an upload that happens to share the name.
                                 "93", "report.pdf"),
                         names);

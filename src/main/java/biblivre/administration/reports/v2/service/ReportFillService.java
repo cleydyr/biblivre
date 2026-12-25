@@ -169,14 +169,24 @@ public class ReportFillService {
         }
     }
 
-    /** Loads a generated PDF, stored under its current name or under the name it had before. */
+    /**
+     * Loads a generated PDF, stored under its current name, under the name it had before, or under
+     * the reserved name the upgrade gave that one.
+     */
     private BiblivreFile loadPdf(int digitalMediaId) {
-        BiblivreFile file =
-                digitalMediaDAO.load(digitalMediaId, ReportMediaRegistry.FILL_FILE_NAME);
+        for (String name :
+                List.of(
+                        ReportMediaRegistry.FILL_FILE_NAME,
+                        ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME,
+                        ReportMediaRegistry.LEGACY_FILL_FILE_NAME)) {
+            BiblivreFile file = digitalMediaDAO.load(digitalMediaId, name);
 
-        return file != null
-                ? file
-                : digitalMediaDAO.load(digitalMediaId, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
+            if (file != null) {
+                return file;
+            }
+        }
+
+        return null;
     }
 
     /**

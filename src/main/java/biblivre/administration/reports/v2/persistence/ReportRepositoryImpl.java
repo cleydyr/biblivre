@@ -200,10 +200,10 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                     + " WHERE c.relname = 'digital_media' AND c.relkind = 'r'";
 
     /**
-     * Renames the report media stored under the names they had before the reserved ones, in every
-     * library, so they stay private once the records that kept them private are deleted. Before
-     * reports were scoped to libraries, a report could be filled from any library, so its PDFs may
-     * sit in another one.
+     * Renames the report media stored under the names they had before the reserved ones to the
+     * reserved names for such files, in every library, so they stay private once the records that
+     * kept them private are deleted. Before reports were scoped to libraries, a report could be
+     * filled from any library, so its PDFs may sit in another one.
      */
     private static void reserveLegacyMediaNames(
             Connection connection, long templateMediaId, List<Integer> fillMediaIds)
@@ -230,8 +230,8 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                                     + " WHERE (name = ? AND id = ?)"
                                     + " OR (name = ? AND id = ANY (?))")) {
                 pst.setString(1, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
-                pst.setString(2, ReportMediaRegistry.TEMPLATE_FILE_NAME);
-                pst.setString(3, ReportMediaRegistry.FILL_FILE_NAME);
+                pst.setString(2, ReportMediaRegistry.RESERVED_LEGACY_TEMPLATE_FILE_NAME);
+                pst.setString(3, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME);
                 pst.setString(4, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
                 pst.setInt(5, (int) templateMediaId);
                 pst.setString(6, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
@@ -242,8 +242,10 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
     }
 
     /**
-     * Whether the current library has a file with this id under the reserved name, and no record
-     * other than the report being deleted points at the id.
+     * Whether the current library has a file with this id under the reserved name this version
+     * stores it with, and no record other than the report being deleted points at the id. Legacy
+     * files are never taken for the report's own: their library is not known for sure, and an
+     * unrelated upload may share their old name and id.
      */
     private static boolean isOwnMedia(
             Connection connection, int mediaId, String reservedName, String otherRecords, long id)

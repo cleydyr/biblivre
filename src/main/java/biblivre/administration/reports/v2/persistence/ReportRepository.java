@@ -20,14 +20,13 @@ public interface ReportRepository {
      * Deletes a template with its parameters and fills, holding a lock on the template so a fill
      * being recorded meanwhile either is deleted too or fails.
      *
-     * <p>Report files still under their legacy names are first renamed to the reserved names in
-     * every library, so they stay private once the records are gone.
+     * <p>Report files still under their legacy names are first renamed to reserved names in every
+     * library, so they stay private once the records are gone. They are never returned for
+     * deletion.
      *
-     * @return the ids of the current library's media that are this report's own files, its template
-     *     and generated PDFs, and can be deleted. A media is left out when no file of the current
-     *     library with this id has the reserved name, or when another report or fill still points
-     *     at its id: before reports were scoped to libraries, a PDF may sit in another library, and
-     *     media ids are only unique within a library.
+     * @return the ids of the current library's media that this version stored for this report, its
+     *     template and generated PDFs, under their reserved names, and that no other report or fill
+     *     points at. These can be deleted.
      */
     List<Integer> deleteById(Long id);
 

@@ -8,8 +8,9 @@ import java.sql.PreparedStatement;
 import org.springframework.stereotype.Component;
 
 /**
- * Gives the library's report templates and generated PDFs stored under their old names the reserved
- * names, which keep them off the public media download with or without a report record.
+ * Gives the library's report templates and generated PDFs stored under their old names reserved
+ * names of their own, which keep them off the public media download with or without a report
+ * record. The application never deletes files under these names.
  *
  * <p>Before report media were scoped to libraries, a report could be filled from any library, so a
  * PDF may sit in a library other than its template's. Every library's media are matched against
@@ -30,8 +31,8 @@ public class Update implements UpdateService {
     public void doUpdateScopedBySchema(Connection connection) {
         try (PreparedStatement pst = connection.prepareStatement(RESERVE_LEGACY_REPORT_MEDIA)) {
             pst.setString(1, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
-            pst.setString(2, ReportMediaRegistry.TEMPLATE_FILE_NAME);
-            pst.setString(3, ReportMediaRegistry.FILL_FILE_NAME);
+            pst.setString(2, ReportMediaRegistry.RESERVED_LEGACY_TEMPLATE_FILE_NAME);
+            pst.setString(3, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME);
             pst.setString(4, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
             pst.setString(5, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
 
