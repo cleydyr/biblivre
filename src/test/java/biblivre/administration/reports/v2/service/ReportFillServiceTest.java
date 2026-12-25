@@ -109,6 +109,36 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void noReportFileIsStoredUntilTheLibraryUpdateHasFinished() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload("SELECT 'a' AS valor");
+
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            // As when this version's update of the library failed and runs again at next start.
+            statement.executeUpdate(
+                    "DELETE FROM single.versions WHERE installed_versions = 'v6_0_0$9_0_20$alpha'");
+        }
+
+        try {
+            assertThrows(
+                    ReportException.class,
+                    () -> reportFillService.createReportFill(report.getId(), Map.of()));
+            assertThrows(ReportException.class, () -> upload("SELECT 'b' AS valor"));
+        } finally {
+            try (Connection connection = dataSource.getConnection();
+                    Statement statement = connection.createStatement()) {
+                statement.executeUpdate(
+                        "INSERT INTO single.versions (installed_versions)"
+                                + " VALUES ('v6_0_0$9_0_20$alpha')");
+            }
+        }
+
+        assertTrue(reportFillService.createReportFill(report.getId(), Map.of()).getId() > 0);
+    }
+
+    @Test
     void createReportFill_generatesAPdfOnlyTheFillApiServes() throws Exception {
         SchemaThreadLocal.setSchema("single");
 

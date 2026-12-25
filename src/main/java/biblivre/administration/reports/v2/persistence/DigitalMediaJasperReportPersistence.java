@@ -31,6 +31,8 @@ public class DigitalMediaJasperReportPersistence implements JasperReportPersiste
 
     private JrxmlTemplateValidator validator;
 
+    private ReportMediaRegistry reportMediaRegistry;
+
     @Override
     public JasperReportImpl compile(byte[] jrxml) throws ReportException {
         return compile(0, jrxml);
@@ -38,6 +40,8 @@ public class DigitalMediaJasperReportPersistence implements JasperReportPersiste
 
     @Override
     public long save(byte[] jrxml) throws ReportException {
+        reportMediaRegistry.requireReservedNames();
+
         try {
             return digitalMediaDAO.save(
                     new MemoryFile(
@@ -90,6 +94,11 @@ public class DigitalMediaJasperReportPersistence implements JasperReportPersiste
     @Autowired
     public void setDigitalMediaDAO(DigitalMediaDAO digitalMediaDAO) {
         this.digitalMediaDAO = digitalMediaDAO;
+    }
+
+    @Autowired
+    public void setReportMediaRegistry(ReportMediaRegistry reportMediaRegistry) {
+        this.reportMediaRegistry = reportMediaRegistry;
     }
 
     @Autowired

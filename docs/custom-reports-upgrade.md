@@ -31,6 +31,9 @@ Custom report templates are now tied to their library and checked more strictly.
 - **Reports generated before the upgrade must be generated again.** Their PDFs are
   kept private but no longer offered for download, because before this version a PDF
   could be stored in another library and its file cannot be told apart for sure.
+- **Reports wait for the library's upgrade.** If the upgrade of a library fails, it
+  runs again at the next start, and until it succeeds that library cannot upload
+  templates or generate reports. The server log says why the upgrade failed.
 - **Error messages are generic.** When a report fails, the user sees a fixed message;
   the database's own message is written to the server log.
 

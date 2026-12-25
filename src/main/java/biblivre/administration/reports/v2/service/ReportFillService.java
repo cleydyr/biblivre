@@ -97,9 +97,13 @@ public class ReportFillService {
 
     private DataSource datasource;
 
+    private ReportMediaRegistry reportMediaRegistry;
+
     public ReportFill createReportFill(long reportId, Map<String, String> fillParameters)
             throws ReportException {
         Report report = reportService.findInCurrentLibrary(reportId);
+
+        reportMediaRegistry.requireReservedNames();
 
         // Loading compiles the template, so it counts against the fill limits too.
         byte[] bytes =
@@ -508,6 +512,11 @@ public class ReportFillService {
     }
 
     // Autowired methods
+    @Autowired
+    public void setReportMediaRegistry(ReportMediaRegistry reportMediaRegistry) {
+        this.reportMediaRegistry = reportMediaRegistry;
+    }
+
     @Autowired
     public void setReportService(ReportService reportService) {
         this.reportService = reportService;

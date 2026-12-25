@@ -1,5 +1,6 @@
 package biblivre.administration.reports.v2.persistence;
 
+import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.core.AbstractDAO;
 import biblivre.core.exceptions.DAOException;
 import biblivre.digitalmedia.RestrictedMediaRegistry;
@@ -81,6 +82,43 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
     @Override
     public boolean isReservedName(String name) {
         return RESERVED_NAMES.contains(name);
+    }
+
+    /** The library update that makes files under the reserved names report files only. */
+    static final String RESERVED_NAMES_VERSION =
+            biblivre.update.v6_0_0$9_0_20$alpha.Update.class
+                    .getPackageName()
+                    .substring("biblivre.update.".length());
+
+    /**
+     * Refuses to store report files in the current library until its update to this version has
+     * finished. That update gives ordinary uploads under the reserved names a prefix that takes
+     * them off this registry; if it failed, it runs again at the next start, and a report file
+     * stored meanwhile, then left without a record, would be taken for such an upload.
+     */
+    public void requireReservedNames() throws ReportException {
+        boolean installed;
+
+        try (Connection connection = datasource.getConnection();
+                PreparedStatement pst =
+                        connection.prepareStatement(
+                                "SELECT EXISTS (SELECT 1 FROM versions WHERE installed_versions = ?)")) {
+            pst.setString(1, RESERVED_NAMES_VERSION);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                rs.next();
+                installed = rs.getBoolean(1);
+            }
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+
+        if (!installed) {
+            throw new ReportException(
+                    "A atualização desta biblioteca não foi concluída. Os relatórios ficam"
+                            + " indisponíveis até que ela seja concluída; consulte o log do"
+                            + " servidor.");
+        }
     }
 
     @Override

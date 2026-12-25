@@ -26,6 +26,8 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
 
     @Autowired private BaseDigitalMediaDAO dao;
 
+    @Autowired private ReportMediaRegistry reportMediaRegistry;
+
     private static final String minimalJrxmlReport =
             """
                     <?xml version="1.0" encoding="UTF-8"?>
@@ -55,6 +57,7 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
 
         persistence.setDigitalMediaDAO(dao);
         persistence.setValidator(new JrxmlTemplateValidator());
+        persistence.setReportMediaRegistry(reportMediaRegistry);
 
         return persistence;
     }
