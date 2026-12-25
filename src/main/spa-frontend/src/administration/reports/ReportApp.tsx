@@ -13,7 +13,7 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui'
-import { Fragment, useCallback, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 
 import { useToasts } from '../../toasts/useToasts'
@@ -117,16 +117,36 @@ export default function ReportApp() {
     undefined,
   )
 
+  // Identifies the current download, so one that settles after the fill changed or the flyout
+  // closed leaves the current state alone.
+  const downloadRequest = useRef(0)
+
+  const resetDownload = useCallback(() => {
+    downloadRequest.current += 1
+    setIsDownloading(false)
+    setDownloadError(undefined)
+  }, [])
+
   const handleDownloadReportFill = useCallback((fill: ReportFill) => {
+    downloadRequest.current += 1
+    const request = downloadRequest.current
+    const isCurrent = () => request === downloadRequest.current
+
     setIsDownloading(true)
     setDownloadError(undefined)
     downloadReportFill(fill)
       .catch((error: unknown) =>
-        getRestApiErrorMessage(error).then((message) =>
-          setDownloadError(message),
-        ),
+        getRestApiErrorMessage(error).then((message) => {
+          if (isCurrent()) {
+            setDownloadError(message)
+          }
+        }),
       )
-      .finally(() => setIsDownloading(false))
+      .finally(() => {
+        if (isCurrent()) {
+          setIsDownloading(false)
+        }
+      })
   }, [])
 
   const handleUpdateReportSuccess = useCallback(() => {
@@ -183,7 +203,7 @@ export default function ReportApp() {
     useFillReportMutation({
       onSuccess: (fill: ReportFill) => {
         setFillError(undefined)
-        setDownloadError(undefined)
+        resetDownload()
         setReportFill(fill)
         showToast(toastsById['report-filled'])
       },
@@ -249,7 +269,7 @@ export default function ReportApp() {
             setReportTemplateToFill(undefined)
             setReportFill(undefined)
             setFillError(undefined)
-            setDownloadError(undefined)
+            resetDownload()
           }}
         >
           <EuiFlyoutHeader hasBorder>
@@ -351,6 +371,7 @@ export default function ReportApp() {
               setReportTemplateToFill(report)
               setReportFill(undefined)
               setFillError(undefined)
+              resetDownload()
               setScreen('fill')
             }}
           />
