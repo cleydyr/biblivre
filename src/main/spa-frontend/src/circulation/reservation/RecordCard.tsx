@@ -115,15 +115,24 @@ const useRecordDescription = (record: ReservableRecord) => {
       description: location,
     })),
     ...when(record.isbn).element((isbn) => ({
-      title: 'ISBN',
+      title: formatMessage({
+        defaultMessage: 'ISBN',
+        id: 'search.bibliographic.isbn',
+      }),
       description: isbn,
     })),
     ...when(record.issn).element((issn) => ({
-      title: 'ISSN',
+      title: formatMessage({
+        defaultMessage: 'ISSN',
+        id: 'search.bibliographic.issn',
+      }),
       description: issn,
     })),
     ...when(record.isrc).element((isrc) => ({
-      title: 'ISRC',
+      title: formatMessage({
+        defaultMessage: 'ISRC',
+        id: 'search.bibliographic.isrc',
+      }),
       description: isrc,
     })),
     {

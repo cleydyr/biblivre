@@ -325,6 +325,45 @@ describe('UserReservationPage', () => {
     })
   })
 
+  it('reloads the list when the reply to a cancellation is lost', async () => {
+    const user = userEvent.setup()
+    api.openOwnReservations.mockResolvedValueOnce({
+      success: true,
+      data: reader([bag(9)]),
+    })
+    api.deleteReservation.mockRejectedValue(new Error('network'))
+    renderPage(<UserReservationPage />)
+
+    await cancelReservation(user)
+
+    expect(
+      await screen.findByText('Falha ao excluir a reserva'),
+    ).toBeInTheDocument()
+    const heading = screen.getByRole('heading', {
+      name: 'Registros reservados: 0 de 2',
+    })
+    await waitFor(() => {
+      expect(heading).toHaveFocus()
+    })
+  })
+
+  it('reloads the list when the reply to a reservation is lost', async () => {
+    const user = userEvent.setup()
+    api.reserveRecordForSelf.mockRejectedValue(new Error('network'))
+    renderPage(<UserReservationPage />)
+
+    await searchRecords(user)
+    api.openOwnReservations.mockResolvedValue({
+      success: true,
+      data: reader([bag(9)]),
+    })
+    await user.click(await reserveButton())
+
+    expect(
+      await screen.findByText('Registros reservados: 1 de 2'),
+    ).toBeInTheDocument()
+  })
+
   it('explains that the reservation limit was reached', async () => {
     const user = userEvent.setup()
     api.openOwnReservations.mockResolvedValue({
@@ -415,6 +454,28 @@ describe('UserReservationPage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     })
+  })
+
+  it('returns the focus to the button when the reservation is kept', async () => {
+    const user = userEvent.setup()
+    api.openOwnReservations.mockResolvedValue({
+      success: true,
+      data: reader([bag(9)]),
+    })
+    renderPage(<UserReservationPage />)
+
+    const button = await screen.findByRole('button', {
+      name: 'Excluir reserva de A Hora da Estrela',
+    })
+    await user.click(button)
+    await user.click(
+      await screen.findByRole('button', { name: 'Manter reserva' }),
+    )
+
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+    expect(api.deleteReservation).not.toHaveBeenCalled()
   })
 
   it('refreshes the newest search after a reservation', async () => {

@@ -40,6 +40,7 @@ const useReservationActions = (
     })
   }
 
+  // Also after a failure: the server may have done it before the reply was lost.
   const refresh = async () => {
     await Promise.all([refreshReservations(), refreshRecords()])
   }
@@ -64,20 +65,15 @@ const useReservationActions = (
           }),
     )
 
-    if (outcome.success) {
-      await refresh()
-    }
+    await refresh()
   }
 
-  /** Resolves to whether the reservation is gone. */
   const cancel = async ({ reservation }: ReservationBag) => {
     const outcome: Outcome = await deleteMutation
       .mutateAsync(reservation.id)
       .catch(() => ({ success: false }))
 
-    if (outcome.success) {
-      await refresh()
-    }
+    await refresh()
 
     notify(
       outcome,
@@ -91,8 +87,6 @@ const useReservationActions = (
             id: 'circulation.reservation.toast.cancel_failed',
           }),
     )
-
-    return outcome.success
   }
 
   return {

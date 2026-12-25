@@ -10,7 +10,7 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui'
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import {
@@ -21,7 +21,7 @@ import {
 
 import { listStyles } from './styles'
 
-import type { FC } from 'react'
+import type { FC, MouseEvent } from 'react'
 
 import type { ReservationBag } from '../../api-helpers/circulation/response-types'
 
@@ -30,8 +30,8 @@ type Props = {
   /** How many reservations the reader's type allows, once known. */
   limit: number | undefined
   headingElement: 'h2' | 'h4'
-  /** Resolves to whether the reservation is gone. */
-  onCancel: (bag: ReservationBag) => Promise<boolean>
+  /** Resolves once the list is up to date. */
+  onCancel: (bag: ReservationBag) => Promise<void>
 }
 
 const ReservationList: FC<Props> = ({
@@ -42,6 +42,28 @@ const ReservationList: FC<Props> = ({
 }) => {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [bagToCancel, setBagToCancel] = useState<ReservationBag | null>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!bagToCancel) {
+      openerRef.current?.focus()
+    }
+  }, [bagToCancel])
+
+  // The button that opened the dialog goes away with the reservation, before
+  // or after the dialog closes. Focus then moves to the heading instead of
+  // being lost.
+  useEffect(() => {
+    if (bagToCancel || !openerRef.current || openerRef.current.isConnected) {
+      return
+    }
+
+    openerRef.current = null
+
+    if (document.activeElement === document.body) {
+      headingRef.current?.focus()
+    }
+  }, [bagToCancel, reservations])
 
   return (
     <Fragment>
@@ -76,7 +98,13 @@ const ReservationList: FC<Props> = ({
         <ul css={listStyles}>
           {reservations.map((bag) => (
             <li key={bag.reservation.id}>
-              <ReservationCard bag={bag} onCancelClick={setBagToCancel} />
+              <ReservationCard
+                bag={bag}
+                onCancelClick={(opener) => {
+                  openerRef.current = opener
+                  setBagToCancel(bag)
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -84,7 +112,6 @@ const ReservationList: FC<Props> = ({
       {bagToCancel && (
         <CancelReservationModal
           bag={bagToCancel}
-          getFocusTargetAfterCancel={() => headingRef.current}
           onCancel={onCancel}
           onClose={() => setBagToCancel(null)}
         />
@@ -95,7 +122,7 @@ const ReservationList: FC<Props> = ({
 
 const ReservationCard: FC<{
   bag: ReservationBag
-  onCancelClick: (bag: ReservationBag) => void
+  onCancelClick: (opener: HTMLElement) => void
 }> = ({ bag, onCancelClick }) => {
   const { formatMessage } = useIntl()
   const { biblio, reservation } = bag
@@ -139,7 +166,9 @@ const ReservationCard: FC<{
             )}
             color='danger'
             size='s'
-            onClick={() => onCancelClick(bag)}
+            onClick={(event: MouseEvent<HTMLElement>) =>
+              onCancelClick(event.currentTarget)
+            }
           >
             <FormattedMessage
               defaultMessage='Excluir reserva'
@@ -154,26 +183,12 @@ const ReservationCard: FC<{
 
 const CancelReservationModal: FC<{
   bag: ReservationBag
-  getFocusTargetAfterCancel: () => HTMLElement | null
   onCancel: Props['onCancel']
   onClose: () => void
-}> = ({ bag, getFocusTargetAfterCancel, onCancel, onClose }) => {
+}> = ({ bag, onCancel, onClose }) => {
   const { formatMessage } = useIntl()
   const titleId = useGeneratedHtmlId()
   const [isCancelling, setIsCancelling] = useState(false)
-  const isCancelled = useRef(false)
-
-  // The button that opened the dialog goes away with the reservation, so
-  // focus moves to the list heading instead of being lost.
-  const returnFocus = () => {
-    if (!isCancelled.current) {
-      return true
-    }
-
-    getFocusTargetAfterCancel()?.focus()
-
-    return false
-  }
 
   return (
     <EuiConfirmModal
@@ -187,7 +202,9 @@ const CancelReservationModal: FC<{
         defaultMessage: 'Excluir reserva',
         id: 'circulation.reservation.button.delete',
       })}
-      focusTrapProps={{ returnFocus }}
+      // The list does it: the trap would pick a nearby button once the
+      // opener is gone.
+      focusTrapProps={{ returnFocus: false }}
       isLoading={isCancelling}
       title={formatMessage({
         defaultMessage: 'Excluir reserva?',
@@ -202,10 +219,7 @@ const CancelReservationModal: FC<{
       }}
       onConfirm={() => {
         setIsCancelling(true)
-        void onCancel(bag).then((cancelled) => {
-          isCancelled.current = cancelled
-          onClose()
-        })
+        void onCancel(bag).then(onClose)
       }}
     >
       <p>

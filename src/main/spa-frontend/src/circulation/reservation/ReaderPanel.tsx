@@ -24,7 +24,7 @@ import type { ReservationReader } from '../../api-helpers/reservation/response-t
 type Props = {
   reader: ReservationReader
   reservationLimit: number | undefined
-  onCancel: (bag: ReservationBag) => Promise<boolean>
+  onCancel: (bag: ReservationBag) => Promise<void>
   onClear: () => void
 }
 
