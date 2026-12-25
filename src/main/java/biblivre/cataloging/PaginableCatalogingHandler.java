@@ -334,6 +334,7 @@ public abstract class PaginableCatalogingHandler extends CatalogingHandler {
                                 .withSubfield(subfield)
                                 .withQuery(query)
                                 .withRecordBO(paginableRecordBO)
+                                .withAuthorizationPoints(request.getAuthorizationPoints())
                                 .build();
                 for (String term : type.getSuggestions(parameterObject)) {
                     append("data", term);
@@ -346,7 +347,14 @@ public abstract class PaginableCatalogingHandler extends CatalogingHandler {
                         type.getAutocompletion(
                                 autocompleteRecordBO,
                                 query,
-                                tabFieldsBO.getAutocompleteSubFields(recordType));
+                                tabFieldsBO.getAutocompleteSubFields(recordType),
+                                request.getAuthorizationPoints());
+
+                // The form only fills in the field being edited; vocabulary terms live in 150
+                String suggestedDatafield = recordType == RecordType.VOCABULARY ? "150" : datafield;
+
+                autocompletion.forEach(dto -> dto.setDatafield(suggestedDatafield));
+
                 putOpt("data", autocompletion.toJSONObject());
             }
             default -> {}

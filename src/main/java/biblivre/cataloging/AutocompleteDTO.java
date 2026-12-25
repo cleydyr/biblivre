@@ -102,7 +102,15 @@ public class AutocompleteDTO extends AbstractDTO {
         json.putOpt("phrase", this.getPhrase());
 
         if (this.getRecord() != null) {
-            json.putOpt("record", this.getRecord().toJSONObject());
+            // Only the suggested field: the rest of the record is not needed to fill in the form
+            JSONObject fields = new JSONObject();
+
+            if (this.getDatafield() != null) {
+                fields.putOpt(
+                        this.getDatafield(), this.getRecord().getJson().opt(this.getDatafield()));
+            }
+
+            json.put("record", new JSONObject().put("json", fields));
         }
 
         return json;

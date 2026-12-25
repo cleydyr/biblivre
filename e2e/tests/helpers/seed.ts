@@ -37,6 +37,25 @@ export async function createRecord(page: Page, title: string): Promise<void> {
   })
 }
 
+/** Creates an authority record for a person with the given name and life dates. */
+export async function createAuthority(
+  page: Page,
+  name: string,
+  dates: string,
+): Promise<void> {
+  await callLegacyAction(page, {
+    module: 'cataloging.authorities',
+    action: 'save',
+    id: '0',
+    from: 'marc',
+    database: 'main',
+    material_type: 'authorities',
+    data: ['000 00000nz  a2200000n  4500', `100 1_|a${name}|d${dates}`].join(
+      '\n',
+    ),
+  })
+}
+
 /** Creates a reader and returns their id. */
 export async function createReader(page: Page, name: string): Promise<number> {
   const { data } = await callLegacyAction(page, {

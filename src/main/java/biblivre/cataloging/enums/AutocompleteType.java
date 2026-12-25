@@ -23,6 +23,7 @@ import biblivre.cataloging.AutocompleteDTO;
 import biblivre.cataloging.FormTabSubfieldDTO;
 import biblivre.cataloging.RecordBO;
 import biblivre.core.DTOCollection;
+import biblivre.core.auth.AuthorizationPoints;
 import biblivre.core.utils.BiblivreEnum;
 import java.util.HashSet;
 import java.util.List;
@@ -60,11 +61,15 @@ public enum AutocompleteType implements BiblivreEnum {
 
         String query = parameterObject.getQuery();
 
-        return recordBO.phraseAutocomplete(datafield, subfield, query);
+        return recordBO.phraseAutocomplete(
+                datafield, subfield, query, parameterObject.getAuthorizationPoints());
     }
 
     public DTOCollection<AutocompleteDTO> getAutocompletion(
-            RecordBO recordBO, String query, Iterable<FormTabSubfieldDTO> autocompleteSubFields) {
+            RecordBO recordBO,
+            String query,
+            Iterable<FormTabSubfieldDTO> autocompleteSubFields,
+            AuthorizationPoints authorizationPoints) {
         Set<AutocompleteDTO> set = new HashSet<>();
 
         for (FormTabSubfieldDTO formTabSubfield : autocompleteSubFields) {
@@ -74,7 +79,7 @@ public enum AutocompleteType implements BiblivreEnum {
             String subfield = formTabSubfield.getSubfield();
 
             DTOCollection<AutocompleteDTO> additionalAutocompletions =
-                    recordBO.recordAutocomplete(datafield, subfield, query);
+                    recordBO.recordAutocomplete(datafield, subfield, query, authorizationPoints);
 
             set.addAll(additionalAutocompletions);
         }
@@ -92,14 +97,21 @@ public enum AutocompleteType implements BiblivreEnum {
         private final String datafield;
         private final String subfield;
         private final RecordBO recordBO;
+        private final AuthorizationPoints authorizationPoints;
 
         private GetSuggestionsParameters(
-                String schema, String query, String datafield, String subfield, RecordBO recordBO) {
+                String schema,
+                String query,
+                String datafield,
+                String subfield,
+                RecordBO recordBO,
+                AuthorizationPoints authorizationPoints) {
             this.schema = schema;
             this.query = query;
             this.datafield = datafield;
             this.subfield = subfield;
             this.recordBO = recordBO;
+            this.authorizationPoints = authorizationPoints;
         }
 
         public String getSchema() {
@@ -122,6 +134,10 @@ public enum AutocompleteType implements BiblivreEnum {
             return recordBO;
         }
 
+        public AuthorizationPoints getAuthorizationPoints() {
+            return authorizationPoints;
+        }
+
         public static Builder builder() {
             return new Builder();
         }
@@ -132,6 +148,7 @@ public enum AutocompleteType implements BiblivreEnum {
             private String datafield;
             private String subfield;
             private RecordBO recordBO;
+            private AuthorizationPoints authorizationPoints;
 
             public Builder withQuery(String query) {
                 this.query = query;
@@ -157,8 +174,15 @@ public enum AutocompleteType implements BiblivreEnum {
                 return this;
             }
 
+            public Builder withAuthorizationPoints(AuthorizationPoints authorizationPoints) {
+                this.authorizationPoints = authorizationPoints;
+
+                return this;
+            }
+
             public GetSuggestionsParameters build() {
-                return new GetSuggestionsParameters(schema, query, datafield, subfield, recordBO);
+                return new GetSuggestionsParameters(
+                        schema, query, datafield, subfield, recordBO, authorizationPoints);
             }
         }
     }
