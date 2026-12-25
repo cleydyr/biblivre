@@ -90,7 +90,9 @@ Administration.setup.cleanInstall = function(button) {
 		},
 		success: function(response) {
 			if (response.success) {
-				window.location.href = window.location.pathname;
+				Core.showInitialPassword(response.initial_admin_password, function() {
+					window.location.href = window.location.pathname;
+				});
 			} else {
 				window.location.href = window.location.pathname + '?controller=log';
 			}

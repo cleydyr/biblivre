@@ -83,7 +83,8 @@ public class Handler extends AbstractHandler {
         LoginDTO user = loginBO.login(username, password);
 
         if (user != null) {
-            boolean passwordChangeRequired = LoginBO.isDefaultPassword(password);
+            boolean passwordChangeRequired =
+                    user.isPasswordChangeRequired() || LoginBO.isDefaultPassword(password);
 
             _openSession(request, response, user, passwordChangeRequired);
 

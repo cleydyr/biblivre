@@ -29,6 +29,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -38,7 +40,7 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
     public LoginDTO get(Integer loginId) {
         try (Connection con = datasource.getConnection()) {
             String sql =
-                    "SELECT id, login, employee, password, password_salt, salted_password, legacy_password, admin FROM logins WHERE id = ?;";
+                    "SELECT id, login, employee, password, password_salt, salted_password, legacy_password, admin, password_change_required FROM logins WHERE id = ?;";
             PreparedStatement st = con.prepareStatement(sql);
             st.setInt(1, loginId);
             ResultSet rs = st.executeQuery();
@@ -60,14 +62,16 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
             sql =
                     """
                             SELECT id, login, employee, login as name, password, password_salt,
-                                    salted_password, legacy_password, admin
+                                    salted_password, legacy_password, admin,
+                                    password_change_required
                             FROM logins
                             WHERE login = ? and password = ?""";
         } else {
             sql =
                     """
                             SELECT L.id, L.login, L.employee, coalesce(U.name, L.login) as name, password,
-                                password_salt, salted_password, legacy_password, admin
+                                password_salt, salted_password, legacy_password, admin,
+                                    password_change_required
                             FROM logins L
                             LEFT JOIN users U ON U.login_id = L.id
                             WHERE L.login = ? and L.password = ?""";
@@ -97,7 +101,7 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
                     """
                             UPDATE logins SET employee = ?, modified = now(), modified_by = ?,
                                 password_salt = ?, salted_password = ?, password = null,
-                                legacy_password = false
+                                legacy_password = false, password_change_required = false
                             WHERE id = ?""";
 
             PreparedStatement pst = con.prepareStatement(sql);
@@ -133,10 +137,52 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
     }
 
     @Override
+    public List<LoginDTO> listAdmins() {
+        String sql =
+                """
+                SELECT id, login, employee, password_salt, salted_password, legacy_password, admin,
+                    password_change_required
+                FROM logins WHERE admin ORDER BY id""";
+
+        try (Connection con = datasource.getConnection();
+                PreparedStatement pst = con.prepareStatement(sql);
+                ResultSet rs = pst.executeQuery()) {
+            List<LoginDTO> admins = new ArrayList<>();
+
+            while (rs.next()) {
+                admins.add(populateDTO(rs));
+            }
+
+            return admins;
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+    }
+
+    @Override
+    public boolean saveInitialPassword(LoginDTO login) {
+        String sql =
+                """
+                UPDATE logins SET password_salt = ?, salted_password = ?, password = null,
+                    legacy_password = false, password_change_required = true, modified = now()
+                WHERE id = ?""";
+
+        try (Connection con = datasource.getConnection();
+                PreparedStatement pst = con.prepareStatement(sql)) {
+            PreparedStatementUtil.setAllParameters(
+                    pst, login.getPasswordSalt(), login.getSaltedPassword(), login.getId());
+
+            return pst.executeUpdate() > 0;
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+    }
+
+    @Override
     public LoginDTO getByLogin(String loginName) {
         try (Connection con = datasource.getConnection()) {
             String sqlSelectLogin =
-                    "SELECT id, login, employee, password, password_salt, salted_password, legacy_password, admin FROM logins WHERE login = ?;";
+                    "SELECT id, login, employee, password, password_salt, salted_password, legacy_password, admin, password_change_required FROM logins WHERE login = ?;";
 
             PreparedStatement pstSelectLogin = con.prepareStatement(sqlSelectLogin);
             pstSelectLogin.setString(1, loginName);
@@ -234,7 +280,8 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
             sql =
                     """
                             SELECT id, login, employee, login as name, password_salt, salted_password,
-                                    password, legacy_password, admin
+                                    password, legacy_password, admin,
+                                    password_change_required
                             FROM logins
                             WHERE login = ? and salted_password = ?""";
         } else {
@@ -242,7 +289,8 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
                     """
                             SELECT L.id, L.login, L.employee, coalesce(U.name, L.login) as name,
                                     password_salt, salted_password, password,
-                                    legacy_password, admin
+                                    legacy_password, admin,
+                                    password_change_required
                             FROM logins L
                             LEFT JOIN users U ON U.login_id = L.id
                             WHERE L.login = ? and L.salted_password = ?""";
@@ -274,6 +322,7 @@ public class LoginDAOImpl extends AbstractDAO implements LoginDAO {
         dto.setSaltedPassword(rs.getBytes("salted_password"));
         dto.setLegacyPassword(rs.getBoolean("legacy_password"));
         dto.setAdmin(rs.getBoolean("admin"));
+        dto.setPasswordChangeRequired(rs.getBoolean("password_change_required"));
 
         return dto;
     }

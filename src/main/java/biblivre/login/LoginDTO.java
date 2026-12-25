@@ -39,6 +39,9 @@ public class LoginDTO extends AbstractDTO {
 
     private boolean admin;
 
+    /** The password was given to the user, who has to replace it before doing anything else. */
+    private boolean passwordChangeRequired;
+
     private transient String name;
 
     public int getId() {
@@ -94,6 +97,14 @@ public class LoginDTO extends AbstractDTO {
 
     public void setAdmin(boolean admin) {
         this.admin = admin;
+    }
+
+    public boolean isPasswordChangeRequired() {
+        return this.passwordChangeRequired;
+    }
+
+    public void setPasswordChangeRequired(boolean passwordChangeRequired) {
+        this.passwordChangeRequired = passwordChangeRequired;
     }
 
     @Override

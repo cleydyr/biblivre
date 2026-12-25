@@ -10,6 +10,7 @@ import biblivre.administration.backup.exception.RestoreException;
 import biblivre.administration.setup.State;
 import biblivre.core.Updates;
 import biblivre.core.schemas.SchemaDAO;
+import biblivre.login.InitialAdminPassword;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.file.Path;
@@ -78,6 +79,7 @@ class RestoreBOTest {
         Updates updates = mock(Updates.class);
 
         RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setInitialAdminPassword(mock(InitialAdminPassword.class));
         restoreBO.setBackupBO(new StubBackupBO());
         restoreBO.setRestoreService(new NoOpRestoreService());
         restoreBO.setSchemaDAO(schemaDAO);

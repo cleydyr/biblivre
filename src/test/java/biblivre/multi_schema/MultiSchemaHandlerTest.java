@@ -1,6 +1,7 @@
 package biblivre.multi_schema;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import biblivre.AbstractContainerDatabaseTest;
@@ -40,7 +41,15 @@ class MultiSchemaHandlerTest extends AbstractContainerDatabaseTest {
 
             SchemaThreadLocal.setSchema(schemaName);
 
-            assertNotNull(loginBO.login("admin", "abracadabra"));
+            assertNull(loginBO.login("admin", "abracadabra"));
+
+            String initialPassword =
+                    multiSchemaHandler
+                            .getJson()
+                            .getJSONObject("data")
+                            .getString("initialAdminPassword");
+
+            assertTrue(loginBO.login("admin", initialPassword).isPasswordChangeRequired());
         } catch (Exception e) {
             fail(e);
         }

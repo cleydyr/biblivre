@@ -22,7 +22,9 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -36,7 +38,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * A new library is born with a public password, so it must be useless for anything but a change.
+ * The SQL template has a public password, so it must be useless, and the initial password that
+ * replaces it must be good for nothing but a change.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -49,6 +52,7 @@ class DefaultPasswordFlowTest extends AbstractContainerDatabaseTest {
 
     @LocalServerPort private int port;
     @Autowired private SchemaBO schemaBO;
+    @Autowired private InitialAdminPassword initialAdminPassword;
 
     private final SchemaDTO schema = new SchemaDTO(SCHEMA, SCHEMA);
 
@@ -69,30 +73,34 @@ class DefaultPasswordFlowTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
-    void shippedPasswordOnlyAllowsChangingItAndAdminCanBeRevoked() throws Exception {
+    void initialPasswordOnlyAllowsChangingItAndAdminCanBeRevoked() throws Exception {
         Browser browser = new Browser();
 
         assertFalse(
                 browser.login(TextUtils.encodePasswordSHA(DEFAULT_PASSWORD)).getBoolean("success"),
                 "the old SHA-1 hash must not work as a password");
 
-        JSONObject login = browser.login(DEFAULT_PASSWORD);
+        assertFalse(browser.login(DEFAULT_PASSWORD).getBoolean("success"));
+        assertFalse(browser.changePassword(DEFAULT_PASSWORD, NEW_PASSWORD).getBoolean("success"));
+
+        String initialPassword = schema.getInitialAdminPassword();
+        JSONObject login = browser.login(initialPassword);
         assertTrue(login.getBoolean("success"));
         assertTrue(login.getBoolean("password_change_required"));
         assertTrue(browser.session().getBoolean("password_change_required"));
         assertFalse(browser.canListBackups());
         assertNotEquals(200, browser.reportTemplatesStatus());
 
-        assertFalse(browser.changePassword(DEFAULT_PASSWORD, "Abracadabra").getBoolean("success"));
+        assertFalse(browser.changePassword(initialPassword, "Abracadabra").getBoolean("success"));
         assertFalse(browser.canListBackups());
 
-        assertTrue(browser.changePassword(DEFAULT_PASSWORD, NEW_PASSWORD).getBoolean("success"));
+        assertTrue(browser.changePassword(initialPassword, NEW_PASSWORD).getBoolean("success"));
         assertFalse(browser.session().getBoolean("password_change_required"));
         assertTrue(browser.canListBackups());
         assertEquals(200, browser.reportTemplatesStatus());
 
         Browser other = new Browser();
-        assertFalse(other.login(DEFAULT_PASSWORD).getBoolean("success"));
+        assertFalse(other.login(initialPassword).getBoolean("success"));
         assertFalse(other.login(NEW_PASSWORD).getBoolean("password_change_required"));
         assertTrue(other.canListBackups());
 
@@ -101,6 +109,31 @@ class DefaultPasswordFlowTest extends AbstractContainerDatabaseTest {
         Browser revoked = new Browser();
         assertTrue(revoked.login(NEW_PASSWORD).getBoolean("success"));
         assertFalse(revoked.canListBackups());
+    }
+
+    @Test
+    void restoredLibraryDoesNotBringTheDefaultPasswordBack() throws Exception {
+        byte[] salt = TextUtils.generatePasswordSalt();
+        String hash =
+                HexFormat.of().formatHex(TextUtils.encodeSaltedPassword(DEFAULT_PASSWORD, salt));
+
+        execute(
+                "UPDATE %s.logins SET password_salt = '\\x%s', salted_password = '\\x%s'"
+                                .formatted(SCHEMA, HexFormat.of().formatHex(salt), hash)
+                        + ", password_change_required = false WHERE id = 1");
+
+        assertFalse(new Browser().login(DEFAULT_PASSWORD).getBoolean("success"));
+
+        Optional<String> password =
+                SchemaThreadLocal.withSchema(
+                        SCHEMA, () -> initialAdminPassword.replaceShippedPasswords());
+
+        assertTrue(new Browser().login(password.orElseThrow()).getBoolean("success"));
+        assertTrue(
+                SchemaThreadLocal.withSchema(
+                                SCHEMA, () -> initialAdminPassword.replaceShippedPasswords())
+                        .isEmpty(),
+                "a password that is not the default one must stay");
     }
 
     private static void execute(String sql) throws Exception {

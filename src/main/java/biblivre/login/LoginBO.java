@@ -32,7 +32,7 @@ public class LoginBO extends AbstractBO {
     private PermissionBO permissionBO;
 
     /** The password shipped with every new library. */
-    private static final String DEFAULT_PASSWORD = "abracadabra";
+    static final String DEFAULT_PASSWORD = "abracadabra";
 
     public static boolean isDefaultPassword(String password) {
         return DEFAULT_PASSWORD.equalsIgnoreCase(password);
@@ -42,6 +42,12 @@ public class LoginBO extends AbstractBO {
         LoginDTO stored = loginDAO.getByLogin(login);
 
         if (stored == null || stored.getPasswordSalt() == null) {
+            return null;
+        }
+
+        // InitialAdminPassword replaces it. This covers the moment between creating or restoring a
+        // library and that replacement.
+        if (stored.isAdmin() && DEFAULT_PASSWORD.equals(password)) {
             return null;
         }
 
