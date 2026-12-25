@@ -80,6 +80,7 @@ public class Handler extends AbstractHandler {
 
             if (success) {
                 State.finish();
+                put("initial_admin_password", dto.getInitialAdminPassword());
             } else {
                 State.cancel();
             }

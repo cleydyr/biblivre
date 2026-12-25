@@ -30,6 +30,7 @@ import biblivre.core.schemas.SchemaDAO;
 import biblivre.core.schemas.SchemaDTO;
 import biblivre.core.utils.Constants;
 import biblivre.core.utils.FileIOUtils;
+import biblivre.login.InitialAdminPassword;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -477,17 +478,26 @@ public class RestoreBO {
 
     private SchemaDAO schemaDAO;
 
+    private InitialAdminPassword initialAdminPassword;
+
     public void tryUpdates() {
         updatesSuite.globalUpdate();
+        initialAdminPassword.tryReplaceShippedPasswords(Constants.GLOBAL_SCHEMA);
 
         for (SchemaDTO schema : schemaDAO.list()) {
             updatesSuite.schemaUpdate(schema.getSchema());
+            initialAdminPassword.tryReplaceShippedPasswords(schema.getSchema());
         }
     }
 
     @Autowired
     public void setUpdates(Updates updateSuite) {
         this.updatesSuite = updateSuite;
+    }
+
+    @Autowired
+    public void setInitialAdminPassword(InitialAdminPassword initialAdminPassword) {
+        this.initialAdminPassword = initialAdminPassword;
     }
 
     @Autowired

@@ -31,6 +31,9 @@ public final class SchemaDTO extends AbstractDTO implements Comparable<SchemaDTO
     private String name;
     private boolean disabled;
 
+    /** Only set on the library that was just created, for whoever created it to hand over. */
+    private String initialAdminPassword;
+
     public SchemaDTO() {
         super();
     }
@@ -65,6 +68,14 @@ public final class SchemaDTO extends AbstractDTO implements Comparable<SchemaDTO
 
     public void setDisabled(boolean disabled) {
         this.disabled = disabled;
+    }
+
+    public String getInitialAdminPassword() {
+        return this.initialAdminPassword;
+    }
+
+    public void setInitialAdminPassword(String initialAdminPassword) {
+        this.initialAdminPassword = initialAdminPassword;
     }
 
     @Override

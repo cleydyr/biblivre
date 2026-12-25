@@ -50,7 +50,7 @@ Tomcat will deploy the application automatically to the root context, so after d
 
 Biblivre also works under another context path (for example, keeping the file name `Biblivre6.war` deploys it at http://localhost:8080/Biblivre6). At the root context, any other application deployed on the same Tomcat (such as `/manager` or `/docs`) takes precedence over a library with the same name, so remove those or avoid giving a library their names.
 
-The default user is admin and the default password is abracadabra. Biblivre asks for a new password on the first login, and nothing else works until you choose one.
+The default user is admin. Its initial password is random and is written once to the server log, the first time Biblivre starts (look for `Initial password`). To choose it yourself, set `BIBLIVRE_INITIAL_ADMIN_PASSWORD` before that first start, and remove it after the first login. Biblivre asks for a new password on the first login, and nothing else works until you choose one.
 
 ### Docker Compose
 
@@ -61,7 +61,7 @@ After installing the dependencies, download or clone (using git) this repository
 On the project root folder, run `mvn clean package -P docker-compose`.
 It will take around 5 minutes, but it depends on the processing power of the computer and the available Internet bandwidth to download dependencies if needed. After all deploy process is done, you can access Biblivre at `http://localhost`.
 
-The default user is admin and the default password is abracadabra. Biblivre asks for a new password on the first login, and nothing else works until you choose one.
+The default user is admin. Its initial password is random and is written once to the server log, the first time Biblivre starts (look for `Initial password`). To choose it yourself, set `BIBLIVRE_INITIAL_ADMIN_PASSWORD` before that first start, and remove it after the first login. Biblivre asks for a new password on the first login, and nothing else works until you choose one.
 
 #### Modifying and debugging Biblivre
 The `developer` profile will activate the debug flag to allow you to debug Biblivre remotely. It will also execute the tests automatically (which requires Docker to be installed and running in your machine). If you'd like to skip the tests, you can add the `-Dmaven.test.skip=true` option to the `mvn` command (like in `mvn clean package -P developer -Dmaven.test.skip=true`). The `docker-compose` profile already maps the port 8000 to the host and adds the debug options to the Tomcat server that runs in the container.
@@ -73,6 +73,7 @@ The following variables are used in Biblivre and can be set on the .env file:
 * `APP_HTTP_HOST_PORT` (HTTP access port to Biblivre app; default: 8080)
 * `APP_DEBUG_HOST_PORT` (debug port (JPDA); default: 8000)
 * `POSTGRES_PASSWORD` (password for the database; default "abracadabra")
+* `BIBLIVRE_INITIAL_ADMIN_PASSWORD` (password the admin starts with on a new installation; blank by default, which generates a random one)
 * `POSTGRES_DB` (database name; default "biblivre4")
 * `DATABASE_HOST_PORT` (database host port; default: 5432)
 * `DATABASE_HOST_NAME` (database hostname; default: "database", which is also the hostname of the container that hosts PostgreSQL)

@@ -81,6 +81,8 @@ Schemas.create = function(button) {
 				].join('');
 
 				$('#multischema').append(html);
+
+				Core.showInitialPassword(response.data.initialAdminPassword, $.noop);
 			}
 		}
 	});

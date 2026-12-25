@@ -493,6 +493,22 @@ Core.removeMsg = function (message) {
 	Core.fixResize();
 };
 
+/** Shows the password an administrator starts with, if there is one, before going on. */
+Core.showInitialPassword = function (password, okHandler) {
+	if (!password) {
+		okHandler();
+		return;
+	}
+
+	Core.popup({
+		closeable: false,
+		title: Translations.get('multi_schema.manage.initial_password.title'),
+		description: Translations.get('multi_schema.manage.initial_password.description'),
+		body: $('<p></p>').append($('<strong></strong>').text(password)),
+		okHandler: okHandler
+	});
+};
+
 Core.popup = function (settings) {
 	var defaults = {
 		closeable: true,
