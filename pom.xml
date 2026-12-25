@@ -404,7 +404,7 @@
 				and functions a query uses. -->
 			<groupId>com.github.jsqlparser</groupId>
 			<artifactId>jsqlparser</artifactId>
-			<version>5.3</version>
+			<version>5.4</version>
 		</dependency>
 		<dependency>
 			<!-- Parses the Java expressions of custom report templates so the validator can check
