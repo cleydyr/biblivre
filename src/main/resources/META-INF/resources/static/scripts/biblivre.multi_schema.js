@@ -71,7 +71,7 @@ Schemas.create = function(button) {
 				}
 			} else {
 				var html = [
-					'<div class="library">', '<a href="', schema, '/" target="_blank">', title, '</a>',
+					'<div class="library">', '<a href="', Schemas.contextPath, '/', schema, '/" target="_blank">', title, '</a>',
 					'<div class="subtitle">', subtitle, '</div>',
 					'<div><span class="address">', Schemas.url, '</span><strong>', schema, '</strong>/</div>',
 					'<a href="javascript:void(0);" onclick="Schemas.toggle(\'', schema, '\', false, this);" class="enable">[',Translations.get('multi_schema.manage.enable'), ']</a> ',
