@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 
 import { circulationQueryKeys } from '../circulation/hooks'
 import { useAuthSession } from '../login/hooks'
+import { getStoredSchema } from '../schema/storage'
 import { LegacyRejectionError } from '..'
 
 import {
@@ -23,12 +24,14 @@ import type {
   ReservationScope,
 } from './types'
 
+// User names and reader ids repeat across libraries, so both keys carry the
+// library their data came from.
 export const reservationQueryKeys = {
   all: ['reservation'] as const,
   self: (username: string | undefined) =>
-    [...reservationQueryKeys.all, 'self', username] as const,
+    [...reservationQueryKeys.all, 'self', getStoredSchema(), username] as const,
   reader: (userId: number | undefined) =>
-    [...reservationQueryKeys.all, 'reader', userId] as const,
+    [...reservationQueryKeys.all, 'reader', getStoredSchema(), userId] as const,
 }
 
 /** The signed-in reader; `null` when the login has no reader record. */

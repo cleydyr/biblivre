@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AUTH_SESSION_QUERY_KEY } from '../../api-helpers/login/hooks'
 import * as reservationApi from '../../api-helpers/reservation'
+import {
+  clearStoredSchema,
+  setStoredSchema,
+} from '../../api-helpers/schema/storage'
 import { ToastProvider } from '../../toasts/ToastProvider'
 import { iso, openHoldingLendingBag } from '../return/testFixtures'
 
@@ -172,6 +176,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.resetAllMocks()
+  clearStoredSchema()
 })
 
 describe('CirculationReservationPage', () => {
@@ -360,27 +365,37 @@ describe('UserReservationPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('never shows the reservations of the previous user', async () => {
-    const queryClient = createQueryClient()
-    api.openOwnReservations.mockResolvedValueOnce({
-      success: true,
-      data: reader([bag(9)]),
-    })
-    const { unmount } = renderPage(<UserReservationPage />, queryClient)
-    await screen.findByText('Registros reservados: 1 de 2')
-    unmount()
+  it.each([
+    {
+      change: 'user',
+      apply: (queryClient: QueryClient) => signIn(queryClient, 'maria'),
+    },
+    // The same user name may belong to someone else in another library.
+    { change: 'library', apply: () => setStoredSchema('other') },
+  ])(
+    'never shows the reservations of the previous $change',
+    async ({ apply }) => {
+      const queryClient = createQueryClient()
+      api.openOwnReservations.mockResolvedValueOnce({
+        success: true,
+        data: reader([bag(9)]),
+      })
+      const { unmount } = renderPage(<UserReservationPage />, queryClient)
+      await screen.findByText('Registros reservados: 1 de 2')
+      unmount()
 
-    const nextUser = deferred<ReservationSelfOpenResponse>()
-    api.openOwnReservations.mockReturnValueOnce(nextUser.promise)
-    signIn(queryClient, 'maria')
-    renderPage(<UserReservationPage />, queryClient)
+      const nextUser = deferred<ReservationSelfOpenResponse>()
+      api.openOwnReservations.mockReturnValueOnce(nextUser.promise)
+      apply(queryClient)
+      renderPage(<UserReservationPage />, queryClient)
 
-    expect(screen.queryByText(/Registros reservados/)).not.toBeInTheDocument()
-    nextUser.resolve({ success: true, data: reader() })
-    expect(
-      await screen.findByText('Registros reservados: 0 de 2'),
-    ).toBeInTheDocument()
-  })
+      expect(screen.queryByText(/Registros reservados/)).not.toBeInTheDocument()
+      nextUser.resolve({ success: true, data: reader() })
+      expect(
+        await screen.findByText('Registros reservados: 0 de 2'),
+      ).toBeInTheDocument()
+    },
+  )
 
   it('keeps the dialog open while the reservation is being cancelled', async () => {
     const user = userEvent.setup()
