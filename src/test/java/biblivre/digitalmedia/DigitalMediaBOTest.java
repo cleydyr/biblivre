@@ -16,8 +16,10 @@ import static org.mockito.Mockito.when;
 
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.file.BiblivreFile;
+import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.DirectMediaStore.PresignedUpload;
 import biblivre.digitalmedia.DirectMediaStore.StoredObject;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -130,6 +132,51 @@ class DigitalMediaBOTest {
         assertEquals(USER, pending.getValue().createdBy());
         assertEquals(pending.getValue().id(), prepared.uploadId());
         assertEquals(url, prepared.url());
+    }
+
+    @Test
+    void uploadsUnderAReservedNameAreStoredUnderAnotherOne() {
+        bo.setRestrictedMediaRegistry(
+                new RestrictedMediaRegistry() {
+                    @Override
+                    public boolean isRestricted(int mediaId, String name) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean isReservedName(String name) {
+                        return "reserved.pdf".equals(name);
+                    }
+                });
+        bo.setDirectMediaStore(store);
+
+        MemoryFile reserved =
+                new MemoryFile(
+                        "reserved.pdf",
+                        "application/pdf",
+                        1,
+                        new ByteArrayInputStream(new byte[1]));
+        MemoryFile other =
+                new MemoryFile(
+                        "other.pdf", "application/pdf", 1, new ByteArrayInputStream(new byte[1]));
+
+        bo.save(reserved);
+        bo.save(other);
+
+        // The callers build the public id from the name the file holds after saving.
+        assertEquals("upload-reserved.pdf", reserved.getName());
+        assertEquals("other.pdf", other.getName());
+
+        when(store.newStorageKey("single")).thenReturn("single/key");
+        when(store.presignUpload("single/key", "application/pdf", 10))
+                .thenReturn(
+                        new PresignedUpload(URI.create("https://bucket.example/k"), Instant.EPOCH));
+
+        bo.prepareUpload("reserved.pdf", "application/pdf", 10, USER);
+
+        ArgumentCaptor<PendingUpload> pending = ArgumentCaptor.forClass(PendingUpload.class);
+        verify(pendingDAO).insert(pending.capture(), eq(DigitalMediaBO.PENDING_UPLOAD_TTL));
+        assertEquals("upload-reserved.pdf", pending.getValue().name());
     }
 
     @Test

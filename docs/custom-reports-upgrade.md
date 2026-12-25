@@ -21,6 +21,10 @@ Custom report templates are now tied to their library and checked more strictly.
   at most 10,000 rows, and the PDF may not exceed 20 MiB. At most 2 reports are
   generated at once per library (4 across the server); further requests ask the user
   to try again shortly.
+- **Report file names are reserved.** Report templates and generated PDFs are stored
+  as `biblivre-report-template.jrxml` and `biblivre-report-fill.pdf`. A file uploaded
+  under one of these names, before or after the upgrade, is stored as
+  `upload-biblivre-report-…` instead, so it is never taken for a report's file.
 - **Error messages are generic.** When a report fails, the user sees a fixed message;
   the database's own message is written to the server log.
 

@@ -79,6 +79,11 @@ public class ReportMediaRegistry extends AbstractDAO implements RestrictedMediaR
                     + MEDIA_GONE;
 
     @Override
+    public boolean isReservedName(String name) {
+        return RESERVED_NAMES.contains(name);
+    }
+
+    @Override
     public boolean isRestricted(int mediaId, String name) {
         if (RESERVED_NAMES.contains(name)) {
             return true;

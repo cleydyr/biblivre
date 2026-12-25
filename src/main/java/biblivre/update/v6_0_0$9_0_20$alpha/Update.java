@@ -1,6 +1,7 @@
 package biblivre.update.v6_0_0$9_0_20$alpha;
 
 import biblivre.administration.reports.v2.persistence.ReportMediaRegistry;
+import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.update.UpdateService;
 import biblivre.update.exception.UpdateException;
 import java.sql.Connection;
@@ -27,8 +28,29 @@ public class Update implements UpdateService {
                OR (name = ? AND id IN (SELECT digital_media_id FROM global.report_fill))
             """;
 
+    /**
+     * Before this version Biblivre stored no media under the reserved names, so files already named
+     * so are ordinary uploads. They get the prefix such uploads get from now on, so that a file
+     * under the names reports are stored with is always one the reports feature stored. The
+     * reserved names for legacy files are left alone: such files are kept private and never
+     * deleted, and this step must not undo the renaming below if it runs again.
+     */
+    static final String RENAME_UPLOADS_UNDER_RESERVED_NAMES =
+            "UPDATE digital_media SET name = ? || name WHERE name IN (?, ?)";
+
     @Override
     public void doUpdateScopedBySchema(Connection connection) {
+        try (PreparedStatement pst =
+                connection.prepareStatement(RENAME_UPLOADS_UNDER_RESERVED_NAMES)) {
+            pst.setString(1, DigitalMediaBO.UPLOAD_PREFIX);
+            pst.setString(2, ReportMediaRegistry.TEMPLATE_FILE_NAME);
+            pst.setString(3, ReportMediaRegistry.FILL_FILE_NAME);
+
+            pst.executeUpdate();
+        } catch (Exception e) {
+            throw new UpdateException("Could not rename uploads under reserved report names", e);
+        }
+
         try (PreparedStatement pst = connection.prepareStatement(RESERVE_LEGACY_REPORT_MEDIA)) {
             pst.setString(1, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
             pst.setString(2, ReportMediaRegistry.RESERVED_LEGACY_TEMPLATE_FILE_NAME);

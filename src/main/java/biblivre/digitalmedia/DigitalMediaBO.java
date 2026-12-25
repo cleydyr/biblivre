@@ -59,8 +59,28 @@ public class DigitalMediaBO extends AbstractBO {
 
     private RestrictedMediaRegistry restrictedMediaRegistry;
 
+    /** Put before an upload's name when another feature reserves that name. */
+    public static final String UPLOAD_PREFIX = "upload-";
+
+    /**
+     * Saves an upload, renamed first if its name is reserved; {@code file} gets the stored name.
+     */
     public Integer save(MemoryFile file) {
+        file.setName(uploadName(file.getName()));
+
         return this.digitalMediaDAO.save(file);
+    }
+
+    /**
+     * The name an upload is stored under: its own, unless another feature reserves it for its media
+     * (generated reports, for instance), whose ownership must not be confused with an upload's.
+     */
+    String uploadName(String name) {
+        if (restrictedMediaRegistry != null && restrictedMediaRegistry.isReservedName(name)) {
+            return UPLOAD_PREFIX + name;
+        }
+
+        return name;
     }
 
     public BiblivreFile load(int id, String name) {
@@ -142,7 +162,7 @@ public class DigitalMediaBO extends AbstractBO {
                         UUID.randomUUID(),
                         store.newStorageKey(SchemaThreadLocal.get()),
                         // The public id is "id:name"; a colon in the name would break decoding.
-                        name.replace(':', '_'),
+                        uploadName(name.replace(':', '_')),
                         type,
                         size,
                         userId);

@@ -575,6 +575,15 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         int sharedId = fillMediaId(report);
         int legacyId = fillMediaId(report);
         int currentId = fillMediaId(report);
+        // An upload named like a generated PDF, whose id a fill of this report points at, as when
+        // that PDF was generated in another library before reports were scoped to libraries.
+        MemoryFile namedLikeAFill =
+                new MemoryFile(
+                        ReportMediaRegistry.FILL_FILE_NAME,
+                        "application/pdf",
+                        1,
+                        new ByteArrayInputStream(new byte[] {1}));
+        int uploadId = digitalMediaBO.save(namedLikeAFill);
 
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
@@ -603,6 +612,12 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                             + ", "
                             + sharedId
                             + ")");
+            statement.executeUpdate(
+                    "INSERT INTO global.report_fill (report_id, digital_media_id) VALUES ("
+                            + report.getId()
+                            + ", "
+                            + uploadId
+                            + ")");
             // A PDF of this report, stored before the reserved names.
             statement.executeUpdate(
                     "UPDATE single.digital_media SET name = 'report.pdf' WHERE id = " + legacyId);
@@ -612,6 +627,8 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
             reportService.deleteReport(report.getId());
 
             assertTrue(digitalMediaDAO.find(coverId, "capa.jpg").isPresent());
+            assertTrue(digitalMediaDAO.find(uploadId, namedLikeAFill.getName()).isPresent());
+            assertEquals("upload-" + ReportMediaRegistry.FILL_FILE_NAME, namedLikeAFill.getName());
             assertTrue(
                     digitalMediaDAO
                             .find(sameNameId, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME)

@@ -57,7 +57,8 @@ class UpdateTest extends AbstractContainerDatabaseTest {
                             (91, 'report.jrxml'),
                             (92, 'report.pdf'),
                             (93, 'report.pdf'),
-                            (91, 'capa.jpg')
+                            (91, 'capa.jpg'),
+                            (94, 'biblivre-report-fill.pdf')
                         """);
 
                 new Update().doUpdateScopedBySchema(connection);
@@ -81,7 +82,9 @@ class UpdateTest extends AbstractContainerDatabaseTest {
                                 "91", "biblivre-report-template-legacy.jrxml,capa.jpg",
                                 "92", "biblivre-report-fill-legacy.pdf",
                                 // No fill points at it: an upload that happens to share the name.
-                                "93", "report.pdf"),
+                                "93", "report.pdf",
+                                // Uploaded before the name was reserved.
+                                "94", "upload-biblivre-report-fill.pdf"),
                         names);
             } finally {
                 statement.execute("DELETE FROM global.report WHERE id = 9100");

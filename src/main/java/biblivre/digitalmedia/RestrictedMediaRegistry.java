@@ -6,4 +6,12 @@ package biblivre.digitalmedia;
  */
 public interface RestrictedMediaRegistry {
     boolean isRestricted(int mediaId, String name);
+
+    /**
+     * Whether a name is kept for the feature's own media, so that an ordinary upload must not be
+     * stored under it.
+     */
+    default boolean isReservedName(String name) {
+        return false;
+    }
 }
