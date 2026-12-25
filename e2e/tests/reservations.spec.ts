@@ -65,6 +65,10 @@ test.describe('Reservations', () => {
       .getByRole('searchbox', { name: 'Pesquisar Leitor' })
       .fill(readerName)
     await page.keyboard.press('Enter')
+    await expect(
+      page.getByRole('region', { name: 'Leitores encontrados' }),
+    ).toBeVisible()
+    await expectNoAxeViolations(page)
     await page.getByRole('button', { name: `Selecionar ${readerName}` }).click()
     await expect(page.getByRole('heading', { name: readerName })).toBeFocused()
 

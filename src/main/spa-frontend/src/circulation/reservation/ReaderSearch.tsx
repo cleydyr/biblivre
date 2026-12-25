@@ -45,7 +45,7 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [query, setQuery] = useState('')
   const [field, setField] = useState('')
-  const resultsRef = useRef<HTMLDivElement>(null)
+  const resultsRef = useRef<HTMLElement>(null)
   // What the results on screen were searched with; paging keeps to it even if
   // the form was edited since.
   const [submitted, setSubmitted] = useState<ReservationReaderSearchPayload>()
@@ -185,13 +185,12 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
       {response && !isError && (
         <Fragment>
           <EuiSpacer size='m' />
-          <div
+          <section
             ref={resultsRef}
             aria-label={formatMessage({
               defaultMessage: 'Leitores encontrados',
               id: 'circulation.reservation.reader.results_caption',
             })}
-            role='group'
             tabIndex={-1}
           >
             <ReaderResults
@@ -200,7 +199,7 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
               readers={response.success ? response.search.data : []}
               onSelect={onSelect}
             />
-          </div>
+          </section>
           {response.success && response.search.page_count > 1 && (
             <Fragment>
               <EuiSpacer size='m' />
