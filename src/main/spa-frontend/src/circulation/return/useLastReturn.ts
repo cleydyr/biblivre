@@ -97,7 +97,10 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
         id: 'circulation.return.success.undone',
       }),
     )
-    setLastReturn(null)
+    // Another return may be on screen by now; its undo must stay available.
+    setLastReturn((current) =>
+      current?.holdingLendingBag.lending?.id === lendingId ? null : current,
+    )
     onUndone(response.data)
   }
 
@@ -130,7 +133,8 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
     )
     onFineChanged?.(fineUserId)
     setLastReturn((prev) => {
-      if (!prev?.holdingLendingBag.lendingFine) {
+      const fine = prev?.holdingLendingBag.lendingFine
+      if (!prev || fine?.id !== fineId) {
         return prev
       }
       return {
@@ -138,10 +142,9 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
         holdingLendingBag: {
           ...prev.holdingLendingBag,
           lendingFine: {
-            ...prev.holdingLendingBag.lendingFine,
-            payment:
-              new Date().toISOString() as typeof prev.holdingLendingBag.lendingFine.payment,
-            value: exempt ? 0 : prev.holdingLendingBag.lendingFine.value,
+            ...fine,
+            payment: new Date().toISOString() as typeof fine.payment,
+            value: exempt ? 0 : fine.value,
           },
         },
       }
@@ -152,6 +155,7 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
     if (adjustFineId === null) {
       return
     }
+    const fineId = adjustFineId
     const value = Number(adjustValue.replace(',', '.'))
     if (Number.isNaN(value) || value < 0) {
       showToast({
@@ -167,7 +171,7 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
     }
 
     const response = await adjustFineMutation.mutateAsync({
-      fineId: adjustFineId,
+      fineId,
       value,
     })
     if (!response.success) {
@@ -193,7 +197,7 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
     )
     onFineChanged?.(fineUserId)
     setLastReturn((prev) =>
-      prev?.holdingLendingBag.lendingFine
+      prev?.holdingLendingBag.lendingFine?.id === fineId
         ? {
             ...prev,
             holdingLendingBag: {
@@ -206,8 +210,7 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
           }
         : prev,
     )
-    setAdjustFineId(null)
-    setAdjustValue('')
+    setAdjustFineId((current) => (current === fineId ? null : current))
   }
 
   const isBusy =

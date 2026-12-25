@@ -386,6 +386,7 @@
   "circulation.lending.page.status.unavailable": "Unavailable for lending",
   "circulation.lending.page.toast.lend_failed": "The copy could not be lent",
   "circulation.lending.page.toast.lent": "Copy lent",
+  "circulation.lending.page.toast.reader_step_failed": "The reader could not be loaded",
   "circulation.lending.page.toast.receipt_failed": "The receipt could not be generated",
   "circulation.lending.page.toast.receipt_popup_blocked": "The browser blocked the receipt window. Allow pop-ups and try again.",
   "circulation.lending.page.toast.renew_failed": "The lending could not be renewed",

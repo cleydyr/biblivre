@@ -386,6 +386,7 @@
   "circulation.lending.page.status.unavailable": "No disponible para préstamo",
   "circulation.lending.page.toast.lend_failed": "No fue posible realizar el préstamo",
   "circulation.lending.page.toast.lent": "Préstamo realizado",
+  "circulation.lending.page.toast.reader_step_failed": "No fue posible cargar el lector",
   "circulation.lending.page.toast.receipt_failed": "No fue posible generar el recibo",
   "circulation.lending.page.toast.receipt_popup_blocked": "El navegador bloqueó la ventana del recibo. Permita las ventanas emergentes e inténtelo de nuevo.",
   "circulation.lending.page.toast.renew_failed": "No fue posible renovar el préstamo",

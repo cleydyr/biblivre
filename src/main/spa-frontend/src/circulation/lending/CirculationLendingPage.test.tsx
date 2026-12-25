@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IntlProvider } from 'react-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as circulationApi from '../../api-helpers/circulation'
 import * as lendingApi from '../../api-helpers/lending'
+import { deferred } from '../../test/deferred'
 import { emitScan, resetScanner, scannerState } from '../../test/zxingMock'
 import { ToastProvider } from '../../toasts/ToastProvider'
 import {
@@ -527,6 +528,105 @@ describe('CirculationLendingPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('3 de 3')).toBeInTheDocument()
     expect(next).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  describe('stepping to a reader on the next page', () => {
+    const openLastReaderOfPage = async (
+      user: ReturnType<typeof userEvent.setup>,
+    ) => {
+      const firstPage = paged([readerRow()])
+      Object.assign(firstPage.search, {
+        page_count: 2,
+        record_count: 2,
+        records_per_page: 1,
+      })
+      api.searchReadersForLending.mockResolvedValueOnce(
+        firstPage as LendingUserSearchResponse,
+      )
+      renderPage()
+
+      await user.click(
+        screen.getAllByRole('button', { name: 'Listar todos' })[0],
+      )
+      await user.click(
+        await screen.findByRole('button', { name: 'Selecionar João' }),
+      )
+    }
+
+    it('keeps the reader and the navigation when the page fails', async () => {
+      const user = userEvent.setup()
+      await openLastReaderOfPage(user)
+      api.searchReadersForLending.mockResolvedValueOnce({
+        success: false,
+        message: 'Falha na pesquisa',
+      } as LendingUserSearchResponse)
+
+      const next = screen.getByRole('button', { name: 'Próximo leitor' })
+      await user.click(next)
+
+      expect(
+        (await screen.findAllByText('Falha na pesquisa')).length,
+      ).toBeGreaterThan(0)
+      expect(
+        screen.getByRole('heading', { name: 'João', level: 3 }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Próximo leitor' }),
+      ).not.toHaveAttribute('aria-disabled', 'true')
+      // The reader's position and the lending count read the same here.
+      expect(screen.getAllByText('1 de 2')).toHaveLength(2)
+    })
+
+    it('ignores the page when the reader was cleared meanwhile', async () => {
+      const user = userEvent.setup()
+      await openLastReaderOfPage(user)
+      const page = deferred<LendingUserSearchResponse>()
+      api.searchReadersForLending.mockReturnValueOnce(page.promise)
+
+      await user.click(screen.getByRole('button', { name: 'Próximo leitor' }))
+      await user.click(screen.getByRole('button', { name: 'Trocar leitor' }))
+      await act(async () => {
+        page.resolve(paged([otherReader()]) as LendingUserSearchResponse)
+        await page.promise
+      })
+
+      expect(
+        await screen.findByRole('button', { name: 'Selecionar João' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('heading', { name: 'Maria', level: 3 }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('blocks the last return actions while another return is running', async () => {
+    const user = userEvent.setup()
+    const other = lentBag(availableBag(21))
+    api.searchHoldingsForReturn.mockResolvedValue(
+      paged([openHoldingLendingBag(), other]) as LendingHoldingSearchResponse,
+    )
+    api.returnLendingImmediate
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...closedBag(), lendingFine: unpaidFine() },
+        undo_window_seconds: 120,
+        undo_available_until: Date.now() + 120_000,
+      })
+      .mockReturnValueOnce(new Promise(() => undefined))
+    renderPage()
+
+    await searchHoldings(user, 'livro')
+    const first = await holdingCard('A Hora da Estrela')
+    await user.click(within(first).getByRole('button', { name: /^Devolver/ }))
+    await screen.findByRole('button', { name: 'Ajustar' })
+
+    const second = await holdingCard('Livro 21')
+    await user.click(within(second).getByRole('button', { name: /^Devolver/ }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Desfazer' })).toBeDisabled()
+    })
+    expect(screen.getByRole('button', { name: 'Ajustar' })).toBeDisabled()
   })
 
   it('returns a late lending without a reader and settles its fine', async () => {
