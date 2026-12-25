@@ -8,6 +8,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import enUS from '../src/i18n/catalogues/en-US.json'
 import es from '../src/i18n/catalogues/es.json'
+import esEui from '../src/i18n/catalogues/eui.es.json'
+import ptBREui from '../src/i18n/catalogues/eui.pt-BR.json'
 import { LIBRARY_LABEL_KEYS } from '../src/i18n/libraryLabels.ts'
 
 type ExtractedMessages = Record<string, { defaultMessage: string }>
@@ -79,5 +81,9 @@ describe('message catalogues', () => {
     expect(Object.keys(messages)).toEqual(
       expect.arrayContaining(Object.keys(LIBRARY_LABEL_KEYS)),
     )
+  })
+
+  it('translates the same built-in EUI labels into every language', () => {
+    expect(Object.keys(esEui).sort()).toEqual(Object.keys(ptBREui).sort())
   })
 })

@@ -1,6 +1,7 @@
 import enUS from './catalogues/en-US.json'
 import es from './catalogues/es.json'
-import { enUSEuiLabels, esEuiLabels, ptBREuiLabels } from './eui'
+import esEuiLabels from './catalogues/eui.es.json'
+import ptBREuiLabels from './catalogues/eui.pt-BR.json'
 
 export const DEFAULT_LANGUAGE = 'pt-BR'
 
@@ -10,7 +11,11 @@ type Catalogue = {
    * whose text is the `defaultMessage` in the source code.
    */
   messages: Record<string, string> | undefined
-  /** EUI's built-in labels, most of them read only by screen readers. */
+  /**
+   * EUI's built-in labels, most of them read only by screen readers. Without
+   * them assistive technology announces English text on a Portuguese page,
+   * which eMAG does not allow.
+   */
   euiLabels: Record<string, string>
   /** Name of the moment locale the date pickers use. */
   datePickerLocale: string
@@ -24,7 +29,8 @@ const CATALOGUES: Record<string, Catalogue> = {
   },
   en: {
     messages: enUS,
-    euiLabels: enUSEuiLabels,
+    // EUI's own text is already in English.
+    euiLabels: {},
     datePickerLocale: 'en',
   },
   es: {
