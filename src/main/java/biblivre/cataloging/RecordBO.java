@@ -174,15 +174,33 @@ public abstract class RecordBO extends AbstractBO {
         return list;
     }
 
-    public List<String> phraseAutocomplete(String datafield, String subfield, String query) {
+    public List<String> phraseAutocomplete(
+            String datafield,
+            String subfield,
+            String query,
+            AuthorizationPoints authorizationPoints) {
         String[] searchTerms = TextUtils.prepareAutocomplete(query);
+
+        boolean includeRestrictedRecords = canAccessPrivateDatabase(authorizationPoints);
 
         List<String> listA =
                 this.recordDAO.phraseAutocomplete(
-                        datafield, subfield, searchTerms, 10, true, getRecordType());
+                        datafield,
+                        subfield,
+                        searchTerms,
+                        10,
+                        true,
+                        includeRestrictedRecords,
+                        getRecordType());
         List<String> listB =
                 this.recordDAO.phraseAutocomplete(
-                        datafield, subfield, searchTerms, 5, false, getRecordType());
+                        datafield,
+                        subfield,
+                        searchTerms,
+                        5,
+                        false,
+                        includeRestrictedRecords,
+                        getRecordType());
 
         listA.addAll(listB);
 
@@ -190,19 +208,42 @@ public abstract class RecordBO extends AbstractBO {
     }
 
     public DTOCollection<AutocompleteDTO> recordAutocomplete(
-            String datafield, String subfield, String query) {
+            String datafield,
+            String subfield,
+            String query,
+            AuthorizationPoints authorizationPoints) {
         String[] searchTerms = TextUtils.prepareAutocomplete(query);
+
+        boolean includeRestrictedRecords = canAccessPrivateDatabase(authorizationPoints);
 
         DTOCollection<AutocompleteDTO> listA =
                 this.recordDAO.recordAutocomplete(
-                        datafield, subfield, searchTerms, 10, true, getRecordType());
+                        datafield,
+                        subfield,
+                        searchTerms,
+                        10,
+                        true,
+                        includeRestrictedRecords,
+                        getRecordType());
         DTOCollection<AutocompleteDTO> listB =
                 this.recordDAO.recordAutocomplete(
-                        datafield, subfield, searchTerms, 5, false, getRecordType());
+                        datafield,
+                        subfield,
+                        searchTerms,
+                        5,
+                        false,
+                        includeRestrictedRecords,
+                        getRecordType());
 
         listA.addAll(listB);
 
         return listA;
+    }
+
+    private static boolean canAccessPrivateDatabase(AuthorizationPoints authorizationPoints) {
+        return authorizationPoints != null
+                && authorizationPoints.isAllowed(
+                        "cataloging.bibliographic", "private_database_access");
     }
 
     public void addAttachment(int recordId, String uri, String description, Integer userId) {

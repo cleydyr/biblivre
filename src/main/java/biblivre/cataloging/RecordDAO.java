@@ -41,6 +41,7 @@ public interface RecordDAO {
             String[] terms,
             int limit,
             boolean startsWith,
+            boolean includeRestrictedRecords,
             RecordType recordType);
 
     DTOCollection<AutocompleteDTO> recordAutocomplete(
@@ -49,5 +50,6 @@ public interface RecordDAO {
             String[] terms,
             int limit,
             boolean startsWith,
+            boolean includeRestrictedRecords,
             RecordType recordType);
 }
