@@ -7,12 +7,13 @@ import {
   EuiButtonIcon,
   EuiCallOut,
   EuiDescriptionList,
-  EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiFormRow,
   EuiPagination,
   EuiPanel,
   EuiScreenReaderOnly,
+  EuiSelect,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
@@ -22,11 +23,27 @@ import {
 import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
-import BarcodeScannerButton from '../../components/BarcodeScannerButton'
-import { formatCirculationDate, getUserPhotoUrl } from '../lib'
+import { useUserSearchableFields } from '../../api-helpers/user-searchable-fields/hooks'
+import {
+  getLegacyTranslation,
+  getLegacyUserFieldTranslation,
+} from '../../legacy_translations/lib'
+import {
+  formatCirculationDate,
+  formatCirculationDateTime,
+  formatFineAmount,
+  getStandardNumbers,
+  getUserPhotoUrl,
+} from '../lib'
 import { UserStatusBadge } from '../UserBadges'
 
-import { getDaysLate, getOpenLendings, isUserBlocked } from './lendingState'
+import LendingSearchBar from './LendingSearchBar'
+import {
+  getDaysLate,
+  getHoldingLabel,
+  getOpenLendings,
+  isUserBlocked,
+} from './lendingState'
 
 import type { EuiBasicTableColumn } from '@elastic/eui'
 import type { FC, MouseEvent } from 'react'
@@ -40,6 +57,8 @@ import type { CirculationLendingState } from './useCirculationLending'
 
 type Props = {
   readerSearch: CirculationLendingState['readerSearch']
+  readerNavigation: CirculationLendingState['readerNavigation']
+  currencySymbol: string
   reader: LendingReader | null
   userType: UserType | undefined
   pendingFines: number | undefined
@@ -90,8 +109,14 @@ const ReaderSearch: FC<{
     paging,
     emptyMessage,
     isLoading,
+    field,
+    setField,
+    searchedField,
+    inputRef,
     onSearch,
+    onClear,
   } = readerSearch
+  const { data: searchableFields = [] } = useUserSearchableFields()
 
   const handleScan = (text: string) => {
     setQuery(text)
@@ -121,14 +146,21 @@ const ReaderSearch: FC<{
             </EuiText>
             <EuiText color='subdued' size='xs'>
               <FormattedMessage
-                defaultMessage='{enrollment} · {count, plural, =0 {nenhum empréstimo} one {# empréstimo} other {# empréstimos}}'
+                defaultMessage='{enrollment} · {type} · {count, plural, =0 {nenhum empréstimo} one {# empréstimo} other {# empréstimos}}'
                 id='circulation.lending.page.reader.summary'
                 values={{
                   enrollment: user.enrollment || user.id,
+                  type: user.type_name,
                   count: lendingInfo?.length ?? 0,
                 }}
               />
             </EuiText>
+            {searchedField !== '' && getUserField(user, searchedField) && (
+              <EuiText size='xs'>
+                {getLegacyUserFieldTranslation(searchedField)}:{' '}
+                {getUserField(user, searchedField)}
+              </EuiText>
+            )}
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <span>
@@ -174,30 +206,69 @@ const ReaderSearch: FC<{
 
   return (
     <EuiPanel hasBorder>
-      <EuiFlexGroup alignItems='center' gutterSize='s' responsive={false}>
-        <EuiFlexItem>
-          <EuiFieldSearch
-            autoFocus
-            fullWidth
-            isClearable
-            aria-label={formatMessage({
-              defaultMessage: 'Buscar leitor',
-              id: 'circulation.lending.page.reader.search_label',
-            })}
-            isLoading={isLoading}
-            placeholder={formatMessage({
-              defaultMessage: 'Nome ou matrícula (Enter para buscar)',
-              id: 'circulation.lending.page.reader.search_placeholder',
-            })}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onSearch={() => void onSearch(1)}
-          />
-        </EuiFlexItem>
+      <LendingSearchBar
+        autoFocus
+        inputRef={inputRef}
+        isLoading={isLoading}
+        label={formatMessage({
+          defaultMessage: 'Buscar leitor',
+          id: 'circulation.lending.page.reader.search_label',
+        })}
+        placeholder={
+          field === ''
+            ? formatMessage({
+                defaultMessage: 'Nome ou matrícula',
+                id: 'circulation.lending.page.reader.search_placeholder',
+              })
+            : getLegacyUserFieldTranslation(field)
+        }
+        query={query}
+        onQueryChange={setQuery}
+        onScan={handleScan}
+        onSearch={() => void onSearch(1)}
+      >
         <EuiFlexItem grow={false}>
-          <BarcodeScannerButton onScan={handleScan} />
+          <EuiFormRow
+            label={
+              <FormattedMessage
+                defaultMessage='Campo de busca'
+                id='circulation.users.search.field'
+              />
+            }
+          >
+            <EuiSelect
+              options={[
+                {
+                  value: '',
+                  text: getLegacyTranslation('search.user.name_or_id'),
+                },
+                ...searchableFields.map(({ key }) => ({
+                  value: key,
+                  text: getLegacyUserFieldTranslation(key),
+                })),
+              ]}
+              value={field}
+              onChange={(event) => setField(event.target.value)}
+            />
+          </EuiFormRow>
         </EuiFlexItem>
-      </EuiFlexGroup>
+      </LendingSearchBar>
+      {results !== null && (
+        <Fragment>
+          <EuiSpacer size='s' />
+          <EuiButtonEmpty
+            flush='left'
+            iconType='cross'
+            size='s'
+            onClick={onClear}
+          >
+            <FormattedMessage
+              defaultMessage='Limpar busca de leitores'
+              id='circulation.lending.page.reader.clear_search'
+            />
+          </EuiButtonEmpty>
+        </Fragment>
+      )}
       <EuiSpacer size='m' />
       {results === null ? (
         <EuiText color='subdued' size='s'>
@@ -255,6 +326,8 @@ const SelectedReaderPanel: FC<
   }
 > = ({
   reader,
+  readerNavigation,
+  currencySymbol,
   userType,
   pendingFines,
   blockReason,
@@ -266,7 +339,7 @@ const SelectedReaderPanel: FC<
   onReturn,
   onPrintReceipt,
 }) => {
-  const { formatMessage, formatNumber } = useIntl()
+  const { formatMessage } = useIntl()
   const { user } = reader
   const openLendings = getOpenLendings(reader)
   const lateCount = openLendings.filter(
@@ -280,11 +353,32 @@ const SelectedReaderPanel: FC<
         defaultMessage: 'Exemplar',
         id: 'circulation.lending.page.lendings.holding',
       }),
-      render: ({ biblio, holding }: HoldingLendingBag) => (
+      render: ({ biblio, holding, lending }: HoldingLendingBag) => (
         <EuiText size='s'>
           <strong>{biblio?.title}</strong>
-          <br />
-          {holding.accession_number}
+          {[
+            biblio?.author,
+            holding.accession_number,
+            [
+              biblio?.publication_year,
+              holding.shelf_location || biblio?.shelf_location,
+              holding.location_d,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            ...getStandardNumbers(biblio).map(
+              ({ label, value }) => `${label} ${value}`,
+            ),
+          ]
+            .filter(Boolean)
+            .map((line) => (
+              <div key={line}>{line}</div>
+            ))}
+          <FormattedMessage
+            defaultMessage='Emprestado em {date}'
+            id='circulation.lending.page.lendings.lent_at'
+            values={{ date: formatCirculationDateTime(lending?.created) }}
+          />
         </EuiText>
       ),
     },
@@ -310,6 +404,29 @@ const SelectedReaderPanel: FC<
                     values={{ days: daysLate }}
                   />
                 </EuiBadge>
+                <EuiText size='xs'>
+                  <FormattedMessage
+                    defaultMessage='Multa diária: {daily}'
+                    id='circulation.lending.page.lendings.daily_fine'
+                    values={{
+                      daily: formatFineAmount(
+                        lending?.dailyFine ?? 0,
+                        currencySymbol,
+                      ),
+                    }}
+                  />
+                  <br />
+                  <FormattedMessage
+                    defaultMessage='Multa estimada: {estimated}'
+                    id='circulation.lending.page.lendings.estimated_fine'
+                    values={{
+                      estimated: formatFineAmount(
+                        lending?.estimatedFine ?? 0,
+                        currencySymbol,
+                      ),
+                    }}
+                  />
+                </EuiText>
               </EuiFlexItem>
             )}
           </EuiFlexGroup>
@@ -318,14 +435,16 @@ const SelectedReaderPanel: FC<
     },
     {
       align: 'right',
+      width: '112px',
       name: formatMessage({
         defaultMessage: 'Ações',
         id: 'circulation.lending.page.lendings.actions',
       }),
       render: (bag: HoldingLendingBag) => (
         <EuiFlexGroup
+          alignItems='flexEnd'
+          direction='column'
           gutterSize='s'
-          justifyContent='flexEnd'
           responsive={false}
         >
           <EuiFlexItem grow={false}>
@@ -338,16 +457,11 @@ const SelectedReaderPanel: FC<
             />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton
-              disabled={isMutating}
-              size='s'
-              onClick={() => onReturn(bag)}
-            >
-              <FormattedMessage
-                defaultMessage='Devolver'
-                id='circulation.lending.page.button.return'
-              />
-            </EuiButton>
+            <ReturnButton
+              bag={bag}
+              isDisabled={isMutating}
+              onReturn={onReturn}
+            />
           </EuiFlexItem>
         </EuiFlexGroup>
       ),
@@ -356,6 +470,12 @@ const SelectedReaderPanel: FC<
 
   return (
     <EuiPanel hasBorder>
+      {readerNavigation.total > 1 && (
+        <Fragment>
+          <ReaderNavigation {...readerNavigation} />
+          <EuiSpacer size='s' />
+        </Fragment>
+      )}
       <EuiFlexGroup alignItems='center' gutterSize='m' responsive={false}>
         <EuiFlexItem grow={false}>
           {user.photo_id ? (
@@ -456,10 +576,7 @@ const SelectedReaderPanel: FC<
                   color={pendingFines > 0 ? 'danger' : 'default'}
                   size='s'
                 >
-                  {formatNumber(pendingFines, {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })}
+                  {formatFineAmount(pendingFines, currencySymbol)}
                 </EuiText>
               ),
           },
@@ -500,8 +617,9 @@ const SelectedReaderPanel: FC<
       <EuiSpacer size='m' />
 
       <EuiButton
-        disabled={receiptCount === 0 || isMutating}
+        hasAriaDisabled
         iconType='document'
+        isDisabled={receiptCount === 0 || isMutating}
         onClick={onPrintReceipt}
       >
         <FormattedMessage
@@ -513,6 +631,71 @@ const SelectedReaderPanel: FC<
     </EuiPanel>
   )
 }
+
+const ReaderNavigation: FC<CirculationLendingState['readerNavigation']> = ({
+  position,
+  total,
+  hasPrevious,
+  hasNext,
+  isLoading,
+  onPrevious,
+  onNext,
+}) => {
+  const { formatMessage } = useIntl()
+
+  return (
+    <nav
+      aria-label={formatMessage({
+        defaultMessage: 'Leitores da busca',
+        id: 'circulation.lending.page.reader.navigation',
+      })}
+    >
+      <EuiFlexGroup
+        wrap
+        alignItems='center'
+        gutterSize='s'
+        justifyContent='spaceBetween'
+        responsive={false}
+      >
+        <EuiButtonEmpty
+          hasAriaDisabled
+          iconType='chevronSingleLeft'
+          isDisabled={!hasPrevious || isLoading}
+          size='s'
+          onClick={onPrevious}
+        >
+          <FormattedMessage
+            defaultMessage='Leitor anterior'
+            id='circulation.lending.page.reader.previous'
+          />
+        </EuiButtonEmpty>
+        <EuiText color='subdued' size='xs'>
+          <FormattedMessage
+            defaultMessage='{position} de {total}'
+            id='circulation.lending.page.reader.position'
+            values={{ position, total }}
+          />
+        </EuiText>
+        <EuiButtonEmpty
+          hasAriaDisabled
+          iconSide='right'
+          iconType='chevronSingleRight'
+          isDisabled={!hasNext || isLoading}
+          size='s'
+          onClick={onNext}
+        >
+          <FormattedMessage
+            defaultMessage='Próximo leitor'
+            id='circulation.lending.page.reader.next'
+          />
+        </EuiButtonEmpty>
+      </EuiFlexGroup>
+    </nav>
+  )
+}
+
+const getUserField = (user: LendingReader['user'], field: string) =>
+  (user.fields as Partial<Record<string, string>> | undefined)?.[field]
 
 const ReaderCallOuts: FC<{
   blockReason: LendBlockReason | null
@@ -588,7 +771,15 @@ export const RenewButton: FC<{
 
   const button = (
     <EuiButton
-      disabled={isLate || isReaderBlocked || isDisabled}
+      hasAriaDisabled
+      aria-label={formatMessage(
+        {
+          defaultMessage: 'Renovar {holding}',
+          id: 'circulation.lending.page.button.renew_label',
+        },
+        { holding: getHoldingLabel(bag) },
+      )}
+      isDisabled={isLate || isReaderBlocked || isDisabled}
       size='s'
       onClick={() => onRenew(bag)}
     >
@@ -619,6 +810,35 @@ export const RenewButton: FC<{
     >
       {button}
     </EuiToolTip>
+  )
+}
+
+export const ReturnButton: FC<{
+  bag: HoldingLendingBag
+  isDisabled: boolean
+  onReturn: (bag: HoldingLendingBag) => void
+}> = ({ bag, isDisabled, onReturn }) => {
+  const { formatMessage } = useIntl()
+
+  return (
+    <EuiButton
+      hasAriaDisabled
+      aria-label={formatMessage(
+        {
+          defaultMessage: 'Devolver {holding}',
+          id: 'circulation.lending.page.button.return_label',
+        },
+        { holding: getHoldingLabel(bag) },
+      )}
+      isDisabled={isDisabled}
+      size='s'
+      onClick={() => onReturn(bag)}
+    >
+      <FormattedMessage
+        defaultMessage='Devolver'
+        id='circulation.lending.page.button.return'
+      />
+    </EuiButton>
   )
 }
 

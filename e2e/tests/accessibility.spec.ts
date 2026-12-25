@@ -6,7 +6,6 @@ import { enableFeatures } from './helpers/features'
 
 const FEATURES = [
   'cataloging_bibliographic',
-  'circulation_lending_prototype',
   'search_excel_export',
   'search_intelligent',
 ]

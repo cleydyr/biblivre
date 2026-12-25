@@ -10,8 +10,8 @@ describe('parseFeatureOverrides', () => {
   it('splits comma-separated names and ignores blanks', () => {
     expect([
       ...parseFeatureOverrides(
-        ' circulation_lending_prototype, ,search_intelligent ',
+        ' cataloging_bibliographic, ,search_intelligent ',
       ),
-    ]).toEqual(['circulation_lending_prototype', 'search_intelligent'])
+    ]).toEqual(['cataloging_bibliographic', 'search_intelligent'])
   })
 })

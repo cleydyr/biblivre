@@ -10,10 +10,10 @@ import type {
 } from '../../api-helpers/circulation/response-types'
 import type { LendingReader } from '../../api-helpers/lending/response-types'
 
-export type LendBlockReason = 'blocked_reader' | 'limit_reached'
+export type LendBlockReason = 'no_reader' | 'blocked_reader' | 'limit_reached'
 
 export type HoldingStatus =
-  'available' | 'lent_to_reader' | 'lent_to_other' | 'unavailable'
+  'available' | 'lent' | 'lent_to_reader' | 'lent_to_other' | 'unavailable'
 
 export type SessionOperation = {
   kind: 'lend' | 'renew' | 'return'
@@ -73,9 +73,13 @@ export const getLendBlockReason = (
 
 export const getHoldingStatus = (
   bag: HoldingLendingBag,
-  readerId: number,
+  readerId: number | undefined,
 ): HoldingStatus => {
   if (isOpenLending(bag.lending)) {
+    if (readerId === undefined) {
+      return 'lent'
+    }
+
     return bag.lending.userId === readerId ? 'lent_to_reader' : 'lent_to_other'
   }
 
@@ -89,11 +93,11 @@ export const getHoldingStatus = (
  */
 export const isReservedForOtherReaders = (
   bag: HoldingLendingBag,
-  reader: LendingReader,
+  reader: LendingReader | null,
 ) => {
   const { biblio } = bag
 
-  if (!biblio || isOpenLending(bag.lending)) {
+  if (!reader || !biblio || isOpenLending(bag.lending)) {
     return false
   }
 
@@ -154,3 +158,34 @@ export const getReceiptLendingIds = (
       .map(({ lendingId }) => lendingId),
   ),
 ]
+
+/**
+ * Where the reader before or after the selected one is: a position on the
+ * current results page, or a neighbouring page to load. Null at either end.
+ */
+export const getNeighbourReader = (
+  results: LendingReader[],
+  readerId: number,
+  paging: { page: number; pageCount: number } | null,
+  step: 1 | -1,
+): { index: number } | { page: number } | null => {
+  const current = results.findIndex(({ user }) => user.id === readerId)
+
+  if (current === -1) {
+    return null
+  }
+
+  const index = current + step
+
+  if (index >= 0 && index < results.length) {
+    return { index }
+  }
+
+  const page = (paging?.page ?? 1) + step
+
+  return page >= 1 && page <= (paging?.pageCount ?? 1) ? { page } : null
+}
+
+/** Names a holding in button labels, so equal buttons can be told apart. */
+export const getHoldingLabel = ({ biblio, holding }: HoldingLendingBag) =>
+  [biblio?.title, holding.accession_number].filter(Boolean).join(', ')
