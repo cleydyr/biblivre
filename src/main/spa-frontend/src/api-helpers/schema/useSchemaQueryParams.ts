@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { AUTH_SESSION_QUERY_KEY } from '../login/hooks'
+import { TRANSLATIONS_QUERY_KEY } from '../translations/hooks'
 
 import { clearStoredSchema, getStoredSchema, setStoredSchema } from './storage'
 
@@ -127,6 +128,7 @@ export function useSchemaQueryParams({
       if (getStoredSchema() !== only) {
         setStoredSchema(only)
         queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY })
+        queryClient.invalidateQueries({ queryKey: TRANSLATIONS_QUERY_KEY })
       }
 
       setActiveSchemaId(only)

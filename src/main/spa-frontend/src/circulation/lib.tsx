@@ -1,7 +1,9 @@
+import { useMemo } from 'react'
 import { useIntl } from 'react-intl'
 
 import { BIBLIVRE_ENDPOINT } from '../api-helpers/constants'
 import { getStoredSchema } from '../api-helpers/schema/storage'
+import { getDateLocale } from '../i18n/locales'
 import { when } from '../lib/arrays'
 
 import { UserStatusBadge, UserTypeBadge } from './UserBadges'
@@ -107,35 +109,49 @@ export function useUserPanelDescriptionListItems(
   ].filter((item) => item.description)
 }
 
-export function formatCirculationDateTime(date: string | undefined): string {
-  if (!date) {
-    return '-'
-  }
-
-  return Intl.DateTimeFormat('pt-BR', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(new Date(date))
+type CirculationDateFormat = {
+  formatCirculationDate: (date: string | undefined) => string
+  formatCirculationDateTime: (date: string | undefined) => string
 }
 
-export function formatCirculationDate(date: string | undefined): string {
-  if (!date) {
-    return '-'
-  }
+/** Dates in the language of the interface, or a dash when there is none. */
+export function useCirculationDateFormat(): CirculationDateFormat {
+  const { locale } = useIntl()
 
-  return Intl.DateTimeFormat('pt-BR', {
-    dateStyle: 'short',
-  }).format(new Date(date))
+  return useMemo(() => {
+    const dateLocale = getDateLocale(locale)
+
+    const format =
+      (options: Intl.DateTimeFormatOptions) => (date: string | undefined) =>
+        date
+          ? Intl.DateTimeFormat(dateLocale, options).format(new Date(date))
+          : '-'
+
+    return {
+      formatCirculationDate: format({ dateStyle: 'short' }),
+      formatCirculationDateTime: format({
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }),
+    }
+  }, [locale])
 }
 
-/** Amount in the library's configured currency (`general.currency`). */
-export function formatFineAmount(value: number, currencySymbol = ''): string {
-  const amount = Intl.NumberFormat('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value)
+/**
+ * Amounts in the library's configured currency (`general.currency`), written
+ * as in the language of the interface.
+ */
+export function useFineAmountFormat() {
+  const { formatNumber } = useIntl()
 
-  return [currencySymbol, amount].filter(Boolean).join(' ')
+  return (value: number, currencySymbol = ''): string => {
+    const amount = formatNumber(value, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+
+    return [currencySymbol, amount].filter(Boolean).join(' ')
+  }
 }
 
 export function getStandardNumbers(

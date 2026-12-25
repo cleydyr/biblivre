@@ -24,16 +24,12 @@ import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useUserSearchableFields } from '../../api-helpers/user-searchable-fields/hooks'
+import { useLegacyTranslator } from '../../legacy_translations/context'
 import {
-  getLegacyTranslation,
-  getLegacyUserFieldTranslation,
-} from '../../legacy_translations/lib'
-import {
-  formatCirculationDate,
-  formatCirculationDateTime,
-  formatFineAmount,
   getStandardNumbers,
   getUserPhotoUrl,
+  useCirculationDateFormat,
+  useFineAmountFormat,
 } from '../lib'
 import { UserStatusBadge } from '../UserBadges'
 
@@ -102,6 +98,7 @@ const ReaderSearch: FC<{
   onSelect: (reader: LendingReader) => void
 }> = ({ readerSearch, onSelect }) => {
   const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
   const {
     query,
     setQuery,
@@ -157,7 +154,7 @@ const ReaderSearch: FC<{
             </EuiText>
             {searchedField !== '' && getUserField(user, searchedField) && (
               <EuiText size='xs'>
-                {getLegacyUserFieldTranslation(searchedField)}:{' '}
+                {translator.getLegacyUserFieldTranslation(searchedField)}:{' '}
                 {getUserField(user, searchedField)}
               </EuiText>
             )}
@@ -220,7 +217,7 @@ const ReaderSearch: FC<{
                 defaultMessage: 'Nome ou matrícula',
                 id: 'circulation.lending.page.reader.search_placeholder',
               })
-            : getLegacyUserFieldTranslation(field)
+            : translator.getLegacyUserFieldTranslation(field)
         }
         query={query}
         onQueryChange={setQuery}
@@ -240,11 +237,13 @@ const ReaderSearch: FC<{
               options={[
                 {
                   value: '',
-                  text: getLegacyTranslation('search.user.name_or_id'),
+                  text: translator.getLegacyTranslation(
+                    'search.user.name_or_id',
+                  ),
                 },
                 ...searchableFields.map(({ key }) => ({
                   value: key,
-                  text: getLegacyUserFieldTranslation(key),
+                  text: translator.getLegacyUserFieldTranslation(key),
                 })),
               ]}
               value={field}
@@ -340,6 +339,9 @@ const SelectedReaderPanel: FC<
   onPrintReceipt,
 }) => {
   const { formatMessage } = useIntl()
+  const { formatCirculationDate, formatCirculationDateTime } =
+    useCirculationDateFormat()
+  const formatFineAmount = useFineAmountFormat()
   const { user } = reader
   const openLendings = getOpenLendings(reader)
   const lateCount = openLendings.filter(

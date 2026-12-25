@@ -13,11 +13,7 @@ import {
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
-import {
-  formatCirculationDate,
-  formatCirculationDateTime,
-  useBiblioDescriptionListItems,
-} from '../lib'
+import { useBiblioDescriptionListItems, useCirculationDateFormat } from '../lib'
 
 import { listStyles } from './styles'
 
@@ -125,6 +121,8 @@ const ReservationCard: FC<{
   onCancelClick: (opener: HTMLElement) => void
 }> = ({ bag, onCancelClick }) => {
   const { formatMessage } = useIntl()
+  const { formatCirculationDate, formatCirculationDateTime } =
+    useCirculationDateFormat()
   const { biblio, reservation } = bag
 
   const listItems = [

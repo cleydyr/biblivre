@@ -9,6 +9,8 @@ import {
 import { useContext, useDeferredValue, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
+import { useLegacyTranslator } from '../../legacy_translations/context'
+
 import DatafieldAccordion from './DatafieldAccordion'
 import FormTip from './FormTip'
 import { matchesFilter } from './labels'
@@ -31,6 +33,7 @@ type Props = {
 
 const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
   const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
   const [filter, setFilter] = useState('')
   const deferredFilter = useDeferredValue(filter)
   const isFiltering = deferredFilter.trim() !== ''
@@ -50,7 +53,7 @@ const RecordFormEditor: FC<Props> = ({ fields, values, dispatch }) => {
   )
 
   const matchingFields = fields.filter((field) =>
-    matchesFilter(field, deferredFilter, recordType),
+    matchesFilter(translator, field, deferredFilter, recordType),
   )
 
   // A holding has a handful of fields, so they are listed open, without the

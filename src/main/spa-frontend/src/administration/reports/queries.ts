@@ -64,6 +64,8 @@ export const useFillReportMutation = (
   })
 }
 
+export class NotAPdfError extends Error {}
+
 /**
  * Downloads a generated report through the authorized REST endpoint (it needs the
  * library header and session, so a plain link cannot fetch it) and saves it.
@@ -89,9 +91,7 @@ export async function downloadReportFill(reportFill: ReportFill) {
 
   // An expired session answers with the login page, successfully: do not save it as the PDF.
   if (!pdf.type.startsWith('application/pdf')) {
-    throw new Error(
-      'o servidor não enviou um PDF. Sua sessão pode ter expirado: entre novamente e tente outra vez.',
-    )
+    throw new NotAPdfError('The server did not send a PDF')
   }
 
   const url = URL.createObjectURL(pdf)

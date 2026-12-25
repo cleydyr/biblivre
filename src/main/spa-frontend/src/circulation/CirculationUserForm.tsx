@@ -16,10 +16,8 @@ import { Fragment } from 'react'
 
 import TypedEuiSelect from '../components/TypedEuiSelect'
 import { DAY_FIRST_DATE_FORMAT } from '../constants'
-import {
-  getLegacyTranslation,
-  getLegacyUserFieldTranslation,
-} from '../legacy_translations/lib'
+import { useDatePickerLocale } from '../i18n/useDatePickerLocale'
+import { useLegacyTranslator } from '../legacy_translations/context'
 
 import {
   getFieldErrorMessage,
@@ -64,6 +62,7 @@ const CirculationUserForm: FC<Props> = ({
   onPhotoSelect,
   onAddressLookup,
 }) => {
+  const translator = useLegacyTranslator()
   const photoPreviewUrl =
     values.photoPreviewUrl ??
     (existingPhotoId ? getUserPhotoUrl(existingPhotoId) : undefined)
@@ -81,9 +80,9 @@ const CirculationUserForm: FC<Props> = ({
   return (
     <EuiForm component='div'>
       <EuiFormRow
-        error={getFieldErrorMessage(fieldErrors.name)}
+        error={getFieldErrorMessage(translator, fieldErrors.name)}
         isInvalid={Boolean(fieldErrors.name)}
-        label={getLegacyUserFieldTranslation('name')}
+        label={translator.getLegacyUserFieldTranslation('name')}
       >
         <EuiFieldText
           isInvalid={Boolean(fieldErrors.name)}
@@ -96,15 +95,15 @@ const CirculationUserForm: FC<Props> = ({
       </EuiFormRow>
 
       {mode === 'edit' && (
-        <EuiFormRow label={getLegacyUserFieldTranslation('id')}>
+        <EuiFormRow label={translator.getLegacyUserFieldTranslation('id')}>
           <EuiFieldText readOnly value={values.enrollment} />
         </EuiFormRow>
       )}
 
       <EuiFormRow
-        error={getFieldErrorMessage(fieldErrors.type)}
+        error={getFieldErrorMessage(translator, fieldErrors.type)}
         isInvalid={Boolean(fieldErrors.type)}
-        label={getLegacyUserFieldTranslation('type')}
+        label={translator.getLegacyUserFieldTranslation('type')}
       >
         <EuiSelect
           isInvalid={Boolean(fieldErrors.type)}
@@ -123,15 +122,15 @@ const CirculationUserForm: FC<Props> = ({
       </EuiFormRow>
 
       <EuiFormRow
-        error={getFieldErrorMessage(fieldErrors.status)}
+        error={getFieldErrorMessage(translator, fieldErrors.status)}
         isInvalid={Boolean(fieldErrors.status)}
-        label={getLegacyUserFieldTranslation('status')}
+        label={translator.getLegacyUserFieldTranslation('status')}
       >
         <TypedEuiSelect
           isInvalid={Boolean(fieldErrors.status)}
           options={USER_STATUS_OPTIONS.map((option) => ({
             value: option.value,
-            text: getLegacyTranslation(option.labelKey),
+            text: translator.getLegacyTranslation(option.labelKey),
           }))}
           value={values.status}
           onChange={(event) =>
@@ -143,7 +142,7 @@ const CirculationUserForm: FC<Props> = ({
         />
       </EuiFormRow>
 
-      <EuiFormRow label={getLegacyUserFieldTranslation('photo')}>
+      <EuiFormRow label={translator.getLegacyUserFieldTranslation('photo')}>
         <EuiFlexPhotoField
           isPhotoLoading={isPhotoLoading}
           photoPreviewUrl={photoPreviewUrl}
@@ -155,7 +154,7 @@ const CirculationUserForm: FC<Props> = ({
         <DynamicUserField
           key={field.key}
           addressLookupEnabled={addressLookupEnabled}
-          error={getFieldErrorMessage(fieldErrors[field.key])}
+          error={getFieldErrorMessage(translator, fieldErrors[field.key])}
           field={field}
           isAddressLookupLoading={isAddressLookupLoading}
           isInvalid={Boolean(fieldErrors[field.key])}
@@ -189,7 +188,9 @@ const DynamicUserField: FC<DynamicUserFieldProps> = ({
   onChange,
   onAddressLookup,
 }) => {
-  const label = getLegacyUserFieldTranslation(field.key)
+  const datePickerLocale = useDatePickerLocale()
+  const translator = useLegacyTranslator()
+  const label = translator.getLegacyUserFieldTranslation(field.key)
 
   switch (field.type) {
     case 'text':
@@ -208,7 +209,11 @@ const DynamicUserField: FC<DynamicUserFieldProps> = ({
           <EuiSelect
             hasNoInitialSelection={!field.required}
             isInvalid={isInvalid}
-            options={getListFieldOptions(field.key, field.maxLength)}
+            options={getListFieldOptions(
+              translator,
+              field.key,
+              field.maxLength,
+            )}
             value={value}
             onChange={(event) => onChange(event.target.value)}
           />
@@ -220,7 +225,7 @@ const DynamicUserField: FC<DynamicUserFieldProps> = ({
         <EuiFormRow error={error} isInvalid={isInvalid} label={label}>
           <EuiDatePicker
             dateFormat={DAY_FIRST_DATE_FORMAT}
-            locale='pt-br'
+            locale={datePickerLocale}
             selected={value ? moment(value, DAY_FIRST_DATE_FORMAT) : null}
             onChange={(date) =>
               onChange(date ? date.format(DAY_FIRST_DATE_FORMAT) : '')
@@ -263,7 +268,7 @@ const DynamicUserField: FC<DynamicUserFieldProps> = ({
                   element='button'
                   onClick={onAddressLookup}
                 >
-                  {getLegacyTranslation(
+                  {translator.getLegacyTranslation(
                     'circulation.user.address_lookup.search',
                   )}
                 </EuiFormAppend>
@@ -293,12 +298,15 @@ const DynamicUserField: FC<DynamicUserFieldProps> = ({
 }
 
 type PhotoFieldProps = {
+  /** Given by the form row, so that its label names the file input. */
+  id?: string
   photoPreviewUrl?: string
   isPhotoLoading: boolean
   onPhotoSelect: (file: File | null) => void
 }
 
 const EuiFlexPhotoField: FC<PhotoFieldProps> = ({
+  id,
   photoPreviewUrl,
   isPhotoLoading,
   onPhotoSelect,
@@ -317,6 +325,7 @@ const EuiFlexPhotoField: FC<PhotoFieldProps> = ({
       <EuiFilePicker
         accept='.jpg,.jpeg,.png,.gif'
         display='default'
+        id={id}
         isLoading={isPhotoLoading}
         onChange={(files) => onPhotoSelect(files?.[0] ?? null)}
       />

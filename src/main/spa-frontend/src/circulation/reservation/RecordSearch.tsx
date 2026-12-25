@@ -18,7 +18,7 @@ import {
 import { Fragment, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
-import { getLegacyBibliographicIndexingGroupTranslation } from '../../legacy_translations/lib'
+import { useLegacyTranslator } from '../../legacy_translations/context'
 import MaterialTypeSelect from '../../search/MaterialTypeSelect'
 
 import RecordCard from './RecordCard'
@@ -288,6 +288,8 @@ const ResultControls: FC<{
   response: SuccessfulReservationRecordSearchResponse
 }> = ({ recordSearch: { view, sortBy, filterByGroup }, response }) => {
   const { formatMessage, formatNumber } = useIntl()
+  const { getLegacyBibliographicIndexingGroupTranslation } =
+    useLegacyTranslator()
   const groups = response.indexing_groups ?? []
   const groupCounts = response.search.indexing_group_count ?? []
   const defaultSort = groups.find(({ default_sort }) => default_sort)?.id

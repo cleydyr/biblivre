@@ -1,7 +1,5 @@
 import '@vitejs/plugin-react-swc/preamble'
-import './moment/locale/pt-br'
 
-import { EuiContext } from '@elastic/eui'
 import flagsmith from '@flagsmith/flagsmith'
 import { FlagsmithProvider } from '@flagsmith/flagsmith/react'
 import {
@@ -13,7 +11,6 @@ import {
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { IntlProvider } from 'react-intl'
 import { BrowserRouter } from 'react-router-dom'
 
 import messages from '../lang-compiled.json'
@@ -23,10 +20,10 @@ import {
   getFlagsmithApiUrl,
   getFlagsmithEnvironmentId,
 } from './config/flagsmith-env.ts'
+import LanguageProvider from './i18n/LanguageProvider.tsx'
 import { initSpaMonitoring, reportQueryError } from './monitoring/spa.ts'
 import { installStaleChunkReload } from './monitoring/stale-chunk-reload.ts'
 import AppWithTheme from './AppWithTheme.tsx'
-import { i18n } from './i18n.ts'
 
 initSpaMonitoring()
 installStaleChunkReload({
@@ -55,14 +52,12 @@ createRoot(document.getElementById('root')!).render(
           api: getFlagsmithApiUrl(),
         }}
       >
-        <IntlProvider locale='pt-BR' messages={messages}>
-          <EuiContext i18n={i18n}>
-            <QueryClientProvider client={queryClient}>
-              <AppWithTheme />
-              <ReactQueryDevtools initialIsOpen={false} />
-            </QueryClientProvider>
-          </EuiContext>
-        </IntlProvider>
+        <QueryClientProvider client={queryClient}>
+          <LanguageProvider defaultMessages={messages}>
+            <AppWithTheme />
+          </LanguageProvider>
+          <ReactQueryDevtools initialIsOpen={false} />
+        </QueryClientProvider>
       </FlagsmithProvider>
     </BrowserRouter>
   </StrictMode>,

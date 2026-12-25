@@ -15,9 +15,11 @@ vi.mock('../api-helpers/user-searchable-fields/hooks', () => ({
   useUserSearchableFields: () => ({ data: [], isLoading: false }),
 }))
 
-vi.mock('../legacy_translations/lib', () => ({
-  getLegacyTranslation: (key: string) => key,
-  getLegacyUserFieldTranslation: (key: string) => key,
+vi.mock('../legacy_translations/context', () => ({
+  useLegacyTranslator: () => ({
+    getLegacyTranslation: (key: string) => key,
+    getLegacyUserFieldTranslation: (key: string) => key,
+  }),
 }))
 
 describe('CirculationUsersControls', () => {

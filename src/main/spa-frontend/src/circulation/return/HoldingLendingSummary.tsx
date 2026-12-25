@@ -3,11 +3,10 @@ import { FormattedMessage, useIntl } from 'react-intl'
 
 import { when } from '../../lib/arrays'
 import {
-  formatCirculationDate,
-  formatCirculationDateTime,
-  formatFineAmount,
   getStandardNumbers,
   useBiblioDescriptionListItems,
+  useCirculationDateFormat,
+  useFineAmountFormat,
 } from '../lib'
 
 import type { FC } from 'react'
@@ -25,6 +24,9 @@ const HoldingLendingSummary: FC<Props> = ({
   currencySymbol = '',
 }) => {
   const { formatNumber } = useIntl()
+  const { formatCirculationDate, formatCirculationDateTime } =
+    useCirculationDateFormat()
+  const formatFineAmount = useFineAmountFormat()
   const { biblio, holding, user, lending: anyLending } = holdingLendingBag
   const lateLending =
     anyLending?.daysLate !== undefined && anyLending.daysLate > 0

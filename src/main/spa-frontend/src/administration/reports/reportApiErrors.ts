@@ -2,7 +2,7 @@ import { ResponseError } from '../../generated-sources'
 
 export async function getRestApiErrorMessage(
   error: unknown,
-  fallback = 'Ocorreu um erro inesperado.',
+  fallback: string,
 ): Promise<string> {
   if (!(error instanceof ResponseError)) {
     return error instanceof Error ? error.message : fallback

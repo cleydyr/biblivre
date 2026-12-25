@@ -12,7 +12,7 @@ import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import { when } from '../../lib/arrays'
-import { formatCirculationDate, formatCirculationDateTime } from '../lib'
+import { useCirculationDateFormat } from '../lib'
 
 import type { FC } from 'react'
 
@@ -160,37 +160,42 @@ const useRecordDescription = (record: ReservableRecord) => {
 /** Who reserved the record; staff only. */
 const RecordReservations: FC<{ reservations: ReservationInfo[] }> = ({
   reservations,
-}) => (
-  <Fragment>
-    <EuiSpacer size='m' />
-    <EuiText size='s'>
-      <p>
-        <strong>
-          <FormattedMessage
-            defaultMessage='Este registro está reservado para os seguintes leitores:'
-            id='circulation.reservation.record.reserved_for'
-          />
-        </strong>
-      </p>
-      <ul>
-        {reservations.map(({ reservation, user }) => (
-          <li key={reservation.id}>
+}) => {
+  const { formatCirculationDate, formatCirculationDateTime } =
+    useCirculationDateFormat()
+
+  return (
+    <Fragment>
+      <EuiSpacer size='m' />
+      <EuiText size='s'>
+        <p>
+          <strong>
             <FormattedMessage
-              defaultMessage='{name} (matrícula {enrollment}, {type}): reservado em {created}, expira em {expires}'
-              id='circulation.reservation.record.reserved_for_reader'
-              values={{
-                name: user?.name ?? '-',
-                enrollment: user?.enrollment || reservation.userId,
-                type: user?.type_name ?? '-',
-                created: formatCirculationDateTime(reservation.created),
-                expires: formatCirculationDate(reservation.expires),
-              }}
+              defaultMessage='Este registro está reservado para os seguintes leitores:'
+              id='circulation.reservation.record.reserved_for'
             />
-          </li>
-        ))}
-      </ul>
-    </EuiText>
-  </Fragment>
-)
+          </strong>
+        </p>
+        <ul>
+          {reservations.map(({ reservation, user }) => (
+            <li key={reservation.id}>
+              <FormattedMessage
+                defaultMessage='{name} (matrícula {enrollment}, {type}): reservado em {created}, expira em {expires}'
+                id='circulation.reservation.record.reserved_for_reader'
+                values={{
+                  name: user?.name ?? '-',
+                  enrollment: user?.enrollment || reservation.userId,
+                  type: user?.type_name ?? '-',
+                  created: formatCirculationDateTime(reservation.created),
+                  expires: formatCirculationDate(reservation.expires),
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      </EuiText>
+    </Fragment>
+  )
+}
 
 export default RecordCard

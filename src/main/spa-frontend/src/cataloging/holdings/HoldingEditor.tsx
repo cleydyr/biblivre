@@ -24,6 +24,7 @@ import {
 } from '../../api-helpers/holding/hooks'
 import { HOLDING_FORM_FIELDS } from '../../cataloguing-form-fields/holdingFormFields'
 import TypedEuiSelect from '../../components/TypedEuiSelect'
+import { useLegacyTranslator } from '../../legacy_translations/context'
 import { useToasts } from '../../toasts/useToasts'
 import MarcEditor from '../editor/MarcEditor'
 import {
@@ -71,6 +72,7 @@ const HoldingEditor: FC<Props> = ({
   onSaved,
 }) => {
   const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
   const { showToast } = useToasts()
   const marcInputId = useGeneratedHtmlId({ prefix: 'holding-marc' })
 
@@ -244,12 +246,15 @@ const HoldingEditor: FC<Props> = ({
           )}
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiFormRow display='rowCompressed' label={availabilityLabel()}>
+          <EuiFormRow
+            display='rowCompressed'
+            label={availabilityLabel(translator)}
+          >
             <TypedEuiSelect<HoldingAvailability>
               compressed
               options={HOLDING_AVAILABILITIES.map((value) => ({
                 value,
-                text: availabilityLabel(value),
+                text: availabilityLabel(translator, value),
               }))}
               value={availability}
               onChange={(event) => {

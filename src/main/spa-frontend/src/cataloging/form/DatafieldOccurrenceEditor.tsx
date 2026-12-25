@@ -13,6 +13,8 @@ import {
 import { useContext } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
+import { useLegacyTranslator } from '../../legacy_translations/context'
+
 import { indicatorLabel, indicatorValueLabel, subfieldLabel } from './labels'
 import { getIndicatorOptions } from './model'
 import { MarcRecordTypeContext } from './recordType'
@@ -106,6 +108,7 @@ const IndicatorSelects: FC<Props> = ({
 }) => {
   const tag = field.datafield
   const recordType = useContext(MarcRecordTypeContext)
+  const translator = useLegacyTranslator()
   const indicators = (['ind1', 'ind2'] as const).flatMap((indicator) => {
     const options = getIndicatorOptions(field, indicator)
 
@@ -127,13 +130,19 @@ const IndicatorSelects: FC<Props> = ({
           <EuiFlexItem key={indicator}>
             <EuiFormRow
               display='rowCompressed'
-              label={`${indicatorLabel(tag, index, recordType)} (#${index})`}
+              label={`${indicatorLabel(translator, tag, index, recordType)} (#${index})`}
             >
               <EuiSelect
                 compressed
                 options={options.map((value) => ({
                   value,
-                  text: indicatorValueLabel(tag, index, value, recordType),
+                  text: indicatorValueLabel(
+                    translator,
+                    tag,
+                    index,
+                    value,
+                    recordType,
+                  ),
                 }))}
                 value={occurrence[indicator] ?? options[0]}
                 onChange={(event) =>
@@ -172,8 +181,9 @@ const SubfieldInputs: FC<SubfieldInputsProps> = ({
   const { formatMessage } = useIntl()
   const titleValidation = useContext(TitleValidationContext)
   const recordType = useContext(MarcRecordTypeContext)
+  const translator = useLegacyTranslator()
   const code = subfield.subfield
-  const label = subfieldLabel(tag, code, recordType)
+  const label = subfieldLabel(translator, tag, code, recordType)
   // Only the first title proper is required; repeated 245s are optional.
   const isRequired =
     recordType === 'bibliographic' &&
