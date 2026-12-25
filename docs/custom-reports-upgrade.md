@@ -17,14 +17,17 @@ Custom report templates are now tied to their library and checked more strictly.
   not read `logins`, the system catalogs (`pg_*`, `information_schema`) or other
   libraries. Dollar quoting (`$$`), backslashes, `E''`/`U&''` strings and nested
   comments are refused.
-- **Report generation is bounded.** A report may run for at most 60 seconds and print
-  at most 10,000 rows, and the PDF may not exceed 20 MiB. At most 2 reports are
-  generated at once per library (4 across the server); further requests ask the user
-  to try again shortly.
+- **Report generation is bounded.** Each SQL query of a report may run for at most
+  60 seconds and return at most 10,000 rows, and the PDF may not exceed 20 MiB.
+  Compiling and rendering the PDF have no time limit of their own. At most 2 reports
+  are generated at once per library (4 across the server); further requests ask the
+  user to try again shortly.
 - **Report file names are reserved.** Report templates and generated PDFs are stored
   as `biblivre-report-template.jrxml` and `biblivre-report-fill.pdf`. A file uploaded
   under one of these names, before or after the upgrade, is stored as
   `upload-biblivre-report-…` instead, so it is never taken for a report's file.
+  Links to such a file shared before the upgrade stop working, because a media link
+  includes the file name; copy the file's link again from where it was uploaded.
 - **Reports generated before the upgrade must be generated again.** Their PDFs are
   kept private but no longer offered for download, because before this version a PDF
   could be stored in another library and its file cannot be told apart for sure.
@@ -122,3 +125,12 @@ ROLLBACK; -- change to COMMIT once the count above is right
 ```
 
 The files stay in place, private, and keep taking up space.
+
+## Going back to the previous version
+
+The upgrade renames report files and stores templates in a format the previous
+version cannot read, and the previous version expects the files under their old
+names. Re-uploading templates does not help it either. To go back, restore the
+database and the media storage from the backups taken before the upgrade. Templates
+uploaded and reports generated after the upgrade are lost, as is anything else
+changed since the backup.
