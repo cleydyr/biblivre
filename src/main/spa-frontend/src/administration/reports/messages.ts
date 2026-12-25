@@ -21,6 +21,11 @@ export default defineMessages({
     defaultMessage: 'Modelo de relatório criado',
     id: 'app.reports.toast.uploaded',
   },
+  notAPdf: {
+    defaultMessage:
+      'o servidor não enviou um PDF. Sua sessão pode ter expirado: entre novamente e tente outra vez.',
+    id: 'app.reports.fill.download.not_a_pdf',
+  },
   filled: {
     defaultMessage: 'Relatório gerado',
     id: 'app.reports.toast.filled',

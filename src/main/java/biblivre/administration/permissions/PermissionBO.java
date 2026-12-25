@@ -67,8 +67,13 @@ public class PermissionBO {
             permissions = this.permissionDAO.getByLoginId(login.getId());
         }
 
-        return new AuthorizationPoints(
-                SchemaThreadLocal.get(), true, login.isEmployee(), permissions);
+        AuthorizationPoints authorizationPoints =
+                new AuthorizationPoints(
+                        SchemaThreadLocal.get(), true, login.isEmployee(), permissions);
+
+        authorizationPoints.setAdmin(login.isAdmin());
+
+        return authorizationPoints;
     }
 
     @Autowired

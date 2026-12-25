@@ -1,4 +1,4 @@
-import { FormattedMessage } from 'react-intl'
+import { useIntl } from 'react-intl'
 
 import PageTemplate from '../../components/PageTemplate'
 
@@ -7,16 +7,15 @@ import useCirculationLending from './useCirculationLending'
 
 /** Lending desk (legacy `circulation/lending.jsp`). */
 const CirculationLendingPage = () => {
+  const { formatMessage } = useIntl()
   const lendingState = useCirculationLending()
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Empréstimo'
-          id='circulation.lending.page.header'
-        />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Empréstimo',
+        id: 'circulation.lending.page.header',
+      })}
     >
       <CirculationLendingView {...lendingState} />
     </PageTemplate>

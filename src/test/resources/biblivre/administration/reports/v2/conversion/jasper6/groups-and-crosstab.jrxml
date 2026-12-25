@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="Circulacao" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" isSummaryNewPage="true" uuid="11111111-2222-3333-4444-555555555555">
+	<style name="Cabecalho" mode="Opaque" backcolor="#DDDDDD" fontSize="10" isBold="true">
+		<box topPadding="1" leftPadding="2">
+			<pen lineWidth="0.5" lineColor="#000000"/>
+		</box>
+	</style>
+	<style name="Celula" style="Cabecalho" mode="Transparent" isBold="false">
+		<paragraph lineSpacing="Fixed" lineSpacingSize="12" spacingAfter="2" tabStopWidth="20">
+			<tabStop position="30" alignment="Center"/>
+			<tabStop position="90"/>
+		</paragraph>
+	</style>
+	<subDataset name="emprestimos" uuid="aaaaaaaa-0000-0000-0000-000000000001">
+		<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Biblivre"/>
+		<parameter name="ano" class="java.lang.Integer">
+			<defaultValueExpression><![CDATA[2024]]></defaultValueExpression>
+		</parameter>
+		<queryString>
+			<![CDATA[SELECT 'Livro' AS tipo, 'Jan' AS mes, 3 AS qtd WHERE $P{ano} > 0]]>
+		</queryString>
+		<field name="tipo" class="java.lang.String"/>
+		<field name="mes" class="java.lang.String"/>
+		<field name="qtd" class="java.lang.Integer"/>
+		<sortField name="tipo"/>
+		<variable name="porTipo" class="java.lang.Integer" resetType="Group" resetGroup="tipo" calculation="Sum">
+			<variableExpression><![CDATA[$F{qtd}]]></variableExpression>
+		</variable>
+		<filterExpression><![CDATA[$F{qtd} != null]]></filterExpression>
+		<group name="tipo">
+			<groupExpression><![CDATA[$F{tipo}]]></groupExpression>
+		</group>
+	</subDataset>
+	<parameter name="ano" class="java.lang.Integer" isForPrompting="true">
+		<property name="biblivre.label" value="Ano"/>
+		<parameterDescription><![CDATA[
+			Ano de referência
+		]]></parameterDescription>
+	</parameter>
+	<queryString>
+		<![CDATA[SELECT 'Ana' AS leitor, 'Centro' AS bairro]]>
+	</queryString>
+	<field name="leitor" class="java.lang.String">
+		<fieldDescription><![CDATA[Nome do leitor]]></fieldDescription>
+	</field>
+	<field name="bairro" class="java.lang.String"/>
+	<sortField name="bairro" order="Descending"/>
+	<sortField name="leitor"/>
+	<variable name="leitoresNoBairro" class="java.lang.Integer" resetType="Group" resetGroup="bairro" incrementType="Report" calculation="DistinctCount">
+		<variableExpression><![CDATA[$F{leitor}]]></variableExpression>
+		<initialValueExpression><![CDATA[0]]></initialValueExpression>
+	</variable>
+	<group name="bairro" isStartNewPage="true" isReprintHeaderOnEachPage="true" minHeightToStartNewPage="40" footerPosition="CollateAtBottom" keepTogether="true" preventOrphanFooter="true" isReprintHeaderOnEachColumn="true" minDetailsToStartFromTop="2">
+		<groupExpression><![CDATA[$F{bairro}]]></groupExpression>
+		<groupHeader>
+			<band height="25">
+				<property name="biblivre.band" value="cabecalho"/>
+				<textField>
+					<reportElement style="Cabecalho" x="0" y="0" width="400" height="25" uuid="bbbbbbbb-0000-0000-0000-000000000001"/>
+					<textFieldExpression><![CDATA["Bairro: " + $F{bairro}]]></textFieldExpression>
+				</textField>
+			</band>
+			<band height="5"/>
+		</groupHeader>
+		<groupFooter>
+			<band height="20">
+				<textField evaluationTime="Group" evaluationGroup="bairro">
+					<reportElement x="0" y="0" width="400" height="20" printWhenGroupChanges="bairro" uuid="bbbbbbbb-0000-0000-0000-000000000002"/>
+					<textFieldExpression><![CDATA[$V{leitoresNoBairro} + " leitores"]]></textFieldExpression>
+				</textField>
+			</band>
+		</groupFooter>
+	</group>
+	<group name="vazio"/>
+	<pageHeader>
+		<band height="40">
+			<frame>
+				<reportElement mode="Opaque" x="0" y="0" width="802" height="40" backcolor="#EEEEEE" uuid="bbbbbbbb-0000-0000-0000-000000000003"/>
+				<box padding="4">
+					<pen lineWidth="1.0"/>
+				</box>
+				<frame>
+					<reportElement x="5" y="5" width="300" height="30" uuid="bbbbbbbb-0000-0000-0000-000000000004"/>
+					<elementGroup>
+						<staticText>
+							<reportElement key="rotulo" x="0" y="0" width="100" height="15" isRemoveLineWhenBlank="true" uuid="bbbbbbbb-0000-0000-0000-000000000005"/>
+							<textElement markup="html" isStyledText="true">
+								<font fontName="DejaVu Serif"/>
+							</textElement>
+							<text><![CDATA[<b>Biblioteca</b>]]></text>
+						</staticText>
+						<elementGroup>
+							<break>
+								<reportElement x="0" y="16" width="100" height="1" uuid="bbbbbbbb-0000-0000-0000-000000000006"/>
+							</break>
+						</elementGroup>
+					</elementGroup>
+				</frame>
+			</frame>
+		</band>
+	</pageHeader>
+	<detail>
+		<band height="20">
+			<textField>
+				<reportElement style="Celula" x="0" y="0" width="300" height="20" uuid="bbbbbbbb-0000-0000-0000-000000000007">
+					<propertyExpression name="net.sf.jasperreports.export.html.id"><![CDATA["leitor-" + $V{REPORT_COUNT}]]></propertyExpression>
+					<printWhenExpression><![CDATA[$F{leitor} != null]]></printWhenExpression>
+				</reportElement>
+				<textFieldExpression><![CDATA[$F{leitor}]]></textFieldExpression>
+				<hyperlinkTooltipExpression><![CDATA[$F{bairro}]]></hyperlinkTooltipExpression>
+				<hyperlinkParameter name="p">
+					<hyperlinkParameterExpression class="java.lang.Integer"><![CDATA[1]]></hyperlinkParameterExpression>
+				</hyperlinkParameter>
+			</textField>
+		</band>
+	</detail>
+	<summary>
+		<band height="120">
+			<crosstab isRepeatColumnHeaders="false" columnBreakOffset="20" runDirection="RTL" ignoreWidth="false" horizontalPosition="Right">
+				<reportElement x="0" y="0" width="600" height="120" uuid="bbbbbbbb-0000-0000-0000-000000000008"/>
+				<box>
+					<pen lineWidth="0.25"/>
+				</box>
+				<crosstabParameter name="titulo">
+					<parameterValueExpression><![CDATA["Empréstimos"]]></parameterValueExpression>
+				</crosstabParameter>
+				<crosstabParameter name="limite" class="java.lang.Integer">
+					<parameterValueExpression><![CDATA[$P{ano}]]></parameterValueExpression>
+				</crosstabParameter>
+				<crosstabDataset>
+					<dataset resetType="Report">
+						<datasetRun subDataset="emprestimos" uuid="bbbbbbbb-0000-0000-0000-000000000009">
+							<datasetParameter name="ano">
+								<datasetParameterExpression><![CDATA[$P{ano}]]></datasetParameterExpression>
+							</datasetParameter>
+							<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+						</datasetRun>
+					</dataset>
+				</crosstabDataset>
+				<crosstabHeaderCell>
+					<cellContents mode="Opaque" style="Cabecalho">
+						<staticText>
+							<reportElement x="0" y="0" width="78" height="19" uuid="bbbbbbbb-0000-0000-0000-000000000010"/>
+							<text><![CDATA[Tipo / Mês]]></text>
+						</staticText>
+					</cellContents>
+				</crosstabHeaderCell>
+				<rowGroup name="tipo" width="80" totalPosition="End" headerPosition="Stretch" mergeHeaderCells="true">
+					<bucket class="java.lang.String" order="None">
+						<bucketExpression class="java.lang.String"><![CDATA[$F{tipo}]]></bucketExpression>
+						<comparatorExpression><![CDATA[null]]></comparatorExpression>
+					</bucket>
+					<crosstabRowHeader>
+						<cellContents backcolor="#F0F8FF" mode="Opaque">
+							<box>
+								<pen lineWidth="0.5"/>
+							</box>
+							<textField>
+								<reportElement x="0" y="0" width="80" height="20" uuid="bbbbbbbb-0000-0000-0000-000000000011"/>
+								<textFieldExpression><![CDATA[$V{tipo}]]></textFieldExpression>
+							</textField>
+						</cellContents>
+					</crosstabRowHeader>
+					<crosstabTotalRowHeader>
+						<cellContents>
+							<staticText>
+								<reportElement x="0" y="0" width="80" height="20" uuid="bbbbbbbb-0000-0000-0000-000000000012"/>
+								<text><![CDATA[Total]]></text>
+							</staticText>
+						</cellContents>
+					</crosstabTotalRowHeader>
+				</rowGroup>
+				<columnGroup name="mes" height="20" totalPosition="End" headerPosition="Center">
+					<bucket>
+						<bucketExpression><![CDATA[$F{mes}]]></bucketExpression>
+						<orderByExpression><![CDATA[$V{qtdSoma}]]></orderByExpression>
+					</bucket>
+					<crosstabColumnHeader>
+						<cellContents>
+							<textField>
+								<reportElement x="0" y="0" width="50" height="20" uuid="bbbbbbbb-0000-0000-0000-000000000013"/>
+								<textFieldExpression><![CDATA[$V{mes}]]></textFieldExpression>
+							</textField>
+						</cellContents>
+					</crosstabColumnHeader>
+					<crosstabTotalColumnHeader>
+						<cellContents/>
+					</crosstabTotalColumnHeader>
+				</columnGroup>
+				<measure name="qtdSoma" class="java.lang.Integer" calculation="Sum">
+					<measureExpression><![CDATA[$F{qtd}]]></measureExpression>
+				</measure>
+				<measure name="qtdPercentual" class="java.lang.Integer" calculation="Sum" percentageOf="GrandTotal">
+					<measureExpression><![CDATA[$F{qtd}]]></measureExpression>
+				</measure>
+				<crosstabCell width="50" height="20">
+					<cellContents style="Celula">
+						<textField>
+							<reportElement x="0" y="0" width="48" height="19" uuid="bbbbbbbb-0000-0000-0000-000000000014"/>
+							<textFieldExpression><![CDATA[$V{qtdSoma}]]></textFieldExpression>
+						</textField>
+					</cellContents>
+				</crosstabCell>
+				<crosstabCell width="50" height="20" rowTotalGroup="tipo">
+					<cellContents backcolor="#EEEEEE" mode="Opaque">
+						<textField>
+							<reportElement x="0" y="0" width="50" height="20" uuid="bbbbbbbb-0000-0000-0000-000000000015"/>
+							<textFieldExpression><![CDATA[$V{qtdSoma}]]></textFieldExpression>
+						</textField>
+					</cellContents>
+				</crosstabCell>
+				<crosstabCell width="50" height="20" columnTotalGroup="mes">
+					<cellContents/>
+				</crosstabCell>
+				<crosstabCell rowTotalGroup="tipo" columnTotalGroup="mes">
+					<cellContents/>
+				</crosstabCell>
+				<whenNoDataCell>
+					<cellContents>
+						<staticText>
+							<reportElement x="0" y="0" width="200" height="20" uuid="bbbbbbbb-0000-0000-0000-000000000016"/>
+							<text><![CDATA[Sem empréstimos]]></text>
+						</staticText>
+					</cellContents>
+				</whenNoDataCell>
+			</crosstab>
+		</band>
+	</summary>
+</jasperReport>

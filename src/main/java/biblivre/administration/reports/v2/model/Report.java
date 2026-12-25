@@ -20,7 +20,7 @@ public class Report {
 
     Collection<ReportFill> fills;
 
-    String schema;
+    @Setter String schema;
 
     long digitalMediaId;
 }

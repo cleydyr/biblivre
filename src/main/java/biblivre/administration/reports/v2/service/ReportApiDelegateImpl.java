@@ -3,13 +3,13 @@ package biblivre.administration.reports.v2.service;
 import biblivre.administration.reports.v2.exception.ReportException;
 import biblivre.administration.reports.v2.model.Report;
 import biblivre.administration.reports.v2.model.ReportParameter;
+import biblivre.administration.reports.v2.security.ReportAccessGuard;
 import biblivre.reports.generated.api.ReportTemplateApiDelegate;
 import biblivre.reports.generated.api.model.RestReportTemplate;
 import biblivre.reports.generated.api.model.RestReportTemplateParameter;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -23,9 +23,14 @@ public class ReportApiDelegateImpl implements ReportTemplateApiDelegate {
 
     private ReportService reportService;
 
+    private ReportAccessGuard reportAccessGuard;
+
     @Override
     public ResponseEntity<RestReportTemplate> compileReportTemplate(
             String name, MultipartFile file, String description) {
+        if (!reportAccessGuard.isAllowed()) {
+            return ReportApiResponses.forbidden();
+        }
 
         if (file == null || file.isEmpty()) {
             log.warn("Report template upload rejected: empty file for template '{}'", name);
@@ -48,6 +53,10 @@ public class ReportApiDelegateImpl implements ReportTemplateApiDelegate {
 
     @Override
     public ResponseEntity<List<RestReportTemplate>> getReportTemplates() {
+        if (!reportAccessGuard.isAllowed()) {
+            return ReportApiResponses.forbidden();
+        }
+
         return new ResponseEntity<>(
                 reportService.getReportTemplates().stream()
                         .map(this::toRestReportTemplate)
@@ -58,6 +67,10 @@ public class ReportApiDelegateImpl implements ReportTemplateApiDelegate {
     @Override
     public ResponseEntity<RestReportTemplate> updateReport(
             Long reportTemplateId, RestReportTemplate restReportTemplate) {
+        if (!reportAccessGuard.isAllowed()) {
+            return ReportApiResponses.forbidden();
+        }
+
         try {
             return new ResponseEntity<>(
                     toRestReportTemplate(
@@ -74,12 +87,16 @@ public class ReportApiDelegateImpl implements ReportTemplateApiDelegate {
 
     @Override
     public ResponseEntity<Void> deleteReport(Long reportTemplateId) {
+        if (!reportAccessGuard.isAllowed()) {
+            return ReportApiResponses.forbidden();
+        }
+
         try {
             reportService.deleteReport(reportTemplateId);
             return new ResponseEntity<>(HttpStatus.NO_CONTENT);
         } catch (ReportException e) {
             log.error("Failed to delete report template {}", reportTemplateId, e);
-            return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
+            return errorResponse(e.getMessage());
         }
     }
 
@@ -109,20 +126,17 @@ public class ReportApiDelegateImpl implements ReportTemplateApiDelegate {
         return restParameter;
     }
 
-    @SuppressWarnings("unchecked")
     private static <T> ResponseEntity<T> errorResponse(String message) {
-        return (ResponseEntity<T>)
-                ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(
-                                Map.of(
-                                        "statusCode",
-                                        HttpStatus.BAD_REQUEST.value(),
-                                        "message",
-                                        message));
+        return ReportApiResponses.badRequest(message);
     }
 
     @Autowired
     public void setReportService(ReportService reportService) {
         this.reportService = reportService;
+    }
+
+    @Autowired
+    public void setReportAccessGuard(ReportAccessGuard reportAccessGuard) {
+        this.reportAccessGuard = reportAccessGuard;
     }
 }

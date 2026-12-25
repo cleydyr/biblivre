@@ -38,7 +38,7 @@ class TranslationsDAOImplTest extends AbstractContainerDatabaseTest {
     @Autowired private TranslationsDAOImpl translationsDAO;
     @Autowired private Update restoreLabelPrintTranslations;
 
-    @Autowired private biblivre.update.v6_0_0$9_0_17$alpha.Update fixSpanishDatePattern;
+    @Autowired private biblivre.update.v6_0_0$9_0_21$alpha.Update fixSpanishDatePattern;
 
     @AfterEach
     void tearDown() {

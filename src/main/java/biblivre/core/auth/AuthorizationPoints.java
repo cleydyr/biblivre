@@ -29,6 +29,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.tuple.Pair;
@@ -36,12 +37,28 @@ import org.apache.commons.lang3.tuple.Pair;
 public class AuthorizationPoints implements Serializable {
     @Serial private static final long serialVersionUID = 1L;
 
+    /** What changing the password takes, plus what both frontends load on every page. */
+    private static final Set<Pair<String, String>> PASSWORD_CHANGE_ACTIONS =
+            Set.of(
+                    Pair.of("login", "login"),
+                    Pair.of("login", "logout"),
+                    Pair.of("login", "session"),
+                    Pair.of("login", "change_password"),
+                    Pair.of("menu", "administration_password"),
+                    Pair.of("menu", "ping"),
+                    Pair.of("menu", "i18n"),
+                    Pair.of("multi_schema", "list"));
+
     private static AuthorizationPoints notLoggedMultiSchemaInstance;
     private static AuthorizationPoints notLoggedSingleSchemaInstance;
 
     private final Map<Pair<String, String>, Boolean> points;
     private Collection<String> permissions;
     @Getter @Setter private boolean admin;
+
+    /** Until the user picks a new password, nothing beyond {@link #PASSWORD_CHANGE_ACTIONS}. */
+    @Getter @Setter private boolean passwordChangeRequired;
+
     @Setter @Getter private boolean logged;
 
     @Setter @Getter private boolean employee;
@@ -584,6 +601,10 @@ public class AuthorizationPoints implements Serializable {
             return false;
         }
 
+        if (passwordChangeRequired && !PASSWORD_CHANGE_ACTIONS.contains(moduleAction)) {
+            return false;
+        }
+
         if (admin) {
             return true;
         }
@@ -592,6 +613,7 @@ public class AuthorizationPoints implements Serializable {
     }
 
     public boolean isAllowed(AuthorizationPointTypes type) {
-        return this.admin || this.permissions.contains(type.name());
+        return !this.passwordChangeRequired
+                && (this.admin || this.permissions.contains(type.name()));
     }
 }

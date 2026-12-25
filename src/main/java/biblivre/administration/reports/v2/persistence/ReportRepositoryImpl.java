@@ -8,9 +8,11 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -125,6 +127,29 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
     }
 
     @Override
+    public List<Report> findAllWithParametersBySchema(String schema) {
+        try (Connection connection = datasource.getConnection();
+                PreparedStatement pst =
+                        connection.prepareStatement(
+                                """
+                                SELECT r.id, r.name, r.description, r.schema, r.digital_media_id,
+                                       p.id AS parameter_id, p.name AS parameter_name,
+                                       p.type AS parameter_type, p.description AS parameter_description
+                                FROM global.report r
+                                LEFT JOIN global.report_parameters p ON p.report_id = r.id
+                                WHERE r.schema = ?
+                                ORDER BY r.id, p.id
+                                """)) {
+            pst.setString(1, schema);
+            try (ResultSet rs = pst.executeQuery()) {
+                return mapReportsWithParameters(rs);
+            }
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+    }
+
+    @Override
     public Optional<Report> findByIdWithParameters(Long id) {
         try (Connection connection = datasource.getConnection();
                 PreparedStatement pst =
@@ -170,10 +195,157 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
         }
     }
 
+    /** Schemas holding media: every library, including any removed whose schema remains. */
+    private static final String MEDIA_SCHEMAS =
+            "SELECT n.nspname FROM pg_namespace n JOIN pg_class c ON c.relnamespace = n.oid"
+                    + " WHERE c.relname = 'digital_media' AND c.relkind = 'r'";
+
+    /**
+     * Renames the report media stored under the names they had before the reserved ones to the
+     * reserved names for such files, in every library, so they stay private once the records that
+     * kept them private are deleted. Before reports were scoped to libraries, a report could be
+     * filled from any library, so its PDFs may sit in another one.
+     *
+     * @param templateMediaId the template's media id, or null when its file is known
+     * @param fillMediaIds the media ids of the fills whose files are not known
+     */
+    private static void reserveLegacyMediaNames(
+            Connection connection, Long templateMediaId, List<Integer> fillMediaIds)
+            throws Exception {
+        List<String> schemas = new ArrayList<>();
+
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery(MEDIA_SCHEMAS)) {
+            while (rs.next()) {
+                schemas.add(rs.getString(1));
+            }
+        }
+
+        Integer[] fillIds = fillMediaIds.toArray(Integer[]::new);
+
+        for (String schema : schemas) {
+            String table = "\"" + schema.replace("\"", "\"\"") + "\".digital_media";
+
+            try (PreparedStatement pst =
+                    connection.prepareStatement(
+                            "UPDATE "
+                                    + table
+                                    + " SET name = CASE name WHEN ? THEN ? ELSE ? END"
+                                    + " WHERE (name = ? AND id = ?)"
+                                    + " OR (name = ? AND id = ANY (?))")) {
+                pst.setString(1, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
+                pst.setString(2, ReportMediaRegistry.RESERVED_LEGACY_TEMPLATE_FILE_NAME);
+                pst.setString(3, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME);
+                pst.setString(4, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
+                if (templateMediaId == null) {
+                    pst.setNull(5, Types.INTEGER);
+                } else {
+                    pst.setInt(5, templateMediaId.intValue());
+                }
+                pst.setString(6, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
+                pst.setArray(7, connection.createArrayOf("integer", fillIds));
+                pst.executeUpdate();
+            }
+        }
+    }
+
+    /**
+     * Whether the current library has a file with this id under the reserved name this version
+     * stores it with, and no record other than the report being deleted points at the id. Legacy
+     * files are never taken for the report's own: their library is not known for sure, and an
+     * unrelated upload may share their old name and id.
+     */
+    private static boolean isOwnMedia(
+            Connection connection, int mediaId, String reservedName, String otherRecords, long id)
+            throws Exception {
+        try (PreparedStatement pst =
+                connection.prepareStatement(
+                        "SELECT EXISTS (SELECT 1 FROM digital_media WHERE id = ? AND name = ?)"
+                                + " AND NOT EXISTS ("
+                                + otherRecords
+                                + ")")) {
+            pst.setInt(1, mediaId);
+            pst.setString(2, reservedName);
+            pst.setInt(3, mediaId);
+            pst.setLong(4, id);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
+            }
+        }
+    }
+
     @Override
-    public void deleteById(Long id) {
-        withTransactionContext(
+    public List<Integer> deleteById(Long id) {
+        return withTransactionContext(
                 connection -> {
+                    // A fill row inserted meanwhile waits for this lock, then fails its foreign
+                    // key.
+                    long templateMediaId;
+
+                    try (PreparedStatement pst =
+                            connection.prepareStatement(
+                                    "SELECT digital_media_id FROM global.report"
+                                            + " WHERE id = ? FOR UPDATE")) {
+                        pst.setLong(1, id);
+
+                        try (ResultSet rs = pst.executeQuery()) {
+                            if (!rs.next()) {
+                                return List.of();
+                            }
+
+                            templateMediaId = rs.getLong(1);
+                        }
+                    }
+
+                    List<Integer> fillMediaIds = new ArrayList<>();
+
+                    try (PreparedStatement pst =
+                            connection.prepareStatement(
+                                    "SELECT digital_media_id FROM global.report_fill"
+                                            + " WHERE report_id = ?")) {
+                        pst.setLong(1, id);
+
+                        try (ResultSet rs = pst.executeQuery()) {
+                            while (rs.next()) {
+                                fillMediaIds.add(rs.getInt(1));
+                            }
+                        }
+                    }
+
+                    List<Integer> ownMediaIds = new ArrayList<>();
+
+                    for (int fillMediaId : new LinkedHashSet<>(fillMediaIds)) {
+                        if (isOwnMedia(
+                                connection,
+                                fillMediaId,
+                                ReportMediaRegistry.FILL_FILE_NAME,
+                                "SELECT 1 FROM global.report_fill"
+                                        + " WHERE digital_media_id = ? AND report_id <> ?",
+                                id)) {
+                            ownMediaIds.add(fillMediaId);
+                        }
+                    }
+
+                    if (isOwnMedia(
+                            connection,
+                            (int) templateMediaId,
+                            ReportMediaRegistry.TEMPLATE_FILE_NAME,
+                            "SELECT 1 FROM global.report WHERE digital_media_id = ? AND id <> ?",
+                            id)) {
+                        ownMediaIds.add((int) templateMediaId);
+                    }
+
+                    // A file this version stored is known: any other file with its id, in any
+                    // library, is unrelated and is left alone.
+                    List<Integer> otherFillIds = new ArrayList<>(fillMediaIds);
+                    otherFillIds.removeAll(ownMediaIds);
+
+                    reserveLegacyMediaNames(
+                            connection,
+                            ownMediaIds.contains((int) templateMediaId) ? null : templateMediaId,
+                            otherFillIds);
+
                     deleteFillParametersByReportId(connection, id);
                     deleteFillsByReportId(connection, id);
                     deleteParametersByReportId(connection, id);
@@ -182,6 +354,8 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                         pst.setLong(1, id);
                         pst.executeUpdate();
                     }
+
+                    return ownMediaIds;
                 });
     }
 

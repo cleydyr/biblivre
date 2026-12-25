@@ -64,6 +64,50 @@ export const useFillReportMutation = (
   })
 }
 
+export class NotAPdfError extends Error {}
+
+/**
+ * Downloads a generated report through the authorized REST endpoint (it needs the
+ * library header and session, so a plain link cannot fetch it) and saves it.
+ */
+export async function downloadReportFill(reportFill: ReportFill) {
+  const api = new ReportFillApi(
+    new Configuration({
+      basePath: baseEndpointPath(),
+    }),
+  )
+
+  const pdf = await api.downloadReportFill(
+    { reportFillId: reportFill.id },
+    async (context) => {
+      const init = await defaultRestApiFetchOptions(context)
+
+      return {
+        ...init,
+        headers: { ...init.headers, Accept: 'application/pdf' },
+      }
+    },
+  )
+
+  // An expired session answers with the login page, successfully: do not save it as the PDF.
+  if (!pdf.type.startsWith('application/pdf')) {
+    throw new NotAPdfError('The server did not send a PDF')
+  }
+
+  const url = URL.createObjectURL(pdf)
+
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `relatorio-${reportFill.id}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 const useUpdateReportMutation = (
   options: UseMutationOptions<ReportTemplate, ReportTemplate> = {},
 ) => {

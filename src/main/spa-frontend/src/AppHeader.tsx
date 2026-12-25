@@ -313,29 +313,31 @@ const AppHeader: FC<Props> = ({ isDarkMode, setIsDarkMode }) => {
   return (
     <Fragment>
       <LanguageAnnouncement />
-      <EuiHeader>
-        <EuiHeaderSection css={{ minWidth: 0 }} side='left'>
-          <EuiHeaderSectionItem css={{ minWidth: 0 }}>
-            <BackToLegacyLink
-              href={getLegacyLibraryUrl(
-                schemas,
-                activeSchemaId,
-                BIBLIVRE_ENDPOINT,
-                isBoundSchema,
-              )}
-            />
-          </EuiHeaderSectionItem>
-        </EuiHeaderSection>
-        <EuiHeaderSection side='right'>
-          {isCompact ? (
-            <EuiHeaderSectionItem>
-              <CompactHeaderActions {...actionsProps} />
+      <header>
+        <EuiHeader>
+          <EuiHeaderSection css={{ minWidth: 0 }} side='left'>
+            <EuiHeaderSectionItem css={{ minWidth: 0 }}>
+              <BackToLegacyLink
+                href={getLegacyLibraryUrl(
+                  schemas,
+                  activeSchemaId,
+                  BIBLIVRE_ENDPOINT,
+                  isBoundSchema,
+                )}
+              />
             </EuiHeaderSectionItem>
-          ) : (
-            <InlineHeaderActions {...actionsProps} />
-          )}
-        </EuiHeaderSection>
-      </EuiHeader>
+          </EuiHeaderSection>
+          <EuiHeaderSection side='right'>
+            {isCompact ? (
+              <EuiHeaderSectionItem>
+                <CompactHeaderActions {...actionsProps} />
+              </EuiHeaderSectionItem>
+            ) : (
+              <InlineHeaderActions {...actionsProps} />
+            )}
+          </EuiHeaderSection>
+        </EuiHeader>
+      </header>
       {isSchemaModalOpen && schemas && schemas.length > 1 ? (
         <SchemaSelectionModal
           initialSchemaId={activeSchemaId}

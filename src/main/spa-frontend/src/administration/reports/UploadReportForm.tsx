@@ -77,11 +77,12 @@ const UploadReportForm = ({ onSubmit }: UploadReportFormProps) => {
       </EuiFormRow>
       <EuiFormRow>
         <EuiDescribedFormGroup
-          description={formatMessage({
-            defaultMessage:
-              'Faça upload de um relatório personalizado no formato .jrxml',
-            id: 'app.reports.upload.file.description',
-          })}
+          description={
+            <FormattedMessage
+              defaultMessage='Faça upload de um relatório personalizado no formato .jrxml do JasperReports 7 (Jaspersoft Studio 7 ou mais recente). Arquivos do JasperReports 6 são convertidos automaticamente.'
+              id='app.reports.upload.description'
+            />
+          }
           title={
             <EuiTitle size='m'>
               <EuiText>

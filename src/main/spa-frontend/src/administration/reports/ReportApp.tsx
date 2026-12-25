@@ -1,5 +1,6 @@
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiCallOut,
   EuiConfirmModal,
   EuiFieldText,
@@ -12,14 +13,15 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui'
-import { Fragment, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
-import { BIBLIVRE_ENDPOINT } from '../../api-helpers/constants'
 import { useToasts } from '../../toasts/useToasts'
 
 import reportMessages from './messages'
 import {
+  downloadReportFill,
+  NotAPdfError,
   useAddReportMutation,
   useDeleteReportMutation,
   useFillReportMutation,
@@ -91,6 +93,50 @@ export default function ReportApp() {
 
   const [fillError, setFillError] = useState<string | undefined>(undefined)
 
+  const [isDownloading, setIsDownloading] = useState(false)
+
+  const [downloadError, setDownloadError] = useState<string | undefined>(
+    undefined,
+  )
+
+  // Identifies the current download, so one that settles after the fill changed or the flyout
+  // closed leaves the current state alone.
+  const downloadRequest = useRef(0)
+
+  const resetDownload = useCallback(() => {
+    downloadRequest.current += 1
+    setIsDownloading(false)
+    setDownloadError(undefined)
+  }, [])
+
+  const handleDownloadReportFill = useCallback(
+    (fill: ReportFill) => {
+      downloadRequest.current += 1
+      const request = downloadRequest.current
+      const isCurrent = () => request === downloadRequest.current
+
+      setIsDownloading(true)
+      setDownloadError(undefined)
+      downloadReportFill(fill)
+        .catch((error: unknown) =>
+          (error instanceof NotAPdfError
+            ? Promise.resolve(formatMessage(reportMessages.notAPdf))
+            : getRestApiErrorMessage(error, unexpectedError)
+          ).then((message) => {
+            if (isCurrent()) {
+              setDownloadError(message)
+            }
+          }),
+        )
+        .finally(() => {
+          if (isCurrent()) {
+            setIsDownloading(false)
+          }
+        })
+    },
+    [formatMessage, unexpectedError],
+  )
+
   const handleUpdateReportSuccess = () => {
     setScreen('list')
     showToast(
@@ -155,6 +201,7 @@ export default function ReportApp() {
     useFillReportMutation({
       onSuccess: (fill: ReportFill) => {
         setFillError(undefined)
+        resetDownload()
         setReportFill(fill)
         showToast(
           buildSuccessToast(
@@ -178,19 +225,37 @@ export default function ReportApp() {
   const downloadReportFillBanner = screen === 'fill' && reportFill && (
     <EuiCallOut
       announceOnMount
+      color={downloadError ? 'danger' : 'primary'}
       text={
-        <p>
-          <FormattedMessage
-            defaultMessage='O relatório foi gerado com sucesso.'
-            id='app.reports.fill.success'
-          />{' '}
-          <a href={`${BIBLIVRE_ENDPOINT}/${reportFill.uri}`}>
+        <Fragment>
+          <p>
             <FormattedMessage
-              defaultMessage='Clique para baixar o relatório gerado.'
-              id='app.reports.fill.download'
-            />
-          </a>
-        </p>
+              defaultMessage='O relatório foi gerado com sucesso.'
+              id='app.reports.fill.download.ready'
+            />{' '}
+            <EuiButtonEmpty
+              flush='left'
+              iconType='download'
+              isLoading={isDownloading}
+              size='s'
+              onClick={() => handleDownloadReportFill(reportFill)}
+            >
+              <FormattedMessage
+                defaultMessage='Baixar o relatório gerado'
+                id='app.reports.fill.download.button'
+              />
+            </EuiButtonEmpty>
+          </p>
+          {downloadError && (
+            <p>
+              <FormattedMessage
+                defaultMessage='Não foi possível baixar o relatório: {message}'
+                id='app.reports.fill.download.error'
+                values={{ message: downloadError }}
+              />
+            </p>
+          )}
+        </Fragment>
       }
     />
   )
@@ -207,6 +272,7 @@ export default function ReportApp() {
             setReportTemplateToFill(undefined)
             setReportFill(undefined)
             setFillError(undefined)
+            resetDownload()
           }}
         >
           <EuiFlyoutHeader hasBorder>
@@ -335,6 +401,7 @@ export default function ReportApp() {
               setReportTemplateToFill(report)
               setReportFill(undefined)
               setFillError(undefined)
+              resetDownload()
               setScreen('fill')
             }}
           />

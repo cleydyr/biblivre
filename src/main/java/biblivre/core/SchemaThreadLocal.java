@@ -3,6 +3,7 @@ package biblivre.core;
 import biblivre.core.function.UnsafeRunnable;
 import biblivre.core.function.UnsafeSupplier;
 import biblivre.core.utils.Constants;
+import org.apache.commons.lang3.StringUtils;
 
 public class SchemaThreadLocal {
     private static final ThreadLocal<String> threadLocal = new ThreadLocal<>();
@@ -44,6 +45,16 @@ public class SchemaThreadLocal {
 
     public static boolean isGlobalSchema() {
         return Constants.GLOBAL_SCHEMA.equals(get());
+    }
+
+    /**
+     * Whether {@code schema} is the schema bound to this thread. False when no schema, or a blank
+     * one, is bound, so a request without a library never matches data that has no library either.
+     */
+    public static boolean isCurrentSchema(String schema) {
+        String current = get();
+
+        return StringUtils.isNotBlank(current) && current.equals(schema);
     }
 
     public static <T> T withGlobalSchema(UnsafeSupplier<T> supplier) {

@@ -1,4 +1,6 @@
-import { useFlags } from '@flagsmith/flagsmith/react'
+import { useFlags, useFlagsmithLoading } from '@flagsmith/flagsmith/react'
+
+import { getFlagsmithEnvironmentId } from './flagsmith-env'
 
 /** Boolean feature name in Flagsmith (must exist in the project/environment). */
 export const SEARCH_EXCEL_EXPORT_FEATURE = 'search_excel_export' as const
@@ -30,4 +32,16 @@ export function useFeatureFlag(featureName: string): boolean {
   const flags = useFlags([featureName])
 
   return LOCAL_FEATURE_OVERRIDES.has(featureName) || flags[featureName].enabled
+}
+
+/**
+ * Whether flags may still turn on. Without an environment ID Flagsmith never
+ * starts and reports that it is loading forever, so that counts as loaded.
+ */
+export function useAreFeatureFlagsLoading(): boolean {
+  const loadingState = useFlagsmithLoading()
+
+  return (
+    Boolean(getFlagsmithEnvironmentId()) && loadingState?.isLoading === true
+  )
 }
