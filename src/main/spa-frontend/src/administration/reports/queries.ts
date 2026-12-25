@@ -87,6 +87,13 @@ export async function downloadReportFill(reportFill: ReportFill) {
     },
   )
 
+  // An expired session answers with the login page, successfully: do not save it as the PDF.
+  if (!pdf.type.startsWith('application/pdf')) {
+    throw new Error(
+      'o servidor não enviou um PDF. Sua sessão pode ter expirado: entre novamente e tente outra vez.',
+    )
+  }
+
   const url = URL.createObjectURL(pdf)
 
   try {
