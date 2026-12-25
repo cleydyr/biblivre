@@ -110,17 +110,15 @@ public class ReportService {
      * file outlives the rows that keep it off the public media download.
      */
     public void deleteReport(Long reportTemplateId) throws ReportException {
-        Report report = findInCurrentLibrary(reportTemplateId);
+        findInCurrentLibrary(reportTemplateId);
 
         // The records go first, in one transaction, so a failure leaves the template whole. Its
         // files are private by their names, so any left behind by a failure below stay private.
-        List<Integer> fillMediaIds = reportRepository.deleteById(reportTemplateId);
-
-        for (int fillMediaId : fillMediaIds) {
-            deleteMedia(fillMediaId);
+        // Only files shown to be this report's own are deleted: a legacy PDF may sit in another
+        // library, under an id that the current library uses for an unrelated file.
+        for (int mediaId : reportRepository.deleteById(reportTemplateId)) {
+            deleteMedia(mediaId);
         }
-
-        deleteMedia((int) report.getDigitalMediaId());
     }
 
     /** Finds a template uploaded in the library of the current request. */

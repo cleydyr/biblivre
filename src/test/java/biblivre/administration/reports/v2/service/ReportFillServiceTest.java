@@ -26,6 +26,7 @@ import java.io.ByteArrayInputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -529,6 +530,76 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                                         templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME),
                                 null)
                         .isEmpty());
+    }
+
+    @Test
+    void deletingALegacyReportDeletesOnlyFilesThatAreItsOwn() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        Report report = upload("SELECT 'a' AS valor");
+        Report other = upload("SELECT 'b' AS valor");
+        int templateMediaId = (int) report.getDigitalMediaId();
+        int crossLibraryId =
+                reportFillService.createReportFill(report.getId(), Map.of()).getDigitalMediaId();
+        int sharedId =
+                reportFillService.createReportFill(report.getId(), Map.of()).getDigitalMediaId();
+        int ownId =
+                reportFillService.createReportFill(report.getId(), Map.of()).getDigitalMediaId();
+
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            // Before reports were scoped to libraries, this PDF was generated from another
+            // library; here the id belongs to an unrelated cover.
+            statement.execute("DROP SCHEMA IF EXISTS legacy_other_library CASCADE");
+            statement.execute("CREATE SCHEMA legacy_other_library");
+            statement.execute(
+                    "CREATE TABLE legacy_other_library.digital_media"
+                            + " (id integer, name character varying)");
+            statement.executeUpdate(
+                    "INSERT INTO legacy_other_library.digital_media VALUES ("
+                            + crossLibraryId
+                            + ", 'report.pdf')");
+            statement.executeUpdate(
+                    "UPDATE single.digital_media SET name = 'capa.jpg' WHERE id = "
+                            + crossLibraryId);
+            // Another report's fill points at this id too.
+            statement.executeUpdate(
+                    "INSERT INTO global.report_fill (report_id, digital_media_id) VALUES ("
+                            + other.getId()
+                            + ", "
+                            + sharedId
+                            + ")");
+            statement.executeUpdate(
+                    "UPDATE single.digital_media SET name = 'report.pdf' WHERE id = " + ownId);
+        }
+
+        try {
+            reportService.deleteReport(report.getId());
+
+            assertTrue(digitalMediaDAO.find(crossLibraryId, "capa.jpg").isPresent());
+            assertTrue(
+                    digitalMediaDAO.find(sharedId, ReportMediaRegistry.FILL_FILE_NAME).isPresent());
+            assertTrue(digitalMediaDAO.find(ownId, ReportMediaRegistry.FILL_FILE_NAME).isEmpty());
+            assertTrue(
+                    digitalMediaDAO
+                            .find(templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME)
+                            .isEmpty());
+
+            // The other library's PDF stays private without the deleted fill record.
+            try (Connection connection = dataSource.getConnection();
+                    Statement statement = connection.createStatement();
+                    ResultSet rs =
+                            statement.executeQuery(
+                                    "SELECT name FROM legacy_other_library.digital_media")) {
+                assertTrue(rs.next());
+                assertEquals(ReportMediaRegistry.FILL_FILE_NAME, rs.getString(1));
+            }
+        } finally {
+            try (Connection connection = dataSource.getConnection();
+                    Statement statement = connection.createStatement()) {
+                statement.execute("DROP SCHEMA legacy_other_library CASCADE");
+            }
+        }
     }
 
     @Test

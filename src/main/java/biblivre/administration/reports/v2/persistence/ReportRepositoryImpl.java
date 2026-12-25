@@ -11,6 +11,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -193,30 +194,74 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
         }
     }
 
+    /** Schemas holding media: every library, including any removed whose schema remains. */
+    private static final String MEDIA_SCHEMAS =
+            "SELECT n.nspname FROM pg_namespace n JOIN pg_class c ON c.relnamespace = n.oid"
+                    + " WHERE c.relname = 'digital_media' AND c.relkind = 'r'";
+
     /**
-     * Renames the current library's report media stored under the names they had before the
-     * reserved ones, so they stay private once the records that kept them private are deleted,
-     * until the media themselves are.
+     * Renames the report media stored under the names they had before the reserved ones, in every
+     * library, so they stay private once the records that kept them private are deleted. Before
+     * reports were scoped to libraries, a report could be filled from any library, so its PDFs may
+     * sit in another one.
      */
     private static void reserveLegacyMediaNames(
             Connection connection, long templateMediaId, List<Integer> fillMediaIds)
             throws Exception {
+        List<String> schemas = new ArrayList<>();
+
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery(MEDIA_SCHEMAS)) {
+            while (rs.next()) {
+                schemas.add(rs.getString(1));
+            }
+        }
+
+        Integer[] fillIds = fillMediaIds.toArray(Integer[]::new);
+
+        for (String schema : schemas) {
+            String table = "\"" + schema.replace("\"", "\"\"") + "\".digital_media";
+
+            try (PreparedStatement pst =
+                    connection.prepareStatement(
+                            "UPDATE "
+                                    + table
+                                    + " SET name = CASE name WHEN ? THEN ? ELSE ? END"
+                                    + " WHERE (name = ? AND id = ?)"
+                                    + " OR (name = ? AND id = ANY (?))")) {
+                pst.setString(1, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
+                pst.setString(2, ReportMediaRegistry.TEMPLATE_FILE_NAME);
+                pst.setString(3, ReportMediaRegistry.FILL_FILE_NAME);
+                pst.setString(4, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
+                pst.setInt(5, (int) templateMediaId);
+                pst.setString(6, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
+                pst.setArray(7, connection.createArrayOf("integer", fillIds));
+                pst.executeUpdate();
+            }
+        }
+    }
+
+    /**
+     * Whether the current library has a file with this id under the reserved name, and no record
+     * other than the report being deleted points at the id.
+     */
+    private static boolean isOwnMedia(
+            Connection connection, int mediaId, String reservedName, String otherRecords, long id)
+            throws Exception {
         try (PreparedStatement pst =
                 connection.prepareStatement(
-                        "UPDATE digital_media SET name = ? WHERE id = ? AND name = ?")) {
-            pst.setString(1, ReportMediaRegistry.TEMPLATE_FILE_NAME);
-            pst.setInt(2, (int) templateMediaId);
-            pst.setString(3, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
-            pst.addBatch();
+                        "SELECT EXISTS (SELECT 1 FROM digital_media WHERE id = ? AND name = ?)"
+                                + " AND NOT EXISTS ("
+                                + otherRecords
+                                + ")")) {
+            pst.setInt(1, mediaId);
+            pst.setString(2, reservedName);
+            pst.setInt(3, mediaId);
+            pst.setLong(4, id);
 
-            for (int fillMediaId : fillMediaIds) {
-                pst.setString(1, ReportMediaRegistry.FILL_FILE_NAME);
-                pst.setInt(2, fillMediaId);
-                pst.setString(3, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
-                pst.addBatch();
+            try (ResultSet rs = pst.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
             }
-
-            pst.executeBatch();
         }
     }
 
@@ -260,6 +305,29 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
 
                     reserveLegacyMediaNames(connection, templateMediaId, fillMediaIds);
 
+                    List<Integer> ownMediaIds = new ArrayList<>();
+
+                    for (int fillMediaId : new LinkedHashSet<>(fillMediaIds)) {
+                        if (isOwnMedia(
+                                connection,
+                                fillMediaId,
+                                ReportMediaRegistry.FILL_FILE_NAME,
+                                "SELECT 1 FROM global.report_fill"
+                                        + " WHERE digital_media_id = ? AND report_id <> ?",
+                                id)) {
+                            ownMediaIds.add(fillMediaId);
+                        }
+                    }
+
+                    if (isOwnMedia(
+                            connection,
+                            (int) templateMediaId,
+                            ReportMediaRegistry.TEMPLATE_FILE_NAME,
+                            "SELECT 1 FROM global.report WHERE digital_media_id = ? AND id <> ?",
+                            id)) {
+                        ownMediaIds.add((int) templateMediaId);
+                    }
+
                     deleteFillParametersByReportId(connection, id);
                     deleteFillsByReportId(connection, id);
                     deleteParametersByReportId(connection, id);
@@ -269,7 +337,7 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                         pst.executeUpdate();
                     }
 
-                    return fillMediaIds;
+                    return ownMediaIds;
                 });
     }
 
