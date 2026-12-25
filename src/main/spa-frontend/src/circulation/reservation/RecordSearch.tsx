@@ -56,6 +56,10 @@ const RecordSearch: FC<Props> = ({ recordSearch, ...reserveProps }) => {
   return (
     <EuiPanel hasBorder>
       <EuiForm
+        aria-label={formatMessage({
+          defaultMessage: 'Pesquisar Registro Bibliográfico',
+          id: 'circulation.reservation.record.title',
+        })}
         component='form'
         role='search'
         onSubmit={(event) => {

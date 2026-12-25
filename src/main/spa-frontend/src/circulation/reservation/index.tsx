@@ -1,6 +1,6 @@
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiTitle } from '@elastic/eui'
 import { useState } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useReaderReservations } from '../../api-helpers/reservation/hooks'
 import { useUserType } from '../../api-helpers/user-type/hooks'
@@ -19,6 +19,7 @@ import type { ReservationReader } from '../../api-helpers/reservation/response-t
 
 /** Reservations desk (legacy `circulation/reservation.jsp`). */
 const CirculationReservationPage = () => {
+  const { formatMessage } = useIntl()
   const [selectedReader, setSelectedReader] =
     useState<ReservationReader | null>(null)
   const [hasClearedReader, setHasClearedReader] = useState(false)
@@ -33,12 +34,10 @@ const CirculationReservationPage = () => {
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Reservas'
-          id='circulation.reservation.page.header'
-        />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Reservas',
+        id: 'circulation.reservation.page.header',
+      })}
     >
       <ReservationInstructions audience='staff' />
       <EuiSpacer size='l' />

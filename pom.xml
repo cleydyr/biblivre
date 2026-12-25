@@ -36,10 +36,10 @@
 		<debug>false</debug>
 		<dockerfile.version>1.4.13</dockerfile.version>
 		<docker.image.prefix>cleydyr</docker.image.prefix>
-		<aws.java.sdk.version>2.60.4</aws.java.sdk.version>
+		<aws.java.sdk.version>2.61.1</aws.java.sdk.version>
 		<spotless.version>3.12.0</spotless.version>
 		<webapp.dir>${basedir}/src/main/webapp</webapp.dir>
-		<error-prone.version>2.53.0</error-prone.version>
+		<error-prone.version>2.54.0</error-prone.version>
 		<maven.compiler.release>25</maven.compiler.release>
 		<openpdf.version>2.4.1</openpdf.version>
 		<!-- CVE-2026-135284: Spring Boot 4.2.1 manages kotlin 2.4.21 (kotlin-stdlib arrives via
@@ -166,7 +166,7 @@
 		<dependency>
 			<groupId>org.json</groupId>
 			<artifactId>json</artifactId>
-			<version>20260814</version>
+			<version>20261213</version>
 		</dependency>
 		<dependency>
 			<groupId>software.amazon.awssdk</groupId>
@@ -487,7 +487,7 @@
 				<!-- Writes git.properties (GitProperties); the commit tells deploys of one version apart -->
 				<groupId>io.github.git-commit-id</groupId>
 				<artifactId>git-commit-id-maven-plugin</artifactId>
-				<version>10.1.0</version>
+				<version>10.1.1</version>
 				<executions>
 					<execution>
 						<goals>
@@ -865,7 +865,7 @@
 					<plugin>
 						<groupId>org.owasp</groupId>
 						<artifactId>dependency-check-maven</artifactId>
-						<version>13.0.0</version>
+						<version>13.1.0</version>
 					</plugin>
 					<plugin>
 						<artifactId>maven-failsafe-plugin</artifactId>
@@ -951,7 +951,7 @@
 					<plugin>
 						<groupId>org.owasp</groupId>
 						<artifactId>dependency-check-maven</artifactId>
-						<version>13.0.0</version>
+						<version>13.1.0</version>
 					</plugin>
 					<plugin>
 						<artifactId>maven-failsafe-plugin</artifactId>

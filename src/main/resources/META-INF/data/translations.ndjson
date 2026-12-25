@@ -6360,3 +6360,9 @@
 {"language":"es","key":"circulation.user_field.fines","text":"Multas","user_created":false}
 {"language":"pt-BR","key":"circulation.user_field.fines","text":"Multas","user_created":false}
 {"language":"en-US","key":"circulation.user_field.fines","text":"Fines","user_created":false}
+{"language":"pt-BR","key":"login.error.default_password","text":"A nova senha não pode ser a senha padrão","user_created":false}
+{"language":"es","key":"login.error.default_password","text":"La nueva contraseña no puede ser la contraseña estándar","user_created":false}
+{"language":"en-US","key":"login.error.default_password","text":"The new password can't be the default password","user_created":false}
+{"language":"pt-BR","key":"login.password.change_required","text":"Você está usando a senha padrão. Escolha uma nova senha para continuar","user_created":false}
+{"language":"es","key":"login.password.change_required","text":"Usted está usando la contraseña estándar. Elija una nueva contraseña para continuar","user_created":false}
+{"language":"en-US","key":"login.password.change_required","text":"You are using the default password. Choose a new password to continue","user_created":false}

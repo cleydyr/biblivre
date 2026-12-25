@@ -7,7 +7,7 @@ import {
   EuiTitle,
 } from '@elastic/eui'
 import { Fragment } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useOwnReservations } from '../../api-helpers/reservation/hooks'
 import { useUserType } from '../../api-helpers/user-type/hooks'
@@ -27,16 +27,15 @@ import type { ReservationReader } from '../../api-helpers/reservation/response-t
 
 /** A reader's own reservations (legacy `circulation/user_reservation.jsp`). */
 const UserReservationPage = () => {
+  const { formatMessage } = useIntl()
   const { data: reader, isPending } = useOwnReservations()
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Reservas do Leitor'
-          id='circulation.user_reservation.page.header'
-        />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Reservas do Leitor',
+        id: 'circulation.user_reservation.page.header',
+      })}
     >
       <OwnReservations isPending={isPending} reader={reader} />
     </PageTemplate>

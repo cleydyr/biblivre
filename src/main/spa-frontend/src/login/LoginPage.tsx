@@ -9,7 +9,7 @@ import {
   EuiSpacer,
 } from '@elastic/eui'
 import { Fragment, useState } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { useNavigate } from 'react-router-dom'
 
 import { useLegacyLogin } from '../api-helpers/login/hooks'
@@ -18,6 +18,7 @@ import PageTemplate from '../components/PageTemplate'
 import type { FormEvent } from 'react'
 
 const LoginPage = () => {
+  const { formatMessage } = useIntl()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -35,9 +36,10 @@ const LoginPage = () => {
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage defaultMessage='Entrar' id='app.login.pageTitle' />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Entrar',
+        id: 'app.login.pageTitle',
+      })}
     >
       <EuiPanel hasBorder paddingSize='l'>
         {isError ? (

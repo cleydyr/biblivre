@@ -69,6 +69,10 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
   return (
     <EuiPanel hasBorder>
       <EuiForm
+        aria-label={formatMessage({
+          defaultMessage: 'Pesquisar Leitor',
+          id: 'circulation.reservation.reader.search_label',
+        })}
         component='form'
         role='search'
         onSubmit={(event) => {

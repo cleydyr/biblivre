@@ -10,6 +10,8 @@ public interface LoginDAO {
 
     boolean update(LoginDTO login);
 
+    boolean updateEmployee(LoginDTO login);
+
     LoginDTO getByLogin(String loginName);
 
     boolean delete(UserDTO userDTO);

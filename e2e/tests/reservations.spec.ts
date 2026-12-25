@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
 import { login, loginAs, navigateToCirculationPage } from './helpers/auth'
+import { expectNoAxeViolations } from './helpers/axe'
 import {
   createReader,
   createReaderLogin,
@@ -96,6 +97,7 @@ test.describe('Reservations', () => {
     await navigateToCirculationPage(readerPage, 'Reservas do Leitor')
 
     await reserve(readerPage, title)
+    await expectNoAxeViolations(readerPage)
     await cancelReservation(readerPage, title)
 
     await readerPage.reload()
