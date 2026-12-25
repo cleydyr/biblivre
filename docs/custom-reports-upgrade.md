@@ -25,6 +25,9 @@ Custom report templates are now tied to their library and checked more strictly.
   as `biblivre-report-template.jrxml` and `biblivre-report-fill.pdf`. A file uploaded
   under one of these names, before or after the upgrade, is stored as
   `upload-biblivre-report-…` instead, so it is never taken for a report's file.
+- **Reports generated before the upgrade must be generated again.** Their PDFs are
+  kept private but no longer offered for download, because before this version a PDF
+  could be stored in another library and its file cannot be told apart for sure.
 - **Error messages are generic.** When a report fails, the user sees a fixed message;
   the database's own message is written to the server log.
 

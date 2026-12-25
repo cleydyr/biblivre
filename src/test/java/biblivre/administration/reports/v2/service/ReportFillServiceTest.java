@@ -539,28 +539,42 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
-    void aPdfRenamedByTheUpgradeIsStillServedByTheReportApi() throws Exception {
+    void onlyPdfsWhoseLibraryIsKnownAreServed() throws Exception {
         SchemaThreadLocal.setSchema("single");
 
         Report report = upload("SELECT 'a' AS valor");
-        ReportFill fill = reportFillService.createReportFill(report.getId(), Map.of());
+        ReportFill renamed = reportFillService.createReportFill(report.getId(), Map.of());
+        ReportFill shared = reportFillService.createReportFill(report.getId(), Map.of());
+        ReportFill current = reportFillService.createReportFill(report.getId(), Map.of());
 
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
+            // Renamed by the upgrade: generated before this version, maybe in another library.
             statement.executeUpdate(
                     "UPDATE single.digital_media SET name = '"
                             + ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME
                             + "' WHERE id = "
-                            + fill.getDigitalMediaId());
+                            + renamed.getDigitalMediaId());
+            // A fill generated before this version in another library, whose PDF has the id of
+            // this one's there.
+            statement.executeUpdate(
+                    "INSERT INTO global.report_fill (report_id, digital_media_id) VALUES ("
+                            + report.getId()
+                            + ", "
+                            + shared.getDigitalMediaId()
+                            + ")");
         }
 
-        byte[] pdf = reportFillService.getReportFillPdf(fill.getId()).orElseThrow();
-
-        assertEquals("%PDF", new String(pdf, 0, 4, StandardCharsets.US_ASCII));
+        assertTrue(reportFillService.getReportFillPdf(renamed.getId()).isEmpty());
+        assertTrue(reportFillService.getReportFillPdf(shared.getId()).isEmpty());
         assertTrue(
                 reportMediaRegistry.isRestricted(
-                        fill.getDigitalMediaId(),
+                        renamed.getDigitalMediaId(),
                         ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME));
+
+        byte[] pdf = reportFillService.getReportFillPdf(current.getId()).orElseThrow();
+
+        assertEquals("%PDF", new String(pdf, 0, 4, StandardCharsets.US_ASCII));
     }
 
     @Test

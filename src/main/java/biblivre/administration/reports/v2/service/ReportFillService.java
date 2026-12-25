@@ -140,7 +140,12 @@ public class ReportFillService {
     /**
      * Reads the PDF of a fill from the current library.
      *
-     * @return empty if the fill does not exist, belongs to another library or has no PDF
+     * <p>Only a PDF stored by this version is served: it is in the report's library, under the name
+     * that only reports are stored with. A PDF stored before may be in another library, so its id
+     * may name another file here; such PDFs stay private and the report is generated again.
+     *
+     * @return empty if the fill does not exist, belongs to another library, has no PDF, or shares
+     *     its media id with another fill
      */
     public Optional<byte[]> getReportFillPdf(long reportFillId) throws ReportException {
         Optional<ReportFill> fill =
@@ -151,11 +156,13 @@ public class ReportFillService {
                                         SchemaThreadLocal.isCurrentSchema(
                                                 found.getReport().getSchema()));
 
-        if (fill.isEmpty()) {
+        if (fill.isEmpty() || reportFillRepository.sharesMediaId(fill.get())) {
             return Optional.empty();
         }
 
-        try (BiblivreFile file = loadPdf(fill.get().getDigitalMediaId())) {
+        try (BiblivreFile file =
+                digitalMediaDAO.load(
+                        fill.get().getDigitalMediaId(), ReportMediaRegistry.FILL_FILE_NAME)) {
             if (file == null) {
                 return Optional.empty();
             }
@@ -173,22 +180,6 @@ public class ReportFillService {
      * Loads a generated PDF, stored under its current name, under the name it had before, or under
      * the reserved name the upgrade gave that one.
      */
-    private BiblivreFile loadPdf(int digitalMediaId) {
-        for (String name :
-                List.of(
-                        ReportMediaRegistry.FILL_FILE_NAME,
-                        ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME,
-                        ReportMediaRegistry.LEGACY_FILL_FILE_NAME)) {
-            BiblivreFile file = digitalMediaDAO.load(digitalMediaId, name);
-
-            if (file != null) {
-                return file;
-            }
-        }
-
-        return null;
-    }
-
     /**
      * Fills the report inside a read-only transaction that is always rolled back, so neither the
      * query nor anything it calls can change data, and session settings it makes ({@code SET},

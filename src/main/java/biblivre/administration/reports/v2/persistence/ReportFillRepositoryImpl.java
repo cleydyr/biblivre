@@ -59,6 +59,29 @@ public class ReportFillRepositoryImpl extends AbstractDAO implements ReportFillR
         }
     }
 
+    @Override
+    public boolean sharesMediaId(ReportFill reportFill) {
+        try (Connection connection = datasource.getConnection();
+                PreparedStatement pst =
+                        connection.prepareStatement(
+                                """
+                                SELECT EXISTS (
+                                    SELECT 1 FROM global.report_fill
+                                    WHERE digital_media_id = ? AND id <> ?)
+                                """)) {
+            pst.setInt(1, reportFill.getDigitalMediaId());
+            pst.setLong(2, reportFill.getId());
+
+            try (ResultSet rs = pst.executeQuery()) {
+                rs.next();
+
+                return rs.getBoolean(1);
+            }
+        } catch (Exception e) {
+            throw new DAOException(e);
+        }
+    }
+
     private static void insertFill(Connection connection, ReportFill reportFill) throws Exception {
         try (PreparedStatement pst =
                 connection.prepareStatement(

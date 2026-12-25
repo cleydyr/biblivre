@@ -11,4 +11,11 @@ public interface ReportFillRepository {
      * are not loaded).
      */
     Optional<ReportFill> findById(long id);
+
+    /**
+     * Whether another fill, of any report, points at the same media id. Before reports were scoped
+     * to libraries, a PDF could be stored in a library other than its report's, so such an id may
+     * name a file of another report.
+     */
+    boolean sharesMediaId(ReportFill reportFill);
 }
