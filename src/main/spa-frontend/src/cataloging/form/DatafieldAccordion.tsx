@@ -14,6 +14,8 @@ import {
 import { Fragment, memo, useContext } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
+import { useLegacyTranslator } from '../../legacy_translations/context'
+
 import DatafieldOccurrenceEditor from './DatafieldOccurrenceEditor'
 import { datafieldLabel } from './labels'
 import { hasValues } from './model'
@@ -40,8 +42,13 @@ const DatafieldAccordion: FC<Props> = ({
   dispatch,
 }) => {
   const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
   const tag = field.datafield
-  const label = datafieldLabel(tag, useContext(MarcRecordTypeContext))
+  const label = datafieldLabel(
+    translator,
+    tag,
+    useContext(MarcRecordTypeContext),
+  )
   const filledCount = occurrences.filter(hasValues).length
 
   const removeOccurrenceLabel = (index: number) =>

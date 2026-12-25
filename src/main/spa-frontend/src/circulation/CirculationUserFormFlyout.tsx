@@ -14,7 +14,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 import {
   useAddressLookupEnabled,
@@ -25,7 +25,7 @@ import { useUserFields } from '../api-helpers/user-fields/hooks'
 import { useUserTypes } from '../api-helpers/user-type/hooks'
 import LoadingState from '../components/LoadingState'
 import { ResponseError } from '../generated-sources'
-import { getLegacyTranslation } from '../legacy_translations/lib'
+import { useLegacyTranslator } from '../legacy_translations/context'
 import { useToasts } from '../toasts/useToasts'
 
 import {
@@ -67,6 +67,8 @@ const CirculationUserFormFlyout: FC<Props> = ({
   onSaved,
 }) => {
   const flyoutTitleId = useGeneratedHtmlId()
+  const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
   const { showToast } = useToasts()
 
   const { data: userFields = [], isLoading: isFieldsLoading } = useUserFields()
@@ -161,7 +163,7 @@ const CirculationUserFormFlyout: FC<Props> = ({
     if (result.incomplete) {
       showToast({
         id: `circulation-user-address-incomplete-${Date.now()}`,
-        title: getLegacyTranslation(
+        title: translator.getLegacyTranslation(
           'circulation.user.address_lookup.incomplete',
         ),
         color: 'warning',
@@ -176,7 +178,7 @@ const CirculationUserFormFlyout: FC<Props> = ({
     if (!isValidBrazilianCep(cep)) {
       showToast({
         id: `circulation-user-address-invalid-${Date.now()}`,
-        title: getLegacyTranslation(
+        title: translator.getLegacyTranslation(
           'circulation.user.address_lookup.invalid_cep',
         ),
         color: 'warning',
@@ -197,17 +199,17 @@ const CirculationUserFormFlyout: FC<Props> = ({
         applyLookupResult(result)
       },
       onError: (error) => {
-        let title = getLegacyTranslation(
+        let title = translator.getLegacyTranslation(
           'circulation.user.address_lookup.error',
         )
 
         if (error instanceof ResponseError) {
           if (error.response.status === 404) {
-            title = getLegacyTranslation(
+            title = translator.getLegacyTranslation(
               'circulation.user.address_lookup.not_found',
             )
           } else if (error.response.status === 400) {
-            title = getLegacyTranslation(
+            title = translator.getLegacyTranslation(
               'circulation.user.address_lookup.invalid_cep',
             )
           }
@@ -236,7 +238,10 @@ const CirculationUserFormFlyout: FC<Props> = ({
     if (!isAcceptedPhotoType(file)) {
       showToast({
         id: `circulation-user-photo-error-${Date.now()}`,
-        title: 'Extensão de foto inválida',
+        title: formatMessage({
+          defaultMessage: 'Extensão de foto inválida',
+          id: 'circulation.user.photo.invalid_type',
+        }),
         color: 'warning',
         iconType: 'warning',
       })
@@ -267,7 +272,12 @@ const CirculationUserFormFlyout: FC<Props> = ({
       )
     }
 
-    return <FormattedMessage defaultMessage='Editar usuário' id='common.edit' />
+    return (
+      <FormattedMessage
+        defaultMessage='Editar usuário'
+        id='circulation.user.form.title.edit'
+      />
+    )
   }, [mode])
 
   return (
@@ -396,7 +406,7 @@ const CirculationUserFormFlyout: FC<Props> = ({
           confirmButtonText={
             <FormattedMessage defaultMessage='Sim' id='common.yes' />
           }
-          title={getLegacyTranslation(
+          title={translator.getLegacyTranslation(
             'circulation.user.address_lookup.confirm_overwrite_title',
           )}
           titleProps={{ id: overwriteConfirmTitleId }}
@@ -407,7 +417,7 @@ const CirculationUserFormFlyout: FC<Props> = ({
           }}
         >
           <p>
-            {getLegacyTranslation(
+            {translator.getLegacyTranslation(
               'circulation.user.address_lookup.confirm_overwrite_message',
             )}
           </p>

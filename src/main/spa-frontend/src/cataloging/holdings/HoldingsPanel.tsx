@@ -19,6 +19,7 @@ import {
   useHoldings,
 } from '../../api-helpers/holding/hooks'
 import LoadingState from '../../components/LoadingState'
+import { useLegacyTranslator } from '../../legacy_translations/context'
 import { useToasts } from '../../toasts/useToasts'
 
 import AutomaticHoldingsModal from './AutomaticHoldingsModal'
@@ -47,6 +48,7 @@ type Props = {
 /** The holdings (copies) of a bibliographic record. */
 const HoldingsPanel: FC<Props> = ({ record, database, onEdit }) => {
   const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
   const { showToast } = useToasts()
   const holdings = useHoldings(record.id)
   const deleteHolding = useDeleteHoldingMutation()
@@ -151,10 +153,10 @@ const HoldingsPanel: FC<Props> = ({ record, database, onEdit }) => {
     },
     {
       field: 'availability',
-      name: availabilityLabel(),
+      name: availabilityLabel(translator),
       render: (availability: Holding['availability']) => (
         <EuiBadge color={availability === 'available' ? 'success' : 'default'}>
-          {availabilityLabel(availability)}
+          {availabilityLabel(translator, availability)}
         </EuiBadge>
       ),
     },

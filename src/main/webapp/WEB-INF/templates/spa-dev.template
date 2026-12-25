@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" translate="no">
+<html lang="[[${language} ?: 'pt-BR']]" translate="no">
 <head>
 	<meta charset="UTF-8" />
 	<meta name="google" content="notranslate" />

@@ -3,11 +3,6 @@ import { useIntl } from 'react-intl'
 
 import { INDICATORS } from '../api-helpers/search/constants'
 import { isDigit } from '../api-helpers/search/lib'
-import {
-  getLegacyIndicatorTranslation,
-  getLegacyIndicatorValueTranslation,
-  getLegacySubfieldTranslation,
-} from '../legacy_translations/lib'
 
 import type { Optional } from 'utility-types'
 
@@ -18,6 +13,7 @@ import type {
   MarcSubfield,
   OpenResult,
 } from '../api-helpers/search/response-types'
+import type { LegacyTranslator } from '../legacy_translations/lib'
 
 type EuiDescriptionListItem = {
   title: string
@@ -96,6 +92,7 @@ function isValidEuiDescriptionListItem(
 }
 
 export function getIndicatorListItems(
+  translator: LegacyTranslator,
   datafieldValue: MarcDatafieldValue,
   datafield: MarcDatafield,
 ) {
@@ -103,11 +100,11 @@ export function getIndicatorListItems(
     return {
       title: (
         <EuiFlexGroup gutterSize='xs'>
-          {getLegacyIndicatorTranslation(datafield, indicator)}{' '}
+          {translator.getLegacyIndicatorTranslation(datafield, indicator)}{' '}
           <EuiTextColor color='subdued'>(#{indicator})</EuiTextColor>
         </EuiFlexGroup>
       ),
-      description: getLegacyIndicatorValueTranslation(
+      description: translator.getLegacyIndicatorValueTranslation(
         datafield,
         indicator,
         getIndicatorValue(datafieldValue, indicator),
@@ -136,6 +133,7 @@ function getIndicatorValue(
 }
 
 export function getSubfieldListItems(
+  translator: LegacyTranslator,
   datafieldValue: MarcDatafieldValue,
   datafield: MarcDatafield,
 ) {
@@ -144,7 +142,10 @@ export function getSubfieldListItems(
     .map(([key, value]) => ({
       title: (
         <EuiFlexGroup gutterSize='xs'>
-          {getLegacySubfieldTranslation(datafield, key as MarcSubfield)}{' '}
+          {translator.getLegacySubfieldTranslation(
+            datafield,
+            key as MarcSubfield,
+          )}{' '}
           <EuiTextColor color='subdued'>(${key})</EuiTextColor>
         </EuiFlexGroup>
       ),

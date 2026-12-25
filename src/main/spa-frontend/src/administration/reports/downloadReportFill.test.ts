@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { downloadReportFill } from './queries'
+import { downloadReportFill, NotAPdfError } from './queries'
 
 import type { ReportFill } from '../../generated-sources'
 
@@ -32,7 +32,7 @@ describe('downloadReportFill', () => {
     const createObjectURL = vi.fn()
     vi.stubGlobal('URL', { ...URL, createObjectURL })
 
-    await expect(downloadReportFill(fill)).rejects.toThrow('PDF')
+    await expect(downloadReportFill(fill)).rejects.toThrow(NotAPdfError)
     expect(createObjectURL).not.toHaveBeenCalled()
   })
 

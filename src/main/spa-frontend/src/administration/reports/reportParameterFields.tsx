@@ -7,9 +7,12 @@ import {
   EuiFormRow,
 } from '@elastic/eui'
 import moment from 'moment'
+import { useIntl } from 'react-intl'
 
 import { DAY_FIRST_DATE_FORMAT } from '../../constants'
+import { useDatePickerLocale } from '../../i18n/useDatePickerLocale'
 
+import reportMessages from './messages'
 import {
   getParameterLabel,
   isSupportedParameterType,
@@ -30,6 +33,8 @@ export function ReportParameterField({
   value,
   onChange,
 }: ReportParameterFieldProps) {
+  const { formatMessage } = useIntl()
+  const datePickerLocale = useDatePickerLocale()
   const name = parameter.name ?? ''
   const type = parameter.type
   const label = getParameterLabel(parameter)
@@ -41,7 +46,14 @@ export function ReportParameterField({
         color='danger'
         iconType='warning'
         size='s'
-        title={`Parâmetro "${name}" usa um tipo não suportado (${type ?? 'desconhecido'})`}
+        title={formatMessage(
+          {
+            defaultMessage:
+              'Parâmetro "{name}" usa um tipo não suportado ({type})',
+            id: 'app.reports.parameter.unsupported',
+          },
+          { name, type: type ?? formatMessage(reportMessages.unknownType) },
+        )}
       />
     )
   }
@@ -78,7 +90,7 @@ export function ReportParameterField({
           <EuiDatePicker
             compressed
             dateFormat={DAY_FIRST_DATE_FORMAT}
-            locale='pt-br'
+            locale={datePickerLocale}
             selected={value ? moment(value, 'YYYY-MM-DD') : null}
             onChange={(date: Moment | null) => {
               onChange(name, date ? date.format('YYYY-MM-DD') : '')
@@ -93,7 +105,7 @@ export function ReportParameterField({
             compressed
             showTimeSelect
             dateFormat={DAY_FIRST_DATE_FORMAT}
-            locale='pt-br'
+            locale={datePickerLocale}
             selected={value ? moment(value) : null}
             onChange={(date: Moment | null) => {
               onChange(name, date ? date.format('YYYY-MM-DDTHH:mm:ss') : '')

@@ -20,7 +20,7 @@ const LoadingState = () => {
       <EuiLoadingLogo
         logo={() => (
           <EuiImage
-            alt='Logo Biblivre'
+            alt='Biblivre'
             size='s'
             src={colorMode === 'DARK' ? biblivreDark : biblivreLight}
           />

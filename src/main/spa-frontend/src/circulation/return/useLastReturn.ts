@@ -134,7 +134,7 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
     onFineChanged?.(fineUserId)
     setLastReturn((prev) => {
       const fine = prev?.holdingLendingBag.lendingFine
-      if (!prev || !fine || fine.id !== fineId) {
+      if (!prev || fine?.id !== fineId) {
         return prev
       }
       return {

@@ -2,14 +2,11 @@ import { EuiDescriptionList, EuiPanel } from '@elastic/eui'
 
 import { useUserFields } from '../api-helpers/user-fields/hooks'
 import LoadingState from '../components/LoadingState'
-import {
-  getLegacyTranslation,
-  getLegacyUserFieldTranslation,
-} from '../legacy_translations/lib'
+import { useLegacyTranslator } from '../legacy_translations/context'
 import { when } from '../lib/arrays'
 
 import { formatFieldValueForDisplay } from './circulationUserFormLogic'
-import { formatCirculationDateTime } from './lib'
+import { useCirculationDateFormat } from './lib'
 
 import type { FC } from 'react'
 
@@ -21,6 +18,8 @@ type Props = {
 }
 
 const CirculationUserFormTab: FC<Props> = ({ user }) => {
+  const translator = useLegacyTranslator()
+  const { formatCirculationDateTime } = useCirculationDateFormat()
   const { data: userFields = [], isLoading } = useUserFields()
 
   if (isLoading) {
@@ -31,14 +30,15 @@ const CirculationUserFormTab: FC<Props> = ({ user }) => {
 
   const listItems: EuiDescriptionListItem[] = [
     ...userFields.map((field) => ({
-      title: getLegacyUserFieldTranslation(field.key),
+      title: translator.getLegacyUserFieldTranslation(field.key),
       description: formatFieldValueForDisplay(
+        translator,
         field,
         userFieldValues[field.key],
       ),
     })),
     ...when(user.created).element((created) => ({
-      title: getLegacyTranslation('common.created'),
+      title: translator.getLegacyTranslation('common.created'),
       description: formatCirculationDateTime(created),
     })),
     ...when(
@@ -46,7 +46,7 @@ const CirculationUserFormTab: FC<Props> = ({ user }) => {
         ? user.modified
         : undefined,
     ).element((modified) => ({
-      title: getLegacyTranslation('common.modified'),
+      title: translator.getLegacyTranslation('common.modified'),
       description: formatCirculationDateTime(modified),
     })),
   ]

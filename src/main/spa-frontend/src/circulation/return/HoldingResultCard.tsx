@@ -7,7 +7,7 @@ import {
 } from '@elastic/eui'
 import { FormattedMessage } from 'react-intl'
 
-import { formatCirculationDateTime } from '../lib'
+import { useCirculationDateFormat } from '../lib'
 
 import HoldingLendingSummary from './HoldingLendingSummary'
 
@@ -26,6 +26,7 @@ const HoldingResultCard: FC<Props> = ({
   isBusy,
   onReturn,
 }) => {
+  const { formatCirculationDateTime } = useCirculationDateFormat()
   const { lending, user } = holdingLendingBag
 
   const openLending =

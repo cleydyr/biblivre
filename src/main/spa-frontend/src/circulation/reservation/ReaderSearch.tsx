@@ -19,10 +19,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { useReservationReaderSearchMutation } from '../../api-helpers/reservation/hooks'
 import { useUserSearchableFields } from '../../api-helpers/user-searchable-fields/hooks'
 import BarcodeScannerButton from '../../components/BarcodeScannerButton'
-import {
-  getLegacyTranslation,
-  getLegacyUserFieldTranslation,
-} from '../../legacy_translations/lib'
+import { useLegacyTranslator } from '../../legacy_translations/context'
 import { UserStatusBadge } from '../UserBadges'
 
 import type { EuiBasicTableColumn } from '@elastic/eui'
@@ -42,6 +39,7 @@ type Props = {
 
 const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
   const { formatMessage } = useIntl()
+  const translator = useLegacyTranslator()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [query, setQuery] = useState('')
   const [field, setField] = useState('')
@@ -126,11 +124,13 @@ const ReaderSearch: FC<Props> = ({ focusOnMount, onSelect }) => {
                 options={[
                   {
                     value: '',
-                    text: getLegacyTranslation('search.user.name_or_id'),
+                    text: translator.getLegacyTranslation(
+                      'search.user.name_or_id',
+                    ),
                   },
                   ...searchableFields.map(({ key }) => ({
                     value: key,
-                    text: getLegacyUserFieldTranslation(key),
+                    text: translator.getLegacyUserFieldTranslation(key),
                   })),
                 ]}
                 value={field}

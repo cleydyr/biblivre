@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { userFieldsFixture } from '../api-helpers/user-fields/fixtures'
+import { createLegacyTranslator } from '../legacy_translations/lib'
 
 import {
   buildSavePayload,
@@ -13,6 +14,8 @@ import {
 } from './circulationUserFormLogic'
 
 import type { User } from '../api-helpers/circulation/response-types'
+
+const translator = createLegacyTranslator()
 
 const sampleUser: User = {
   id: 42,
@@ -167,7 +170,7 @@ describe('circulationUserForm', () => {
 
   describe('getListFieldOptions', () => {
     it('builds list options from legacy translation keys', () => {
-      expect(getListFieldOptions('gender', 2)).toEqual([
+      expect(getListFieldOptions(translator, 'gender', 2)).toEqual([
         { value: '1', text: 'Masculino' },
         { value: '2', text: 'Feminino' },
       ])
@@ -176,17 +179,18 @@ describe('circulationUserForm', () => {
 
   describe('formatFieldValueForDisplay', () => {
     it('returns a dash for empty values', () => {
-      expect(formatFieldValueForDisplay(userFieldsFixture[0], undefined)).toBe(
-        '-',
-      )
+      expect(
+        formatFieldValueForDisplay(translator, userFieldsFixture[0], undefined),
+      ).toBe('-')
     })
 
     it('formats list, boolean, and date values', () => {
-      expect(formatFieldValueForDisplay(userFieldsFixture[1], '1')).toBe(
-        'Masculino',
-      )
+      expect(
+        formatFieldValueForDisplay(translator, userFieldsFixture[1], '1'),
+      ).toBe('Masculino')
       expect(
         formatFieldValueForDisplay(
+          translator,
           {
             ...userFieldsFixture[0],
             key: 'active',
@@ -197,6 +201,7 @@ describe('circulationUserForm', () => {
       ).toBe('Sim')
       expect(
         formatFieldValueForDisplay(
+          translator,
           userFieldsFixture.find((field) => field.key === 'birthday')!,
           '1990-05-10T00:00:00.000Z',
         ),

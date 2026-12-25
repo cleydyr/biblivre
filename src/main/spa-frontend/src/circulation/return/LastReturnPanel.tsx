@@ -14,7 +14,7 @@ import {
 import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
-import { formatFineAmount } from '../lib'
+import { useFineAmountFormat } from '../lib'
 
 import HoldingLendingSummary from './HoldingLendingSummary'
 import NextReservationNotice from './NextReservationNotice'
@@ -56,6 +56,7 @@ const LastReturnPanel: FC<Props> = ({
   onDismiss,
 }) => {
   const { formatMessage } = useIntl()
+  const formatFineAmount = useFineAmountFormat()
   const { holdingLendingBag, nextReservation } = lastReturn
   const fine = holdingLendingBag.lendingFine
   const unpaidFine = fine && !fine.payment

@@ -9,6 +9,7 @@ import moment from 'moment'
 import { FormattedMessage } from 'react-intl'
 
 import { DAY_FIRST_DATE_FORMAT } from '../../constants'
+import { useDatePickerLocale } from '../../i18n/useDatePickerLocale'
 
 import type { FC } from 'react'
 
@@ -27,6 +28,7 @@ const AdvancedBibliographicSearchDateFilters: FC<Props> = ({
   onModifiedFilterChanged,
   onCreatedFilterChanged,
 }) => {
+  const datePickerLocale = useDatePickerLocale()
   const today = moment()
 
   return (
@@ -46,7 +48,7 @@ const AdvancedBibliographicSearchDateFilters: FC<Props> = ({
               <EuiDatePicker
                 compressed
                 dateFormat={DAY_FIRST_DATE_FORMAT}
-                locale='pt-br'
+                locale={datePickerLocale}
                 maxDate={today}
                 selected={createdFilter.to}
                 onChange={(date) => {
@@ -61,7 +63,7 @@ const AdvancedBibliographicSearchDateFilters: FC<Props> = ({
               <EuiDatePicker
                 compressed
                 dateFormat={DAY_FIRST_DATE_FORMAT}
-                locale='pt-br'
+                locale={datePickerLocale}
                 maxDate={today}
                 selected={createdFilter.from}
                 onChange={(date) => {
@@ -89,7 +91,7 @@ const AdvancedBibliographicSearchDateFilters: FC<Props> = ({
             endDateControl={
               <EuiDatePicker
                 dateFormat={DAY_FIRST_DATE_FORMAT}
-                locale='pt-br'
+                locale={datePickerLocale}
                 maxDate={today}
                 selected={modifiedFilter.to}
                 onChange={(date) => {
@@ -104,7 +106,7 @@ const AdvancedBibliographicSearchDateFilters: FC<Props> = ({
               <EuiDatePicker
                 compressed
                 dateFormat={DAY_FIRST_DATE_FORMAT}
-                locale='pt-br'
+                locale={datePickerLocale}
                 maxDate={today}
                 selected={modifiedFilter.from}
                 onChange={(date) => {
