@@ -4,7 +4,6 @@ import biblivre.administration.indexing.IndexingGroupBO;
 import biblivre.cataloging.RecordBO;
 import biblivre.cataloging.RecordDTO;
 import biblivre.cataloging.TabFieldsBO;
-import biblivre.cataloging.enums.RecordDatabase;
 import biblivre.cataloging.holding.HoldingBO;
 import biblivre.cataloging.search.SearchDAO;
 import biblivre.cataloging.search.SearchDTO;
@@ -63,9 +62,7 @@ public abstract class PaginableRecordBO extends RecordBO {
             AuthorizationPoints authorizationPoints,
             int sort,
             int indexingGroup) {
-        if (searchQuery.getDatabase() == RecordDatabase.PRIVATE) {
-            authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);
-        }
+        authorizeReading(searchQuery.getDatabase(), authorizationPoints);
 
         SearchDTO search = new SearchDTO(getRecordType());
 
@@ -87,10 +84,7 @@ public abstract class PaginableRecordBO extends RecordBO {
     }
 
     public void paginateSearch(SearchDTO search, AuthorizationPoints authorizationPoints) {
-        if (search.getQuery().getDatabase() == RecordDatabase.PRIVATE) {
-            this.authorize(
-                    "cataloging.bibliographic", "private_database_access", authorizationPoints);
-        }
+        authorizeReading(search.getQuery().getDatabase(), authorizationPoints);
 
         paginateSearch(search);
     }

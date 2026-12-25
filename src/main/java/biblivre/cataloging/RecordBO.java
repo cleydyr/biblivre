@@ -125,11 +125,12 @@ public abstract class RecordBO extends AbstractBO {
     }
 
     public DiskFile createExportFile(Set<Integer> ids, AuthorizationPoints authorizationPoints) {
-        if (listContainsPrivateRecord(ids)) {
-            authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);
-        }
-
         Map<Integer, RecordDTO> records = this.map(ids);
+
+        records.values().stream()
+                .map(RecordDTO::getRecordDatabase)
+                .distinct()
+                .forEach(database -> authorizeReading(database, authorizationPoints));
 
         try {
             File marcFile = File.createTempFile("biblivre", ".mrc");
@@ -247,6 +248,24 @@ public abstract class RecordBO extends AbstractBO {
 
     public abstract RecordType getRecordType();
 
+    /** Only the main and work databases may be read without a permission of their own. */
+    protected void authorizeReading(
+            RecordDatabase recordDatabase, AuthorizationPoints authorizationPoints) {
+        if (recordDatabase == RecordDatabase.PRIVATE) {
+            authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);
+        } else if (recordDatabase == RecordDatabase.TRASH) {
+            authorize(getAuthorizationModule(), "trash_database_access", authorizationPoints);
+        }
+    }
+
+    private String getAuthorizationModule() {
+        return switch (getRecordType()) {
+            case AUTHORITIES -> "cataloging.authorities";
+            case VOCABULARY -> "cataloging.vocabulary";
+            case BIBLIO, HOLDING -> "cataloging.bibliographic";
+        };
+    }
+
     public RecordDTO open(int id, AuthorizationPoints authorizationPoints) {
         RecordDTO dto = get(id);
 
@@ -254,9 +273,7 @@ public abstract class RecordBO extends AbstractBO {
             return null;
         }
 
-        if (dto.getRecordDatabase() == RecordDatabase.PRIVATE) {
-            authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);
-        }
+        authorizeReading(dto.getRecordDatabase(), authorizationPoints);
 
         populateDetails(dto, RecordBO.MARC_INFO | RecordBO.HOLDING_INFO | RecordBO.HOLDING_LIST);
         return dto;
@@ -310,9 +327,7 @@ public abstract class RecordBO extends AbstractBO {
     }
 
     public int count(SearchDTO searchDTO, AuthorizationPoints authorizationPoints) {
-        if (searchDTO.getQuery().getDatabase() == RecordDatabase.PRIVATE) {
-            authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);
-        }
+        authorizeReading(searchDTO.getQuery().getDatabase(), authorizationPoints);
 
         return count(searchDTO);
     }
