@@ -101,12 +101,10 @@ const CatalogingBibliographicPage = () => {
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Catalogação Bibliográfica'
-          id='cataloging.bibliographic.header'
-        />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Catalogação Bibliográfica',
+        id: 'cataloging.bibliographic.header',
+      })}
       rightSideItems={[
         <EuiButton
           key='new'

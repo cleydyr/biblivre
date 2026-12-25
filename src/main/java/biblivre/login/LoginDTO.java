@@ -34,6 +34,11 @@ public class LoginDTO extends AbstractDTO {
     private byte[] passwordSalt;
     private byte[] saltedPassword;
 
+    /** The salted password was derived from the SHA-1 of the password, not from the password. */
+    private boolean legacyPassword;
+
+    private boolean admin;
+
     private transient String name;
 
     public int getId() {
@@ -75,11 +80,31 @@ public class LoginDTO extends AbstractDTO {
         this.employee = employee;
     }
 
+    public boolean isLegacyPassword() {
+        return this.legacyPassword;
+    }
+
+    public void setLegacyPassword(boolean legacyPassword) {
+        this.legacyPassword = legacyPassword;
+    }
+
+    public boolean isAdmin() {
+        return this.admin;
+    }
+
+    public void setAdmin(boolean admin) {
+        this.admin = admin;
+    }
+
     @Override
     public JSONObject toJSONObject() {
         JSONObject json = super.toJSONObject();
 
         json.putOpt("employee", isEmployee());
+
+        // Credentials must never leave the server
+        json.remove("passwordSalt");
+        json.remove("saltedPassword");
 
         return json;
     }

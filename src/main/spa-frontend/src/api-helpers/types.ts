@@ -42,6 +42,8 @@ export type SchemasListResponse = SuccessfulResponse & {
 export type LoggedLoginSessionResponse = SuccessfulResponse & {
   logged: true
   username: string
+  /** The user still has the default password: the server refuses everything else. */
+  password_change_required: boolean
 }
 
 export type UnloggedLoginSessionResponse = SuccessfulResponse & {
@@ -51,10 +53,16 @@ export type UnloggedLoginSessionResponse = SuccessfulResponse & {
 export type LoginSessionResponse =
   LoggedLoginSessionResponse | UnloggedLoginSessionResponse
 
+export type LoginResponse = SuccessfulResponse & {
+  password_change_required: boolean
+}
+
 export type NonSuccessfulResponse = {
   success: false
   message_level: 'warning'
   message: string
+  /** One entry per invalid field: `{ [fieldName]: localizedMessage }`. */
+  errors?: Record<string, string>[]
 }
 
 export type SuccessfulPaginatedResponsePayload<T, U extends string = never> = {

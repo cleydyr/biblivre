@@ -3,7 +3,15 @@ import { FormattedMessage } from 'react-intl'
 
 const CirculationInstructionsAccordion = () => {
   return (
-    <EuiAccordion id='circulation-instructions'>
+    <EuiAccordion
+      buttonContent={
+        <FormattedMessage
+          defaultMessage='Como funciona o Cadastro de Usuários'
+          id='circulation.instructions.title'
+        />
+      }
+      id='circulation-instructions'
+    >
       <EuiText>
         <p>
           <FormattedMessage

@@ -1,6 +1,6 @@
 import { EuiFlexGroup, EuiPanel } from '@elastic/eui'
 import { useState } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { useIntl } from 'react-intl'
 
 import PageTemplate from '../../components/PageTemplate'
 import BibliographicSearchResults from '../BibliographicSearchResults'
@@ -16,6 +16,7 @@ import type {
 } from '../../api-helpers/search/types'
 
 const IntelligentBibliographicSearchPage = () => {
+  const { formatMessage } = useIntl()
   const [terms, setTerms] = useState<SearchQueryTerms | undefined>()
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState<EncodedQueryField | undefined>(undefined)
@@ -33,12 +34,10 @@ const IntelligentBibliographicSearchPage = () => {
 
   return (
     <PageTemplate
-      pageTitle={
-        <FormattedMessage
-          defaultMessage='Pesquisa Inteligente'
-          id='search.bibliographic.intelligent.header.1'
-        />
-      }
+      pageTitle={formatMessage({
+        defaultMessage: 'Pesquisa Inteligente',
+        id: 'search.bibliographic.intelligent.header.1',
+      })}
     >
       <EuiFlexGroup direction='column'>
         <IntelligentSearchInstructionsAccordion />
