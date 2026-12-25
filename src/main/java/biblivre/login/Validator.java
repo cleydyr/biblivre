@@ -66,6 +66,10 @@ public class Validator extends AbstractValidator {
             ex.addError("new_password", "login.error.same_password");
         }
 
+        if (LoginBO.isDefaultPassword(newPassword)) {
+            ex.addError("new_password", "login.error.default_password");
+        }
+
         if (ex.hasErrors()) {
             handler.setMessage(ex);
             return;

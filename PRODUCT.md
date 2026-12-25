@@ -55,4 +55,4 @@ The SPA is a new React interface, marked "Experimental", that gradually replaces
 
 Required: eMAG (Modelo de Acessibilidade em Governo Eletrônico) together with WCAG. eMAG applies to the Brazilian public libraries and agencies that use the system.
 
-- **Open decision:** which WCAG version and level to target (2.1 AA or 2.2 AA).
+- **WCAG target:** 2.2 AA. The Playwright tests check each SPA page against it with axe (`e2e/tests/accessibility.spec.ts`). axe finds only part of the possible problems, so keyboard and screen reader checks are still needed.

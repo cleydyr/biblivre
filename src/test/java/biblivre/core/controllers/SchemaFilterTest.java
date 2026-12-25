@@ -1,6 +1,7 @@
 package biblivre.core.controllers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -282,6 +283,76 @@ class SchemaFilterTest {
     }
 
     @Test
+    void answersNotFoundForAnUnknownLibraryWhenMultipleSchemasAreEnabled() throws Exception {
+        assertNotFound("/Biblivre6/ghost/");
+    }
+
+    @Test
+    void answersNotFoundForStackedLibrariesWhenTheFirstIsUnknown() throws Exception {
+        assertNotFound("/Biblivre6/ghost/mylibrary/");
+    }
+
+    @Test
+    void ignoresThePathWhenOnlyOneLibraryIsEnabled() throws Exception {
+        SchemaFilter filter = filterWithUnknownSchemas(false);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+        filter.doFilter(
+                requestAt("/Biblivre6/ghost/"),
+                response,
+                (req, res) -> {
+                    chainCalled.set(true);
+                    assertEquals(Constants.SINGLE_SCHEMA, SchemaThreadLocal.get());
+                });
+
+        assertTrue(chainCalled.get());
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+    }
+
+    @Test
+    void usesGlobalSchemaOnReservedPathsWhenMultipleSchemasAreEnabled() throws Exception {
+        for (String path : List.of("static/scripts/jquery.js", "api/v2/users", "spa/search")) {
+            SchemaFilter filter = filterWithUnknownSchemas(true);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+            filter.doFilter(
+                    requestAt("/Biblivre6/" + path),
+                    response,
+                    (req, res) -> {
+                        chainCalled.set(true);
+                        assertEquals(Constants.GLOBAL_SCHEMA, SchemaThreadLocal.get());
+                    });
+
+            assertTrue(chainCalled.get(), path);
+            assertEquals(HttpServletResponse.SC_OK, response.getStatus(), path);
+        }
+    }
+
+    @Test
+    void errorDispatchForAnUnknownLibraryRendersWithoutASchema() throws Exception {
+        SchemaFilter filter = filterWithUnknownSchemas(true);
+        MockHttpServletRequest request = requestAt("/Biblivre6/error");
+        request.setDispatcherType(DispatcherType.ERROR);
+        request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/Biblivre6/ghost/");
+        request.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, HttpServletResponse.SC_NOT_FOUND);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+        filter.doFilter(
+                request,
+                response,
+                (req, res) -> {
+                    chainCalled.set(true);
+                    assertNull(SchemaThreadLocal.get());
+                });
+
+        assertTrue(chainCalled.get());
+        assertFalse(response.isCommitted());
+    }
+
+    @Test
     void exposesMonitoringConfigWhenEnabled() throws Exception {
         SchemaFilter filter = boundFilter("temp", true);
         ClientMonitoringService monitoring = mock(ClientMonitoringService.class);
@@ -307,6 +378,18 @@ class SchemaFilterTest {
 
         assertEquals(Boolean.FALSE, request.getAttribute("clientMonitoringEnabled"));
         assertNull(request.getAttribute("monitoringConfigJson"));
+    }
+
+    private static void assertNotFound(String requestURI) throws Exception {
+        SchemaFilter filter = filterWithUnknownSchemas(true);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(requestAt(requestURI), response, chain);
+
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
+        verify(chain, never()).doFilter(any(), any());
+        assertNull(SchemaThreadLocal.get());
     }
 
     private static SchemaFilter boundFilter(String boundSchema, boolean loaded) {

@@ -132,11 +132,12 @@ public class Handler extends AbstractHandler {
         ldto.setLogin(login);
         ldto.setEmployee(employee);
 
-        byte[] passwordSalt = TextUtils.generatePasswordSalt();
+        boolean hasPassword = StringUtils.isNotBlank(password);
 
-        ldto.setPasswordSalt(passwordSalt);
+        if (hasPassword) {
+            byte[] passwordSalt = TextUtils.generatePasswordSalt();
 
-        if (StringUtils.isNotBlank(password)) {
+            ldto.setPasswordSalt(passwordSalt);
             ldto.setSaltedPassword(TextUtils.encodeSaltedPassword(password, passwordSalt));
         }
 
@@ -148,7 +149,7 @@ public class Handler extends AbstractHandler {
         } else {
             ldto.setId(udto.getLoginId());
             ldto.setModifiedBy(request.getLoggedUserId());
-            result = loginBO.update(ldto);
+            result = hasPassword ? loginBO.update(ldto) : loginBO.updateEmployee(ldto);
         }
 
         String[] permissions = request.getParameterValues("permissions[]");
@@ -161,7 +162,7 @@ public class Handler extends AbstractHandler {
             if (newLogin) {
                 this.setMessage(
                         ActionResult.SUCCESS, "administration.permission.success.create_login");
-            } else if (!password.isEmpty()) {
+            } else if (hasPassword) {
                 this.setMessage(
                         ActionResult.SUCCESS, "administration.permission.success.password_saved");
             } else {

@@ -1,43 +1,66 @@
 package biblivre.update.v6_0_0$9_0_17$alpha;
 
-import biblivre.administration.reports.v2.persistence.ReportMediaRegistry;
+import biblivre.core.utils.TextUtils;
 import biblivre.update.UpdateService;
 import biblivre.update.exception.UpdateException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import org.springframework.stereotype.Component;
 
 /**
- * Gives the library's report templates and generated PDFs stored under their old names the reserved
- * names, which keep them off the public media download with or without a report record.
- *
- * <p>Before report media were scoped to libraries, a report could be filled from any library, so a
- * PDF may sit in a library other than its template's. Every library's media are matched against
- * every report and fill record, not only its own.
+ * Replaces every unsalted SHA-1 password hash with a salted PBKDF2 of that hash. The passwords keep
+ * working, and the <code>legacy_password</code> column tells the login to apply SHA-1 first.
  */
 @Component
 public class Update implements UpdateService {
 
-    static final String RESERVE_LEGACY_REPORT_MEDIA =
-            """
-            UPDATE digital_media
-            SET name = CASE name WHEN ? THEN ? ELSE ? END
-            WHERE (name = ? AND id IN (SELECT digital_media_id FROM global.report))
-               OR (name = ? AND id IN (SELECT digital_media_id FROM global.report_fill))
-            """;
+    @Override
+    public void doUpdate(Connection connection) {
+        wrapLegacyPasswords(connection);
+    }
 
     @Override
     public void doUpdateScopedBySchema(Connection connection) {
-        try (PreparedStatement pst = connection.prepareStatement(RESERVE_LEGACY_REPORT_MEDIA)) {
-            pst.setString(1, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
-            pst.setString(2, ReportMediaRegistry.TEMPLATE_FILE_NAME);
-            pst.setString(3, ReportMediaRegistry.FILL_FILE_NAME);
-            pst.setString(4, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
-            pst.setString(5, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
+        wrapLegacyPasswords(connection);
+    }
 
-            pst.executeUpdate();
-        } catch (Exception e) {
-            throw new UpdateException("Could not reserve the names of legacy report media", e);
+    private void wrapLegacyPasswords(Connection connection) {
+        try (Statement ddl = connection.createStatement()) {
+            ddl.executeUpdate(ADD_LEGACY_PASSWORD_COLUMN_SQL);
+
+            try (PreparedStatement select = connection.prepareStatement(SELECT_LEGACY_SQL);
+                    PreparedStatement update = connection.prepareStatement(WRAP_LEGACY_SQL);
+                    ResultSet rs = select.executeQuery()) {
+                while (rs.next()) {
+                    byte[] salt = TextUtils.generatePasswordSalt();
+
+                    update.setBytes(1, salt);
+                    update.setBytes(
+                            2, TextUtils.encodeSaltedPassword(rs.getString("password"), salt));
+                    update.setInt(3, rs.getInt("id"));
+                    update.addBatch();
+                }
+
+                update.executeBatch();
+            }
+        } catch (SQLException sqlException) {
+            throw new UpdateException("can't wrap legacy passwords", sqlException);
         }
     }
+
+    private static final String ADD_LEGACY_PASSWORD_COLUMN_SQL =
+            "ALTER TABLE logins ADD COLUMN IF NOT EXISTS legacy_password boolean NOT NULL DEFAULT"
+                    + " false";
+
+    private static final String SELECT_LEGACY_SQL =
+            "SELECT id, password FROM logins WHERE password_salt IS NULL AND password <> ''";
+
+    private static final String WRAP_LEGACY_SQL =
+            """
+            UPDATE logins SET password_salt = ?, salted_password = ?, password = NULL,
+                legacy_password = true
+            WHERE id = ?""";
 }

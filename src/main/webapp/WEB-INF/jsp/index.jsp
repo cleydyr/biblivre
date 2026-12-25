@@ -63,7 +63,7 @@ ConfigurationBO configurationBO = (ConfigurationBO) request.getAttribute("config
 				        SchemaThreadLocal.setSchema(schema.getSchema());
 				%>
 							<div class="library">
-								<a href="<%= schema.getSchema() %>/"><%= configurationBO.getHtml(Constants.CONFIG_TITLE) %></a>
+								<a href="<%= request.getContextPath() %>/<%= schema.getSchema() %>/"><%= configurationBO.getHtml(Constants.CONFIG_TITLE) %></a>
 								<div class="subtitle"><%= configurationBO.getHtml(Constants.CONFIG_SUBTITLE) %></div>
 							</div>
 				<%

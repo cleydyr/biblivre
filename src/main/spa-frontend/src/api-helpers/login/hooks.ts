@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { LegacyRejectionError } from '..'
 
+import type { ChangePasswordParams } from '.'
 import {
+  changePasswordWithLegacyEndpoint,
   fetchLoginSession,
   loginWithLegacyEndpoint,
   logoutWithLegacyEndpoint,
@@ -11,6 +13,7 @@ import {
 import type { UseMutationOptions } from '@tanstack/react-query'
 
 import type {
+  LoginResponse,
   LoginSessionResponse,
   NonSuccessfulResponse,
   SuccessfulResponse,
@@ -56,7 +59,7 @@ export function useLegacyLogout(
 export function useLegacyLogin(
   options?: Omit<
     UseMutationOptions<
-      SuccessfulResponse,
+      LoginResponse,
       Error,
       { username: string; password: string }
     >,
@@ -77,8 +80,37 @@ export function useLegacyLogin(
       return data
     },
     onSuccess: (data, variables, onMutateResult, context) => {
+      // Known already: do not show pages the server would refuse while the
+      // session is fetched again.
+      queryClient.setQueryData<LoginSessionResponse>(AUTH_SESSION_QUERY_KEY, {
+        success: true,
+        logged: true,
+        username: variables.username,
+        password_change_required: data.password_change_required,
+      })
       queryClient.invalidateQueries()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
+  })
+}
+
+export function useChangePassword() {
+  const queryClient = useQueryClient()
+
+  return useMutation<SuccessfulResponse, Error, ChangePasswordParams>({
+    mutationFn: async (params) => {
+      const data = await changePasswordWithLegacyEndpoint(params)
+
+      if (!data.success) {
+        const fieldMessages = data.errors?.flatMap(Object.values) ?? []
+
+        throw new LegacyRejectionError(
+          fieldMessages.length > 0 ? fieldMessages.join('. ') : data.message,
+        )
+      }
+
+      return data
+    },
+    onSuccess: () => queryClient.invalidateQueries(),
   })
 }

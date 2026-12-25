@@ -1,99 +1,61 @@
 package biblivre.update.v6_0_0$9_0_17$alpha;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import biblivre.AbstractContainerDatabaseTest;
+import biblivre.core.utils.TextUtils;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class UpdateTest extends AbstractContainerDatabaseTest {
 
     @Test
-    void reservesTheNamesOfLegacyReportMediaOnly() throws Exception {
-        try (Connection connection = openConnection();
+    void wrapsOnlyUnsaltedPasswords() throws Exception {
+        String sha = TextUtils.encodePasswordSHA("secret");
+
+        try (Connection connection =
+                        DriverManager.getConnection(
+                                postgreSQLContainer.getJdbcUrl(),
+                                postgreSQLContainer.getUsername(),
+                                postgreSQLContainer.getPassword());
                 Statement statement = connection.createStatement()) {
-            statement.execute("DROP SCHEMA IF EXISTS legacy_report_update CASCADE");
-            statement.execute("CREATE SCHEMA legacy_report_update");
-            statement.execute("SET search_path TO legacy_report_update");
-            statement.execute("CREATE TABLE digital_media (id integer, name character varying)");
-            // As created by the 8.0.0 global update, which runs before any library's update.
-            statement.execute("CREATE SCHEMA IF NOT EXISTS global");
+            statement.execute("DROP SCHEMA IF EXISTS legacy_password_update CASCADE");
+            statement.execute("CREATE SCHEMA legacy_password_update");
+            statement.execute("SET search_path TO legacy_password_update");
             statement.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS global.report (
-                        id BIGSERIAL PRIMARY KEY,
-                        name TEXT,
-                        description TEXT,
-                        schema TEXT,
-                        digital_media_id BIGINT NOT NULL
-                    )
-                    """);
-            statement.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS global.report_fill (
-                        id BIGSERIAL PRIMARY KEY,
-                        report_id BIGINT NOT NULL REFERENCES global.report (id) ON DELETE CASCADE,
-                        digital_media_id INTEGER NOT NULL
-                    )
-                    """);
+                    "CREATE TABLE logins (id integer, password text, password_salt bytea,"
+                            + " salted_password bytea)");
+            statement.execute("INSERT INTO logins VALUES (1, '" + sha + "', NULL, NULL)");
+            statement.execute("INSERT INTO logins VALUES (2, NULL, '\\x01', '\\x02')");
+            statement.execute("INSERT INTO logins VALUES (3, NULL, NULL, NULL)");
 
-            try {
-                // A template of another library, and a PDF of it generated in this one.
-                statement.execute(
-                        "INSERT INTO global.report (id, name, schema, digital_media_id)"
-                                + " VALUES (9100, 'Legado', 'other_library', 91)");
-                statement.execute(
-                        "INSERT INTO global.report_fill (report_id, digital_media_id)"
-                                + " VALUES (9100, 92)");
-                statement.execute(
-                        """
-                        INSERT INTO digital_media (id, name) VALUES
-                            (91, 'report.jrxml'),
-                            (92, 'report.pdf'),
-                            (93, 'report.pdf'),
-                            (91, 'capa.jpg')
-                        """);
+            new Update().doUpdateScopedBySchema(connection);
+            // Running twice must not wrap a hash again.
+            new Update().doUpdateScopedBySchema(connection);
 
-                new Update().doUpdateScopedBySchema(connection);
-                new Update().doUpdateScopedBySchema(connection);
+            try (ResultSet rs = statement.executeQuery("SELECT * FROM logins ORDER BY id")) {
+                assertTrue(rs.next());
+                assertNull(rs.getString("password"));
+                assertTrue(rs.getBoolean("legacy_password"));
+                assertArrayEquals(
+                        TextUtils.encodeSaltedPassword(sha, rs.getBytes("password_salt")),
+                        rs.getBytes("salted_password"));
 
-                Map<String, String> names = new LinkedHashMap<>();
+                assertTrue(rs.next());
+                assertFalse(rs.getBoolean("legacy_password"));
+                assertArrayEquals(new byte[] {2}, rs.getBytes("salted_password"));
 
-                try (ResultSet rs =
-                        statement.executeQuery(
-                                "SELECT id, name FROM digital_media ORDER BY id, name")) {
-                    while (rs.next()) {
-                        names.merge(
-                                String.valueOf(rs.getInt(1)),
-                                rs.getString(2),
-                                (a, b) -> a + "," + b);
-                    }
-                }
-
-                assertEquals(
-                        Map.of(
-                                "91", "biblivre-report-template.jrxml,capa.jpg",
-                                "92", "biblivre-report-fill.pdf",
-                                // No fill points at it: an upload that happens to share the name.
-                                "93", "report.pdf"),
-                        names);
-            } finally {
-                statement.execute("DELETE FROM global.report WHERE id = 9100");
-                statement.execute("DROP SCHEMA legacy_report_update CASCADE");
+                assertTrue(rs.next());
+                assertEquals(3, rs.getInt("id"));
+                assertNull(rs.getBytes("password_salt"));
             }
         }
-    }
-
-    private static Connection openConnection() throws SQLException {
-        return DriverManager.getConnection(
-                postgreSQLContainer.getJdbcUrl(),
-                postgreSQLContainer.getUsername(),
-                postgreSQLContainer.getPassword());
     }
 }

@@ -1,18 +1,25 @@
 import { EuiPageTemplate, useEuiTheme } from '@elastic/eui'
-import { Route, Routes } from 'react-router-dom'
+import { useIntl } from 'react-intl'
+import { Navigate, Route, Routes } from 'react-router-dom'
 
 import ReportApp from './administration/reports/ReportApp'
+import { useAuthSession } from './api-helpers/login/hooks'
 import { ACTIONS } from './api-helpers/menu/constants'
-import useCheckMenuPermission from './api-helpers/menu/hooks'
 import CatalogingBibliographicPage from './cataloging/CatalogingBibliographicPage'
 import CirculationLendingPage from './circulation/lending'
 import CirculationReturnPage from './circulation/return'
 import FeatureFlag from './components/FeatureFlag'
+import PageLoading from './components/PageLoading'
+import PageNotFound from './components/PageNotFound'
+import RequireMenuPermission from './components/RequireMenuPermission'
 import {
   CATALOGING_BIBLIOGRAPHIC_FEATURE,
   CIRCULATION_LENDING_PROTOTYPE_FEATURE,
   SEARCH_INTELLIGENT_FEATURE,
+  useAreFeatureFlagsLoading,
 } from './config/features'
+import useDocumentTitle from './hooks/useDocumentTitle'
+import ChangePasswordPage from './login/ChangePasswordPage'
 import LoginPage from './login/LoginPage'
 import BibliographicRecordPage from './open_record/BibliographicRecordPage'
 import BibliographicSearchPage from './search/BibliographicSearchPage'
@@ -21,6 +28,7 @@ import AppHeader from './AppHeader'
 import AppSideNavigation from './AppSideNavigation'
 import CirculationPage from './circulation'
 
+import type { FC, ReactNode } from 'react'
 import type { RouteObject } from 'react-router-dom'
 
 interface AppProps {
@@ -31,26 +39,76 @@ interface AppProps {
 const App = ({ isDarkMode, setIsDarkMode }: AppProps) => {
   const { euiTheme } = useEuiTheme()
 
-  const routes = useAppRoutes()
+  const { data: session } = useAuthSession()
+  const mustChangePassword =
+    session?.logged === true && session.password_change_required
 
   return (
-    <EuiPageTemplate paddingSize='xl' restrictWidth={euiTheme.breakpoint.xl}>
+    // Each page renders its own `<main>`, so this wrapper must not be one.
+    <EuiPageTemplate
+      component='div'
+      paddingSize='xl'
+      restrictWidth={euiTheme.breakpoint.xl}
+    >
       <EuiPageTemplate.Sidebar minWidth='max-content'>
         <AppSideNavigation />
       </EuiPageTemplate.Sidebar>
       <AppHeader isDarkMode={isDarkMode} setIsDarkMode={setIsDarkMode} />
-      <Routes>
-        <Route path='/spa'>
-          {routes.map((route) => (
-            <Route key={route.path} element={route.element} path={route.path} />
-          ))}
-        </Route>
-      </Routes>
+      {mustChangePassword ? (
+        <ChangePasswordPage />
+      ) : (
+        <Routes>
+          <Route path='/spa'>
+            <Route index element={<Navigate replace to='/spa/search' />} />
+            {appRoutes.map((route) => (
+              <Route
+                key={route.path}
+                element={route.element}
+                path={route.path}
+              />
+            ))}
+          </Route>
+          <Route element={<PageNotFound />} path='*' />
+        </Routes>
+      )}
     </EuiPageTemplate>
   )
 }
 
-const useAppRoutes = (): RouteObject[] => [
+type FeaturePageProps = {
+  name: string
+  children: ReactNode
+}
+
+/** A page behind a feature flag looks like any unknown page while it is off. */
+const FeaturePage: FC<FeaturePageProps> = ({ name, children }) => {
+  const areFlagsLoading = useAreFeatureFlagsLoading()
+
+  return (
+    <FeatureFlag
+      fallback={areFlagsLoading ? <PageLoading /> : <PageNotFound />}
+      name={name}
+    >
+      {children}
+    </FeatureFlag>
+  )
+}
+
+/** The reports page does not use PageTemplate, so its title is set here. */
+const ReportsPage = () => {
+  const { formatMessage } = useIntl()
+
+  useDocumentTitle(
+    formatMessage({
+      defaultMessage: 'Relatórios personalizados',
+      id: 'app.sideNav.administration.custom_reports',
+    }),
+  )
+
+  return <ReportApp />
+}
+
+const appRoutes: RouteObject[] = [
   {
     path: 'login',
     element: <LoginPage />,
@@ -58,9 +116,9 @@ const useAppRoutes = (): RouteObject[] => [
   {
     path: 'search/intelligent',
     element: (
-      <FeatureFlag name={SEARCH_INTELLIGENT_FEATURE}>
+      <FeaturePage name={SEARCH_INTELLIGENT_FEATURE}>
         <IntelligentBibliographicSearchPage />
-      </FeatureFlag>
+      </FeaturePage>
     ),
   },
   {
@@ -71,65 +129,50 @@ const useAppRoutes = (): RouteObject[] => [
     path: 'record/:recordId',
     element: <BibliographicRecordPage />,
   },
-  useCheckedMenuRoute(
-    {
-      path: 'cataloging/bibliographic',
-      element: (
-        <FeatureFlag name={CATALOGING_BIBLIOGRAPHIC_FEATURE}>
+  {
+    path: 'cataloging/bibliographic',
+    element: (
+      <FeaturePage name={CATALOGING_BIBLIOGRAPHIC_FEATURE}>
+        <RequireMenuPermission action={ACTIONS.CATALOGING_BIBLIOGRAPHIC}>
           <CatalogingBibliographicPage />
-        </FeatureFlag>
-      ),
-    },
-    ACTIONS.CATALOGING_BIBLIOGRAPHIC,
-  ),
-  useCheckedMenuRoute(
-    {
-      path: 'circulation_user',
-      element: <CirculationPage />,
-    },
-    ACTIONS.CIRCULATION_USER,
-  ),
-  useCheckedMenuRoute(
-    {
-      path: 'circulation_lending',
-      element: (
-        <FeatureFlag name={CIRCULATION_LENDING_PROTOTYPE_FEATURE}>
+        </RequireMenuPermission>
+      </FeaturePage>
+    ),
+  },
+  {
+    path: 'circulation_user',
+    element: (
+      <RequireMenuPermission action={ACTIONS.CIRCULATION_USER}>
+        <CirculationPage />
+      </RequireMenuPermission>
+    ),
+  },
+  {
+    path: 'circulation_lending',
+    element: (
+      <FeaturePage name={CIRCULATION_LENDING_PROTOTYPE_FEATURE}>
+        <RequireMenuPermission action={ACTIONS.CIRCULATION_LENDING}>
           <CirculationLendingPage />
-        </FeatureFlag>
-      ),
-    },
-    ACTIONS.CIRCULATION_LENDING,
-  ),
-  useCheckedMenuRoute(
-    {
-      path: 'circulation_return',
-      element: <CirculationReturnPage />,
-    },
-    ACTIONS.CIRCULATION_LENDING,
-  ),
-  useCheckedMenuRoute(
-    {
-      path: 'reports',
-      element: <ReportApp />,
-    },
-    ACTIONS.ADMINISTRATION_CUSTOM_REPORTS,
-  ),
+        </RequireMenuPermission>
+      </FeaturePage>
+    ),
+  },
+  {
+    path: 'circulation_return',
+    element: (
+      <RequireMenuPermission action={ACTIONS.CIRCULATION_LENDING}>
+        <CirculationReturnPage />
+      </RequireMenuPermission>
+    ),
+  },
+  {
+    path: 'reports',
+    element: (
+      <RequireMenuPermission action={ACTIONS.ADMINISTRATION_CUSTOM_REPORTS}>
+        <ReportsPage />
+      </RequireMenuPermission>
+    ),
+  },
 ]
-
-function useCheckedMenuRoute(
-  route: RouteObject,
-  action: (typeof ACTIONS)[keyof typeof ACTIONS],
-): RouteObject {
-  const { data: isMenuEnabled } = useCheckMenuPermission(action)
-
-  if (!isMenuEnabled) {
-    return {
-      ...route,
-      element: null, // TODO: add a component to show that the route is disabled or not found
-    }
-  }
-
-  return route
-}
 
 export default App

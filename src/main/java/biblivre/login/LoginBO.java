@@ -31,39 +31,41 @@ public class LoginBO extends AbstractBO {
     private LoginDAO loginDAO;
     private PermissionBO permissionBO;
 
-    public final LoginDTO login(String login, String password) {
-        LoginDTO loginDTO = loginDAO.getByLogin(login);
+    /** The password shipped with every new library. */
+    private static final String DEFAULT_PASSWORD = "abracadabra";
 
-        if (loginDTO == null) {
+    public static boolean isDefaultPassword(String password) {
+        return DEFAULT_PASSWORD.equalsIgnoreCase(password);
+    }
+
+    public final LoginDTO login(String login, String password) {
+        LoginDTO stored = loginDAO.getByLogin(login);
+
+        if (stored == null || stored.getPasswordSalt() == null) {
             return null;
         }
 
-        if (loginDTO.getPasswordSalt() == null) {
-            String encodedPassword = TextUtils.encodePasswordSHA(password);
+        String secret =
+                stored.isLegacyPassword() ? TextUtils.encodePasswordSHA(password) : password;
 
-            loginDTO = this.loginDAO.login(login, encodedPassword);
+        byte[] saltedPassword = TextUtils.encodeSaltedPassword(secret, stored.getPasswordSalt());
+
+        if (stored.getSaltedPassword() == null) {
+            LoginDTO loginDTO = this.loginDAO.login(login, new String(saltedPassword));
 
             if (loginDTO != null) {
-                updatePasswordAlgorithm(password, loginDTO);
+                loginDTO.setSaltedPassword(saltedPassword);
+
+                loginDAO.update(loginDTO);
             }
-        } else {
-            byte[] passwordSalt = loginDTO.getPasswordSalt();
 
-            byte[] saltedPassword = TextUtils.encodeSaltedPassword(password, passwordSalt);
+            return loginDTO;
+        }
 
-            if (loginDTO.getSaltedPassword() == null) {
-                String utf8Password = new String(saltedPassword);
+        LoginDTO loginDTO = this.loginDAO.login(login, saltedPassword);
 
-                loginDTO = this.loginDAO.login(login, utf8Password);
-
-                if (loginDTO != null) {
-                    loginDTO.setSaltedPassword(saltedPassword);
-
-                    loginDAO.update(loginDTO);
-                }
-            } else {
-                loginDTO = this.loginDAO.login(login, saltedPassword);
-            }
+        if (loginDTO != null && loginDTO.isLegacyPassword()) {
+            updatePasswordAlgorithm(password, loginDTO);
         }
 
         return loginDTO;
@@ -83,6 +85,11 @@ public class LoginBO extends AbstractBO {
 
     public boolean update(LoginDTO login) {
         return this.loginDAO.update(login);
+    }
+
+    /** Updates everything {@link #update(LoginDTO)} does, except the password. */
+    public boolean updateEmployee(LoginDTO login) {
+        return this.loginDAO.updateEmployee(login);
     }
 
     public boolean delete(UserDTO user) {
