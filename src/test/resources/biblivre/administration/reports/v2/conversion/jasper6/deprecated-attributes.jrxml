@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="antigo" whenNoDataType="AllSectionsNoDetail">
+	<style name="Base" isDefault="true" fontName="SansSerif" fontSize="9" hAlign="Justified" vAlign="Middle" pen="Thin" border="1Point" borderColor="#333333" topBorder="Dotted" padding="2" leftPadding="5" lineSpacing="1_1_2" isStyledText="true" isPdfEmbedded="false" pdfEncoding="Cp1252"/>
+	<style name="Filho" style="Base" hAlign="Center" isBold="true"/>
+	<style name="Moderno" hAlign="Right" hTextAlign="Left" isStyledText="true" markup="none">
+		<pen lineWidth="3.0"/>
+		<box border="2Point" padding="1">
+			<topPen lineColor="#FF0000"/>
+		</box>
+	</style>
+	<parameter name="semClasse"/>
+	<field name="campo"/>
+	<variable name="soma" class="java.math.BigDecimal" resetType="Page" calculation="Sum">
+		<variableExpression>
+			$F{campo} == null ? java.math.BigDecimal.ZERO : java.math.BigDecimal.ONE
+		</variableExpression>
+		<initialValueExpression>  java.math.BigDecimal.ZERO  </initialValueExpression>
+	</variable>
+	<title>
+		<band height="120" isSplitAllowed="false">
+			<printWhenExpression>
+				Boolean.TRUE
+			</printWhenExpression>
+			<staticText>
+				<reportElement x="0" y="0" width="200" height="20" stretchType="RelativeToTallestObject" positionType="FixRelativeToBottom"/>
+				<box border="Thin" leftBorder="4Point" leftBorderColor="#00FF00" rightBorder="None" bottomPadding="3">
+					<bottomPen lineStyle="Dashed"/>
+				</box>
+				<textElement textAlignment="Justified" verticalAlignment="Bottom" lineSpacing="Double" isStyledText="true" rotation="Right">
+					<font fontName="Serif" size="11" isBold="false" isItalic="true" isUnderline="false" isStrikeThrough="true" isPdfEmbedded="true" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text>
+					Texto com espaços em volta
+				</text>
+			</staticText>
+			<textField isStretchWithOverflow="true" hyperlinkType="LocalAnchor" hyperlinkTarget="Self">
+				<reportElement x="0" y="25" width="200" height="20" stretchType="RelativeToBandHeight"/>
+				<textElement isStyledText="false"/>
+				<textFieldExpression class="java.lang.String">
+					"Valor: " + $V{soma}
+				</textFieldExpression>
+				<hyperlinkAnchorExpression><![CDATA["topo"]]></hyperlinkAnchorExpression>
+			</textField>
+			<textField isStretchWithOverflow="false" textAdjust="ScaleFont">
+				<reportElement x="0" y="50" width="200" height="20"/>
+				<textFieldExpression><![CDATA[$P{semClasse}]]></textFieldExpression>
+			</textField>
+			<line>
+				<reportElement x="0" y="75" width="200" height="1"/>
+				<graphicElement pen="2Point" fill="Solid" stretchType="RelativeToBandHeight"/>
+			</line>
+			<rectangle>
+				<reportElement x="0" y="80" width="50" height="20"/>
+				<graphicElement pen="Dotted">
+					<pen lineColor="#0000FF"/>
+				</graphicElement>
+			</rectangle>
+			<ellipse>
+				<reportElement x="60" y="80" width="20" height="20"/>
+				<graphicElement pen="None"/>
+			</ellipse>
+		</band>
+	</title>
+	<detail>
+		<band height="20" isSplitAllowed="true"/>
+		<band height="10"/>
+	</detail>
+	<noData>
+		<band height="30">
+			<staticText>
+				<reportElement x="0" y="0" width="200" height="20"/>
+				<text><![CDATA[Nada encontrado]]></text>
+			</staticText>
+		</band>
+	</noData>
+</jasperReport>

@@ -57,8 +57,30 @@ public class DigitalMediaBO extends AbstractBO {
 
     private DirectMediaStore directMediaStore;
 
+    private RestrictedMediaRegistry restrictedMediaRegistry;
+
+    /** Put before an upload's name when another feature reserves that name. */
+    public static final String UPLOAD_PREFIX = "upload-";
+
+    /**
+     * Saves an upload, renamed first if its name is reserved; {@code file} gets the stored name.
+     */
     public Integer save(MemoryFile file) {
+        file.setName(uploadName(file.getName()));
+
         return this.digitalMediaDAO.save(file);
+    }
+
+    /**
+     * The name an upload is stored under: its own, unless another feature reserves it for its media
+     * (generated reports, for instance), whose ownership must not be confused with an upload's.
+     */
+    String uploadName(String name) {
+        if (restrictedMediaRegistry != null && restrictedMediaRegistry.isReservedName(name)) {
+            return UPLOAD_PREFIX + name;
+        }
+
+        return name;
     }
 
     public BiblivreFile load(int id, String name) {
@@ -89,7 +111,8 @@ public class DigitalMediaBO extends AbstractBO {
      * @param acceptHeader the request's Accept header, which decides inline versus attachment
      */
     public Optional<MediaDownload> resolveDownload(String encodedId, String acceptHeader) {
-        Optional<StoredMedia> media = findByEncodedId(encodedId);
+        Optional<StoredMedia> media =
+                findByEncodedId(encodedId).filter(found -> !isRestricted(found.id(), found.name()));
 
         if (directMediaStore == null) {
             return media.map(found -> digitalMediaDAO.load(found.id(), found.name()))
@@ -139,7 +162,7 @@ public class DigitalMediaBO extends AbstractBO {
                         UUID.randomUUID(),
                         store.newStorageKey(SchemaThreadLocal.get()),
                         // The public id is "id:name"; a colon in the name would break decoding.
-                        name.replace(':', '_'),
+                        uploadName(name.replace(':', '_')),
                         type,
                         size,
                         userId);
@@ -169,6 +192,16 @@ public class DigitalMediaBO extends AbstractBO {
                                 () ->
                                         new DirectUploadException(
                                                 "digitalmedia.error.file_not_found"));
+
+        // Again here: an upload prepared before a name was reserved may complete after.
+        upload =
+                new PendingUpload(
+                        upload.id(),
+                        upload.storageKey(),
+                        uploadName(upload.name()),
+                        upload.contentType(),
+                        upload.size(),
+                        upload.createdBy());
 
         Optional<DirectMediaStore.StoredObject> stored = store.head(upload.storageKey());
 
@@ -232,6 +265,11 @@ public class DigitalMediaBO extends AbstractBO {
         return directMediaStore;
     }
 
+    private boolean isRestricted(int mediaId, String name) {
+        return restrictedMediaRegistry != null
+                && restrictedMediaRegistry.isRestricted(mediaId, name);
+    }
+
     private Optional<StoredMedia> findByEncodedId(String encodedId) {
         return findWithEncoding(encodedId, Constants.WINDOWS_CHARSET)
                 .or(() -> findWithEncoding(encodedId, Constants.DEFAULT_CHARSET));
@@ -250,6 +288,12 @@ public class DigitalMediaBO extends AbstractBO {
     @Autowired
     public void setPendingUploadDAO(PendingUploadDAO pendingUploadDAO) {
         this.pendingUploadDAO = pendingUploadDAO;
+    }
+
+    /** Media the public download must not serve, such as generated reports. */
+    @Autowired(required = false)
+    public void setRestrictedMediaRegistry(RestrictedMediaRegistry restrictedMediaRegistry) {
+        this.restrictedMediaRegistry = restrictedMediaRegistry;
     }
 
     /** Present only when the active store can sign URLs for the browser. */

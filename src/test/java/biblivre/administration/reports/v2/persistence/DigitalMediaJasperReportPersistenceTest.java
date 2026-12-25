@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
 import biblivre.administration.reports.v2.exception.ReportException;
+import biblivre.administration.reports.v2.security.JrxmlTemplateValidator;
 import biblivre.core.SchemaThreadLocal;
+import biblivre.core.file.MemoryFile;
 import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import java.io.ByteArrayInputStream;
 import org.junit.jupiter.api.AfterEach;
@@ -24,21 +26,17 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
 
     @Autowired private BaseDigitalMediaDAO dao;
 
+    @Autowired private ReportMediaRegistry reportMediaRegistry;
+
     private static final String minimalJrxmlReport =
             """
                     <?xml version="1.0" encoding="UTF-8"?>
-                    <jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="jasperReport" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3e">
-                        <queryString>
-                            <![CDATA[]]>
-                        </queryString>
-                        <title>
-                            <band height="79" splitType="Stretch">
-                                <staticText>
-                                    <reportElement x="0" y="0" width="555" height="30" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3e"/>
-                                    <textElement textAlignment="Center" verticalAlignment="Middle"/>
-                                    <text><![CDATA[Report Title]]></text>
-                                </staticText>
-                            </band>
+                    <jasperReport name="jasperReport" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3e">
+                        <query language="sql"><![CDATA[]]></query>
+                        <title height="79" splitType="Stretch">
+                            <element kind="staticText" uuid="f3e3f3e3-3e3e-3e3e-3e3e-3e3e3e3e3e3f" x="0" y="0" width="555" height="30" hTextAlign="Center" vTextAlign="Middle">
+                                <text><![CDATA[Report Title]]></text>
+                            </element>
                         </title>
                     </jasperReport>
                     """;
@@ -54,63 +52,55 @@ class DigitalMediaJasperReportPersistenceTest extends AbstractContainerDatabaseT
         }
     }
 
-    @Test
-    void getById() throws ReportException {
-        SchemaThreadLocal.setSchema("single");
+    private DigitalMediaJasperReportPersistence persistence() {
+        DigitalMediaJasperReportPersistence persistence = new DigitalMediaJasperReportPersistence();
 
-        DigitalMediaJasperReportPersistence digitalMediaReportPersistence =
-                new DigitalMediaJasperReportPersistence();
+        persistence.setDigitalMediaDAO(dao);
+        persistence.setValidator(new JrxmlTemplateValidator());
+        persistence.setReportMediaRegistry(reportMediaRegistry);
 
-        digitalMediaReportPersistence.setDigitalMediaDAO(dao);
-
-        long id =
-                digitalMediaReportPersistence.compile(
-                        new ByteArrayInputStream(minimalJrxmlReport.getBytes()),
-                        minimalJrxmlReport.length());
-
-        assertDoesNotThrow(() -> digitalMediaReportPersistence.getById(id));
-
-        assertThrows(Exception.class, () -> digitalMediaReportPersistence.getById(0));
-
-        try {
-            var jasperReport = digitalMediaReportPersistence.getById(id);
-
-            assertNotNull(jasperReport);
-
-            assertEquals("jasperReport", jasperReport.getName());
-        } catch (ReportException e) {
-            throw new RuntimeException(e);
-        }
+        return persistence;
     }
 
     @Test
-    void listReports() throws ReportException {
+    void getById_compilesTheStoredSource() throws ReportException {
         SchemaThreadLocal.setSchema("single");
 
-        DigitalMediaJasperReportPersistence digitalMediaReportPersistence =
-                new DigitalMediaJasperReportPersistence();
+        DigitalMediaJasperReportPersistence persistence = persistence();
 
-        digitalMediaReportPersistence.setDigitalMediaDAO(dao);
+        long id = persistence.save(minimalJrxmlReport.getBytes());
 
-        long id =
-                digitalMediaReportPersistence.compile(
-                        new ByteArrayInputStream(minimalJrxmlReport.getBytes()),
-                        minimalJrxmlReport.length());
+        var jasperReport = persistence.getById(id);
 
-        assertDoesNotThrow(digitalMediaReportPersistence::listReports);
+        assertNotNull(jasperReport);
+        assertEquals("jasperReport", jasperReport.getName());
 
-        try {
-            var reports = digitalMediaReportPersistence.listReports();
+        assertThrows(ReportException.class, () -> persistence.getById(0));
+    }
 
-            assertNotNull(reports);
+    @Test
+    void getById_refusesTemplatesStoredCompiled() {
+        SchemaThreadLocal.setSchema("single");
 
-            assertEquals(1, reports.size());
+        int legacyId =
+                dao.save(
+                        new MemoryFile(
+                                "report.jrxml",
+                                "application/octet-stream",
+                                3,
+                                new ByteArrayInputStream(new byte[] {1, 2, 3})));
 
-            var jasperReport = reports.iterator().next();
+        ReportException exception =
+                assertThrows(ReportException.class, () -> persistence().getById(legacyId));
 
-            assertEquals("jasperReport", jasperReport.getName());
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        assertTrue(exception.getMessage().contains("enviado novamente"));
+    }
+
+    @Test
+    void compile_runsTheValidator() {
+        String unsafe =
+                minimalJrxmlReport.replace("<title ", "<import>java.io.File</import><title ");
+
+        assertThrows(ReportException.class, () -> persistence().compile(unsafe.getBytes()));
     }
 }
