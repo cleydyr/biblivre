@@ -42,6 +42,13 @@
 		<error-prone.version>2.54.0</error-prone.version>
 		<maven.compiler.release>25</maven.compiler.release>
 		<openpdf.version>2.4.1</openpdf.version>
+		<jasperreports.version>7.1.1</jasperreports.version>
+		<!-- The com.lowagie OpenPDF line JasperReports exports PDFs with; openpdf-core-modern
+			(openpdf.version) is the separate org.openpdf line the legacy reports use. -->
+		<jasperreports-openpdf.version>1.3.45</jasperreports-openpdf.version>
+		<!-- CVE-2026-90993, CVE-2026-44929, CVE-2026-49236, CVE-2026-89326: jasperreports 7.1.1
+			brings Batik 1.19; the advisories say fixed in 1.20. Drop once Jasper brings >= 1.20. -->
+		<batik.version>1.20</batik.version>
 		<!-- CVE-2026-135284: Spring Boot 4.2.1 manages kotlin 2.4.21 (kotlin-stdlib arrives via
 			flagsmith-java-client → okhttp-jvm 5.0.0); fixed in 2.5.0. Drop this override once
 			Boot manages >= 2.5.0. -->
@@ -93,6 +100,82 @@
 				<groupId>commons-codec</groupId>
 				<artifactId>commons-codec</artifactId>
 				<version>1.23.0</version>
+			</dependency>
+			<!-- Every Batik module jasperreports brings; see batik.version. -->
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-anim</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-css</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-dom</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-ext</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-shared-resources</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-bridge</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-script</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-xml</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-svg-dom</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-awt-util</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-gvt</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-util</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-constants</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-i18n</artifactId>
+				<version>${batik.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.xmlgraphics</groupId>
+				<artifactId>batik-parser</artifactId>
+				<version>${batik.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
@@ -279,23 +362,56 @@
 		<dependency>
 			<groupId>net.sf.jasperreports</groupId>
 			<artifactId>jasperreports</artifactId>
-			<version>6.21.5</version>
+			<version>${jasperreports.version}</version>
+		</dependency>
+		<dependency>
+			<!-- PDF export moved out of the core artifact in JasperReports 7. It depends on a
+				Jaspersoft build of OpenPDF (1.3.43.jaspersoft.N) that is only published in
+				Jaspersoft's own repository, so the stock OpenPDF from Maven Central is used.
+				Jasper supports it: it only disables /StructParent tagging of links in tagged
+				PDFs ("Stock OpenPDF detected"). Every other OpenPDF member jasperreports-pdf and
+				jasperreports-pdf-core 7.1.1 reference exists in the pinned version. -->
+			<groupId>net.sf.jasperreports</groupId>
+			<artifactId>jasperreports-pdf</artifactId>
+			<version>${jasperreports.version}</version>
 			<exclusions>
 				<exclusion>
-					<groupId>org.jfree</groupId>
-					<artifactId>jfreechart</artifactId>
-				</exclusion>
-				<exclusion>
-					<groupId>org.jfree</groupId>
-					<artifactId>jcommon</artifactId>
+					<groupId>com.github.librepdf</groupId>
+					<artifactId>openpdf</artifactId>
 				</exclusion>
 			</exclusions>
 		</dependency>
-		<!-- Skip CVE-2025-48734 -->
 		<dependency>
-			<groupId>commons-beanutils</groupId>
-			<artifactId>commons-beanutils</artifactId>
-			<version>1.11.0</version>
+			<groupId>com.github.librepdf</groupId>
+			<artifactId>openpdf</artifactId>
+			<version>${jasperreports-openpdf.version}</version>
+		</dependency>
+		<dependency>
+			<!-- Compiles report expressions. Its ecj (3.21) predates Java 25 class files;
+				the ecj that tomcat-embed-jasper brings is used instead. -->
+			<groupId>net.sf.jasperreports</groupId>
+			<artifactId>jasperreports-jdt</artifactId>
+			<version>${jasperreports.version}</version>
+			<exclusions>
+				<exclusion>
+					<groupId>org.eclipse.jdt</groupId>
+					<artifactId>ecj</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<!-- Parses the SQL of custom report templates so the validator can check which tables
+				and functions a query uses. -->
+			<groupId>com.github.jsqlparser</groupId>
+			<artifactId>jsqlparser</artifactId>
+			<version>5.4</version>
+		</dependency>
+		<dependency>
+			<!-- Parses the Java expressions of custom report templates so the validator can check
+				which constructs and methods they use. -->
+			<groupId>com.github.javaparser</groupId>
+			<artifactId>javaparser-core</artifactId>
+			<version>3.29.0</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -457,10 +573,6 @@
 				<configuration>
 					<authId>ossindex</authId>
 					<excludeVulnerabilityIds>
-						<excludeVulnerabilityId>CVE-2025-10492</excludeVulnerabilityId>
-						<!-- jasperreports 6.21.5; fixed in 7.0.4 (major 6→7 deferred) -->
-						<excludeVulnerabilityId>CVE-2026-6009</excludeVulnerabilityId>
-						<!-- jasperreports 6.21.5; fixed in 7.0.7 (major 6→7 deferred) -->
 						<excludeVulnerabilityId>CVE-2026-47838</excludeVulnerabilityId>
 						<!-- Sonatype false positive on spring-security-web 7.2.1; advisory is 6.5.x only -->
 						<excludeVulnerabilityId>CVE-2026-47842</excludeVulnerabilityId>

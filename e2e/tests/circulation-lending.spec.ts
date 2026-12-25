@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
 
-import { login, navigateToCirculationLending } from './helpers/auth'
+import { login, navigateToCirculationPage } from './helpers/auth'
 
 type LegacyResponse = {
   success: boolean
@@ -134,7 +134,7 @@ test.describe('Circulation lending', () => {
       fixtures = await createFixtures(page)
       const { name, accessionNumber } = fixtures
 
-      await navigateToCirculationLending(page)
+      await navigateToCirculationPage(page, 'Empréstimo')
 
       // A holding can be looked up first, but lending it needs a reader.
       const holdingSearch = page.getByRole('searchbox', {

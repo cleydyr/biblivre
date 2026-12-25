@@ -317,6 +317,7 @@ public class AuthorizationPoints implements Serializable {
 
         this.addAuthPoint("circulation.reservation", "self_open", CIRCULATION_USER_RESERVATION);
         this.addAuthPoint("circulation.reservation", "self_search", CIRCULATION_USER_RESERVATION);
+        this.addAuthPoint("circulation.reservation", "self_paginate", CIRCULATION_USER_RESERVATION);
         this.addAuthPoint("circulation.reservation", "self_reserve", CIRCULATION_USER_RESERVATION);
         this.addAuthPoint("circulation.reservation", "self_delete", CIRCULATION_USER_RESERVATION);
 

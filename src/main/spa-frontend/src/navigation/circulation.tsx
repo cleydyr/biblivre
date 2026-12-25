@@ -16,6 +16,12 @@ const useCirculationNavigation = (): EuiSideNavItemType<unknown> => {
   const { data: isLendingMenuEnabled } = useCheckMenuPermission(
     ACTIONS.CIRCULATION_LENDING,
   )
+  const { data: isReservationMenuEnabled } = useCheckMenuPermission(
+    ACTIONS.CIRCULATION_RESERVATION,
+  )
+  const { data: isUserReservationMenuEnabled } = useCheckMenuPermission(
+    ACTIONS.CIRCULATION_USER_RESERVATION,
+  )
 
   return {
     id: 'circulation',
@@ -68,6 +74,39 @@ const useCirculationNavigation = (): EuiSideNavItemType<unknown> => {
         isSelected: location.pathname === '/spa/circulation_return',
         disabled: !isLendingMenuEnabled,
       },
+      {
+        id: 'reservation',
+        name: (
+          <FormattedMessage
+            defaultMessage='Reservas'
+            id='app.sideNav.circulation.reservation'
+          />
+        ),
+        onClick: () => {
+          navigate('/spa/circulation_reservation')
+        },
+        isSelected: location.pathname === '/spa/circulation_reservation',
+        disabled: !isReservationMenuEnabled,
+      },
+      // Only reader logins can have this permission, never staff ones.
+      ...(isUserReservationMenuEnabled
+        ? [
+            {
+              id: 'user-reservation',
+              name: (
+                <FormattedMessage
+                  defaultMessage='Reservas do Leitor'
+                  id='app.sideNav.circulation.user_reservation'
+                />
+              ),
+              onClick: () => {
+                navigate('/spa/circulation_user_reservation')
+              },
+              isSelected:
+                location.pathname === '/spa/circulation_user_reservation',
+            },
+          ]
+        : []),
     ],
   }
 }

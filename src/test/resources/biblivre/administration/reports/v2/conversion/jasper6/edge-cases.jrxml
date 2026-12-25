@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="bordas" columnCount="3" columnWidth="180" columnSpacing="5" isFloatColumnFooter="true" isIgnorePagination="true" whenResourceMissingType="Empty">
+	<property name="net.sf.jasperreports.print.keep.full.text" value="true"/>
+	<propertyExpression name="biblivre.dinamica"><![CDATA[
+		"valor"
+	]]></propertyExpression>
+	<subDataset name="d" whenResourceMissingType="Key">
+		<parameter name="lista" class="java.util.Collection" nestedType="java.lang.String"/>
+		<queryString language="sql"><![CDATA[SELECT 1 AS v]]></queryString>
+		<field name="v" class="java.lang.Integer">
+			<propertyExpression name="biblivre.campo"><![CDATA["x"]]></propertyExpression>
+		</field>
+	</subDataset>
+	<parameter name="cedo" class="java.lang.String" evaluationTime="Early" isForPrompting="false"/>
+	<variable name="primeiro" class="java.lang.String" calculation="First" incrementType="Page">
+		<variableExpression><![CDATA[$P{cedo}]]></variableExpression>
+	</variable>
+	<group name="g">
+		<groupExpression><![CDATA[$P{cedo}]]></groupExpression>
+	</group>
+	<detail>
+		<band height="60">
+			<textField isStretchWithOverflow="true" textAdjust="ScaleFont" bookmarkLevel="2" hyperlinkType="Reference">
+				<reportElement x="0" y="0" width="100" height="20"/>
+				<textFieldExpression><![CDATA[$P{cedo}]]></textFieldExpression>
+				<bookmarkLevelExpression><![CDATA[1]]></bookmarkLevelExpression>
+				<hyperlinkReferenceExpression><![CDATA["https://biblivre.org.br"]]></hyperlinkReferenceExpression>
+				<hyperlinkWhenExpression><![CDATA[$P{cedo} != null]]></hyperlinkWhenExpression>
+			</textField>
+			<textField textAdjust="StretchHeight" isStretchWithOverflow="false">
+				<reportElement x="0" y="25" width="100" height="20"/>
+				<textElement markup="none" isStyledText="true"/>
+				<textFieldExpression><![CDATA[$V{primeiro}]]></textFieldExpression>
+			</textField>
+			<crosstab isRepeatRowHeaders="false">
+				<reportElement x="110" y="0" width="70" height="60"/>
+				<crosstabParameter name="m" class="java.util.Map">
+					<parameterValueExpression><![CDATA[null]]></parameterValueExpression>
+				</crosstabParameter>
+				<parametersMapExpression><![CDATA[$P{REPORT_PARAMETERS_MAP}]]></parametersMapExpression>
+				<crosstabDataset>
+					<dataset incrementType="Report" resetType="None">
+						<incrementWhenExpression><![CDATA[Boolean.TRUE]]></incrementWhenExpression>
+						<datasetRun subDataset="d">
+							<property name="biblivre.run" value="1"/>
+							<parametersMapExpression><![CDATA[new java.util.HashMap()]]></parametersMapExpression>
+							<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+						</datasetRun>
+					</dataset>
+				</crosstabDataset>
+				<rowGroup name="r" width="30" headerPosition="Bottom">
+					<bucket>
+						<bucketExpression><![CDATA[String.valueOf($F{v})]]></bucketExpression>
+					</bucket>
+				</rowGroup>
+				<columnGroup name="c" height="20" headerPosition="Stretch" totalPosition="Start">
+					<bucket class="java.lang.Integer" order="Descending">
+						<bucketExpression><![CDATA[$F{v}]]></bucketExpression>
+					</bucket>
+					<crosstabHeader>
+						<cellContents>
+							<property name="biblivre.celula" value="canto"/>
+						</cellContents>
+					</crosstabHeader>
+				</columnGroup>
+				<measure name="n" class="java.lang.Integer" calculation="Count">
+					<measureExpression><![CDATA[$F{v}]]></measureExpression>
+				</measure>
+				<crosstabCell width="40" height="20">
+					<cellContents mode="Transparent">
+						<property name="biblivre.celula" value="dados"/>
+						<frame>
+							<reportElement x="0" y="0" width="40" height="20"/>
+							<textField>
+								<reportElement x="0" y="0" width="40" height="20"/>
+								<textFieldExpression><![CDATA[$V{n}]]></textFieldExpression>
+							</textField>
+						</frame>
+					</cellContents>
+				</crosstabCell>
+			</crosstab>
+		</band>
+	</detail>
+</jasperReport>

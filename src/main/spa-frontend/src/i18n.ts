@@ -22,6 +22,8 @@ export const i18n = {
     'euiModal.closeModal': 'Fecha esta janela',
     'euiPagination.page': 'Página',
     'euiPagination.of': 'de',
+    'euiPaginationButton.longPageString': 'Página {page} de {totalPages}',
+    'euiPaginationButton.shortPageString': 'Página {page}',
     'euiPaginationButtonArrow.firstPage': 'Primeira página',
     'euiPaginationButtonArrow.lastPage': 'Última página',
     'euiPaginationButtonArrow.nextPage': 'Próxima página',

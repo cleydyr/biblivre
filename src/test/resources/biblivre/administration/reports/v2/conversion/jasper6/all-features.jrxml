@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="todosOsRecursos" columnCount="2" printOrder="Horizontal" columnDirection="RTL" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="400" columnSpacing="2" leftMargin="10" rightMargin="11" topMargin="12" bottomMargin="13" isTitleNewPage="true" isSummaryNewPage="true" isSummaryWithPageHeaderAndFooter="true" isFloatColumnFooter="true" whenResourceMissingType="Key" isIgnorePagination="true" uuid="954101ee-cf24-4b07-b5a8-cea2041b22db">
+	<property name="com.jaspersoft.studio.unit" value="pixel"/>
+	<style name="base" isDefault="true" mode="Opaque" forecolor="#112233" backcolor="#FFFFFF" fill="Solid" radius="3" scaleImage="Clip" hTextAlign="Justified" vTextAlign="Bottom" rotation="Left" markup="styled" pattern="#,##0" isBlankWhenNull="true" fontName="DejaVu Sans" fontSize="10" isBold="true" isItalic="false" isUnderline="true" isStrikeThrough="false">
+		<pen lineWidth="1.5" lineStyle="Dashed" lineColor="#FF0000"/>
+		<box padding="2" topPadding="3">
+			<pen lineWidth="0.5"/>
+			<bottomPen lineStyle="Double"/>
+		</box>
+		<paragraph lineSpacing="Proportional" lineSpacingSize="1.2" firstLineIndent="4" leftIndent="5" spacingBefore="6" tabStopWidth="40"/>
+		<conditionalStyle>
+			<conditionExpression><![CDATA["a".length() > 0]]></conditionExpression>
+			<style mode="Opaque" backcolor="#C0C0C0"/>
+		</conditionalStyle>
+	</style>
+	<style name="child" style="base" fontSize="12"/>
+	<subDataset name="sub" whenResourceMissingType="Empty" uuid="bcfa7514-57e5-4044-b657-93223f91f5c3">
+		<parameter name="k" class="java.lang.String"/>
+		<queryString>
+			<![CDATA[SELECT 'a' AS c, 1 AS m]]>
+		</queryString>
+		<field name="c" class="java.lang.String"/>
+		<field name="m" class="java.lang.Integer"/>
+		<filterExpression><![CDATA[true]]></filterExpression>
+	</subDataset>
+	<parameter name="inicio" class="java.util.Date" isForPrompting="false">
+		<property name="x.y" value="z"/>
+		<parameterDescription><![CDATA[Data inicial]]></parameterDescription>
+		<defaultValueExpression><![CDATA[null]]></defaultValueExpression>
+	</parameter>
+	<parameter name="nome" class="java.lang.String"/>
+	<queryString>
+		<![CDATA[SELECT titulo, n FROM t WHERE a = $P{nome}]]>
+	</queryString>
+	<field name="titulo" class="java.lang.String">
+		<property name="com.jaspersoft.studio.field.name" value="titulo"/>
+		<fieldDescription><![CDATA[O titulo]]></fieldDescription>
+	</field>
+	<field name="n" class="java.lang.Integer"/>
+	<sortField name="titulo" order="Descending"/>
+	<sortField name="total" type="Variable"/>
+	<variable name="total" class="java.lang.Integer" resetType="Group" resetGroup="grp" incrementType="Page" calculation="Sum">
+		<variableExpression><![CDATA[$F{n}]]></variableExpression>
+		<initialValueExpression><![CDATA[0]]></initialValueExpression>
+	</variable>
+	<variable name="cnt" class="java.lang.Integer" incrementType="Group" incrementGroup="grp" calculation="Count">
+		<variableExpression><![CDATA[$F{n}]]></variableExpression>
+	</variable>
+	<filterExpression><![CDATA[$F{n} > 0]]></filterExpression>
+	<group name="grp" isStartNewColumn="true" isStartNewPage="true" isResetPageNumber="true" isReprintHeaderOnEachPage="true" minHeightToStartNewPage="20" footerPosition="StackAtBottom" keepTogether="true">
+		<groupExpression><![CDATA[$F{titulo}]]></groupExpression>
+		<groupHeader>
+			<band height="15"/>
+		</groupHeader>
+		<groupFooter>
+			<band height="16"/>
+		</groupFooter>
+	</group>
+	<background>
+		<band height="10"/>
+	</background>
+	<title>
+		<band height="200" splitType="Prevent">
+			<property name="band.prop" value="1"/>
+			<printWhenExpression><![CDATA[true]]></printWhenExpression>
+			<staticText>
+				<reportElement key="k1" style="base" positionType="Float" stretchType="ContainerHeight" isPrintRepeatedValues="false" mode="Transparent" x="1" y="2" width="100" height="20" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true" isPrintWhenDetailOverflows="true" printWhenGroupChanges="grp" forecolor="#0000FF" backcolor="#FFFF00" uuid="626d9fa3-72eb-4b64-ad5c-f393cb001713">
+					<property name="el.prop" value="v"/>
+					<propertyExpression name="el.expr"><![CDATA["x"]]></propertyExpression>
+					<printWhenExpression><![CDATA[$P{nome} != null]]></printWhenExpression>
+				</reportElement>
+				<box leftPadding="1">
+					<topPen lineWidth="2.0" lineColor="#00FF00"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle" rotation="UpsideDown" markup="none">
+					<font fontName="Serif" size="9.5" isBold="true" isItalic="true" isUnderline="true" isStrikeThrough="true"/>
+					<paragraph lineSpacing="Double" rightIndent="3">
+						<tabStop position="50" alignment="Right"/>
+					</paragraph>
+				</textElement>
+				<text><![CDATA[Olá &amp; &lt;mundo&gt;]]></text>
+			</staticText>
+			<textField textAdjust="StretchHeight" evaluationTime="Group" evaluationGroup="grp" pattern="dd/MM/yyyy" isBlankWhenNull="true" hyperlinkType="Reference" hyperlinkTarget="Blank" bookmarkLevel="1">
+				<reportElement x="0" y="30" width="200" height="20" uuid="5f5b9a44-3f96-4de1-ae41-010480ccba93"/>
+				<textFieldExpression><![CDATA[$F{titulo}]]></textFieldExpression>
+				<patternExpression><![CDATA["#"]]></patternExpression>
+				<anchorNameExpression><![CDATA["a"]]></anchorNameExpression>
+				<hyperlinkReferenceExpression><![CDATA["http://x"]]></hyperlinkReferenceExpression>
+				<hyperlinkAnchorExpression><![CDATA["b"]]></hyperlinkAnchorExpression>
+				<hyperlinkPageExpression><![CDATA[1]]></hyperlinkPageExpression>
+				<hyperlinkTooltipExpression><![CDATA["tip"]]></hyperlinkTooltipExpression>
+				<hyperlinkParameter name="hp">
+					<hyperlinkParameterExpression><![CDATA["v"]]></hyperlinkParameterExpression>
+				</hyperlinkParameter>
+			</textField>
+			<line direction="BottomUp">
+				<reportElement x="0" y="60" width="100" height="1" uuid="1618775b-8af5-486f-9950-d6438eebc690"/>
+				<graphicElement fill="Solid">
+					<pen lineWidth="2.0"/>
+				</graphicElement>
+			</line>
+			<rectangle radius="5">
+				<reportElement x="0" y="70" width="50" height="20" uuid="3312646d-be21-4c84-8a67-caa342f0089e"/>
+			</rectangle>
+			<ellipse>
+				<reportElement x="60" y="70" width="20" height="20" uuid="176425ac-3ca9-46d6-9cfc-eba3a7582ca9"/>
+			</ellipse>
+			<frame borderSplitType="DrawBorders">
+				<reportElement x="0" y="100" width="300" height="50" uuid="caba1fda-a446-46be-b803-03c31df1062b"/>
+				<box>
+					<pen lineWidth="1.0"/>
+				</box>
+				<staticText>
+					<reportElement x="1" y="1" width="10" height="10" uuid="9444c7da-0918-4556-9572-d1c405979280"/>
+					<text><![CDATA[in]]></text>
+				</staticText>
+			</frame>
+			<break type="Column">
+				<reportElement x="0" y="160" width="10" height="1" uuid="1553dd9a-31ec-4e05-b9a5-04d3f4dbf6cd"/>
+			</break>
+			<elementGroup>
+				<staticText>
+					<reportElement x="0" y="170" width="10" height="10" uuid="47a8712b-2993-4560-b77d-48ac3c2487eb"/>
+					<text><![CDATA[g]]></text>
+				</staticText>
+			</elementGroup>
+		</band>
+	</title>
+	<pageHeader>
+		<band height="11"/>
+	</pageHeader>
+	<columnHeader>
+		<band height="12"/>
+	</columnHeader>
+	<detail>
+		<band height="13"/>
+		<band height="14"/>
+	</detail>
+	<columnFooter>
+		<band height="15"/>
+	</columnFooter>
+	<pageFooter>
+		<band height="16"/>
+	</pageFooter>
+	<lastPageFooter>
+		<band height="17"/>
+	</lastPageFooter>
+	<summary>
+		<band height="60">
+			<crosstab isRepeatColumnHeaders="false" isRepeatRowHeaders="false" columnBreakOffset="5" horizontalPosition="Center" ignoreWidth="true">
+				<reportElement x="0" y="0" width="300" height="60" uuid="4d29575c-2a2f-4e59-82bb-cbd9566f104f"/>
+				<crosstabParameter name="cp">
+					<parameterValueExpression><![CDATA[$P{nome}]]></parameterValueExpression>
+				</crosstabParameter>
+				<crosstabDataset isDataPreSorted="true">
+					<dataset>
+						<incrementWhenExpression><![CDATA[true]]></incrementWhenExpression>
+						<datasetRun subDataset="sub" uuid="31ba2068-dedd-496f-ba3e-ab25e74b6ea8">
+							<datasetParameter name="k">
+								<datasetParameterExpression><![CDATA[$P{nome}]]></datasetParameterExpression>
+							</datasetParameter>
+							<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+						</datasetRun>
+					</dataset>
+				</crosstabDataset>
+				<rowGroup name="row" width="60" totalPosition="End" headerPosition="Middle">
+					<bucket order="Descending" class="java.lang.String">
+						<bucketExpression><![CDATA[$F{c}]]></bucketExpression>
+						<orderByExpression><![CDATA[$V{soma}]]></orderByExpression>
+					</bucket>
+					<crosstabRowHeader>
+						<cellContents backcolor="#FFAFAF" mode="Opaque">
+							<box>
+								<pen lineWidth="0.5"/>
+							</box>
+							<textField>
+								<reportElement x="0" y="0" width="56" height="15" uuid="82fd25c1-34bc-4d2a-ab9b-60a9048f8d72"/>
+								<textFieldExpression><![CDATA[$V{row}]]></textFieldExpression>
+							</textField>
+						</cellContents>
+					</crosstabRowHeader>
+					<crosstabTotalRowHeader>
+						<cellContents>
+							<staticText>
+								<reportElement x="0" y="0" width="56" height="15" uuid="ee5bff13-18bb-42e6-aaf8-89c79c22fa03"/>
+								<text><![CDATA[Total]]></text>
+							</staticText>
+						</cellContents>
+					</crosstabTotalRowHeader>
+				</rowGroup>
+				<columnGroup name="col" height="20" totalPosition="Start" headerPosition="Stretch">
+					<bucket class="java.lang.String">
+						<bucketExpression><![CDATA[$F{c}]]></bucketExpression>
+					</bucket>
+					<crosstabHeader>
+						<cellContents>
+							<staticText>
+								<reportElement x="0" y="0" width="56" height="15" uuid="59d83c87-db2c-42b0-9c11-9704e1a7f169"/>
+								<text><![CDATA[corner]]></text>
+							</staticText>
+						</cellContents>
+					</crosstabHeader>
+					<crosstabColumnHeader>
+						<cellContents>
+							<textField>
+								<reportElement x="0" y="0" width="46" height="15" uuid="ebef8c83-b9ea-4ff4-82d1-8196f91cb672"/>
+								<textFieldExpression><![CDATA[$V{col}]]></textFieldExpression>
+							</textField>
+						</cellContents>
+					</crosstabColumnHeader>
+					<crosstabTotalColumnHeader>
+						<cellContents/>
+					</crosstabTotalColumnHeader>
+				</columnGroup>
+				<measure name="soma" class="java.lang.Integer" calculation="Sum" percentageOf="GrandTotal">
+					<measureExpression><![CDATA[$F{m}]]></measureExpression>
+				</measure>
+				<crosstabCell width="50" height="20">
+					<cellContents backcolor="#FAFAFA" mode="Opaque">
+						<textField>
+							<reportElement x="0" y="0" width="46" height="15" uuid="9ca4fee4-49df-4cce-9eff-b78fe4808b4f"/>
+							<textFieldExpression><![CDATA[$V{soma}]]></textFieldExpression>
+						</textField>
+					</cellContents>
+				</crosstabCell>
+				<crosstabCell width="50" height="20" rowTotalGroup="row" columnTotalGroup="col">
+					<cellContents/>
+				</crosstabCell>
+				<whenNoDataCell>
+					<cellContents>
+						<staticText>
+							<reportElement x="0" y="0" width="100" height="20" uuid="5e22e63c-85a3-4d83-8bb9-c494c2c336f1"/>
+							<text><![CDATA[vazio]]></text>
+						</staticText>
+					</cellContents>
+				</whenNoDataCell>
+			</crosstab>
+		</band>
+	</summary>
+	<noData>
+		<band height="19"/>
+	</noData>
+</jasperReport>
+
