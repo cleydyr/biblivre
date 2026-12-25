@@ -30,6 +30,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -614,7 +615,12 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                             + coverId
                             + ", 'report.pdf'), ("
                             + sameNameId
-                            + ", 'report.pdf')");
+                            + ", 'report.pdf'), ("
+                            // Unrelated uploads with the ids of files this version stored.
+                            + currentId
+                            + ", 'report.pdf'), ("
+                            + templateMediaId
+                            + ", 'report.jrxml')");
             statement.executeUpdate(
                     "UPDATE single.digital_media SET name = 'capa.jpg' WHERE id = " + coverId);
             statement.executeUpdate(
@@ -661,16 +667,31 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                             .find(templateMediaId, ReportMediaRegistry.TEMPLATE_FILE_NAME)
                             .isEmpty());
 
-            // The other library's PDFs stay private without the deleted fill records.
+            // The other library's PDFs stay private without the deleted fill records. Files with
+            // the ids of files this version stored are unrelated, and are left alone.
+            Map<Integer, String> otherLibrary = new HashMap<>();
+
             try (Connection connection = dataSource.getConnection();
                     Statement statement = connection.createStatement();
                     ResultSet rs =
                             statement.executeQuery(
-                                    "SELECT DISTINCT name FROM legacy_other_library.digital_media")) {
-                assertTrue(rs.next());
-                assertEquals(ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME, rs.getString(1));
-                assertFalse(rs.next());
+                                    "SELECT id, name FROM legacy_other_library.digital_media")) {
+                while (rs.next()) {
+                    otherLibrary.put(rs.getInt(1), rs.getString(2));
+                }
             }
+
+            assertEquals(
+                    Map.of(
+                            coverId,
+                            ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME,
+                            sameNameId,
+                            ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME,
+                            currentId,
+                            "report.pdf",
+                            templateMediaId,
+                            "report.jrxml"),
+                    otherLibrary);
         } finally {
             try (Connection connection = dataSource.getConnection();
                     Statement statement = connection.createStatement()) {

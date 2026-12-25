@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -204,9 +205,12 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
      * reserved names for such files, in every library, so they stay private once the records that
      * kept them private are deleted. Before reports were scoped to libraries, a report could be
      * filled from any library, so its PDFs may sit in another one.
+     *
+     * @param templateMediaId the template's media id, or null when its file is known
+     * @param fillMediaIds the media ids of the fills whose files are not known
      */
     private static void reserveLegacyMediaNames(
-            Connection connection, long templateMediaId, List<Integer> fillMediaIds)
+            Connection connection, Long templateMediaId, List<Integer> fillMediaIds)
             throws Exception {
         List<String> schemas = new ArrayList<>();
 
@@ -233,7 +237,11 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                 pst.setString(2, ReportMediaRegistry.RESERVED_LEGACY_TEMPLATE_FILE_NAME);
                 pst.setString(3, ReportMediaRegistry.RESERVED_LEGACY_FILL_FILE_NAME);
                 pst.setString(4, ReportMediaRegistry.LEGACY_TEMPLATE_FILE_NAME);
-                pst.setInt(5, (int) templateMediaId);
+                if (templateMediaId == null) {
+                    pst.setNull(5, Types.INTEGER);
+                } else {
+                    pst.setInt(5, templateMediaId.intValue());
+                }
                 pst.setString(6, ReportMediaRegistry.LEGACY_FILL_FILE_NAME);
                 pst.setArray(7, connection.createArrayOf("integer", fillIds));
                 pst.executeUpdate();
@@ -305,8 +313,6 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                         }
                     }
 
-                    reserveLegacyMediaNames(connection, templateMediaId, fillMediaIds);
-
                     List<Integer> ownMediaIds = new ArrayList<>();
 
                     for (int fillMediaId : new LinkedHashSet<>(fillMediaIds)) {
@@ -329,6 +335,16 @@ public class ReportRepositoryImpl extends AbstractDAO implements ReportRepositor
                             id)) {
                         ownMediaIds.add((int) templateMediaId);
                     }
+
+                    // A file this version stored is known: any other file with its id, in any
+                    // library, is unrelated and is left alone.
+                    List<Integer> otherFillIds = new ArrayList<>(fillMediaIds);
+                    otherFillIds.removeAll(ownMediaIds);
+
+                    reserveLegacyMediaNames(
+                            connection,
+                            ownMediaIds.contains((int) templateMediaId) ? null : templateMediaId,
+                            otherFillIds);
 
                     deleteFillParametersByReportId(connection, id);
                     deleteFillsByReportId(connection, id);
