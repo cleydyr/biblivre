@@ -29,6 +29,7 @@ import {
   useUpdateReportMutation,
 } from './queries'
 import { getRestApiErrorMessage } from './reportApiErrors'
+import ReportErrors from './ReportErrors'
 import ReportFillForm from './ReportFillForm'
 import { getShortTypeName } from './reportParameterLogic'
 import ReportTemplateTable from './ReportTemplateTable'
@@ -165,6 +166,7 @@ export default function ReportApp() {
   }
 
   const handleAddReportSuccess = (report: ReportTemplate) => {
+    setErrors([])
     setScreen('list')
     showToast({
       ...buildSuccessToast(
@@ -332,7 +334,10 @@ export default function ReportApp() {
         <EuiFlyout
           ownFocus
           aria-labelledby={screenFlyoutId}
-          onClose={() => setScreen('list')}
+          onClose={() => {
+            setErrors([])
+            setScreen('list')
+          }}
         >
           <EuiFlyoutHeader hasBorder>
             <EuiTitle size='m'>
@@ -345,6 +350,7 @@ export default function ReportApp() {
             </EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
+            <ReportErrors errors={errors} />
             <UploadReportForm onSubmit={addReport} />
           </EuiFlyoutBody>
         </EuiFlyout>
@@ -366,7 +372,13 @@ export default function ReportApp() {
           })}
           rightSideItems={[
             screen !== 'upload' && (
-              <EuiButton fill onClick={() => setScreen('upload')}>
+              <EuiButton
+                fill
+                onClick={() => {
+                  setErrors([])
+                  setScreen('upload')
+                }}
+              >
                 <FormattedMessage
                   defaultMessage='Novo modelo'
                   id='app.reports.new'
@@ -376,18 +388,8 @@ export default function ReportApp() {
           ]}
         />
         <EuiPageTemplate.Section>
-          {errors.map((error) => (
-            <EuiCallOut
-              key={error}
-              color='danger'
-              iconType='error'
-              text={<p>{error}</p>}
-              title={formatMessage({
-                defaultMessage: 'Desculpe. Aconteceu um erro.',
-                id: 'app.reports.error.title',
-              })}
-            />
-          ))}
+          {/* The upload flyout covers the page, so it shows the errors itself. */}
+          {screen !== 'upload' && <ReportErrors errors={errors} />}
           <ReportTemplateTable
             reports={reports ?? []}
             onDelete={(report) => {
