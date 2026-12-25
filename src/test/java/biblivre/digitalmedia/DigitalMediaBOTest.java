@@ -232,6 +232,36 @@ class DigitalMediaBOTest {
     }
 
     @Test
+    void completeUpload_ofAnUploadPreparedBeforeItsNameWasReservedStoresAnotherName() {
+        bo.setDirectMediaStore(store);
+        bo.setRestrictedMediaRegistry(
+                new RestrictedMediaRegistry() {
+                    @Override
+                    public boolean isRestricted(int mediaId, String name) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean isReservedName(String name) {
+                        return "book.pdf".equals(name);
+                    }
+                });
+        PendingUpload upload = pending();
+
+        when(pendingDAO.findActive(upload.id())).thenReturn(Optional.of(upload));
+        when(store.head("single/key"))
+                .thenReturn(Optional.of(new StoredObject(10, "application/pdf")));
+        when(pendingDAO.complete(any())).thenReturn(Optional.of(41));
+
+        String id = bo.completeUpload(upload.id(), USER);
+
+        ArgumentCaptor<PendingUpload> completed = ArgumentCaptor.forClass(PendingUpload.class);
+        verify(pendingDAO).complete(completed.capture());
+        assertEquals("upload-book.pdf", completed.getValue().name());
+        assertEquals(DigitalMediaEncodingUtil.getEncodedId(41, "upload-book.pdf"), id);
+    }
+
+    @Test
     void completeUpload_withoutObjectCreatesNothing() {
         bo.setDirectMediaStore(store);
         PendingUpload upload = pending();

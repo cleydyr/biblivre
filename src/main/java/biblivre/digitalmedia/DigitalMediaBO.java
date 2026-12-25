@@ -193,6 +193,16 @@ public class DigitalMediaBO extends AbstractBO {
                                         new DirectUploadException(
                                                 "digitalmedia.error.file_not_found"));
 
+        // Again here: an upload prepared before a name was reserved may complete after.
+        upload =
+                new PendingUpload(
+                        upload.id(),
+                        upload.storageKey(),
+                        uploadName(upload.name()),
+                        upload.contentType(),
+                        upload.size(),
+                        upload.createdBy());
+
         Optional<DirectMediaStore.StoredObject> stored = store.head(upload.storageKey());
 
         if (stored.isEmpty()) {
