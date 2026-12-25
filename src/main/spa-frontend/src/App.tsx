@@ -7,6 +7,8 @@ import { useAuthSession } from './api-helpers/login/hooks'
 import { ACTIONS } from './api-helpers/menu/constants'
 import CatalogingBibliographicPage from './cataloging/CatalogingBibliographicPage'
 import CirculationLendingPage from './circulation/lending'
+import CirculationReservationPage from './circulation/reservation'
+import UserReservationPage from './circulation/reservation/UserReservationPage'
 import CirculationReturnPage from './circulation/return'
 import FeatureFlag from './components/FeatureFlag'
 import PageLoading from './components/PageLoading'
@@ -162,6 +164,22 @@ const appRoutes: RouteObject[] = [
     element: (
       <RequireMenuPermission action={ACTIONS.CIRCULATION_LENDING}>
         <CirculationReturnPage />
+      </RequireMenuPermission>
+    ),
+  },
+  {
+    path: 'circulation_reservation',
+    element: (
+      <RequireMenuPermission action={ACTIONS.CIRCULATION_RESERVATION}>
+        <CirculationReservationPage />
+      </RequireMenuPermission>
+    ),
+  },
+  {
+    path: 'circulation_user_reservation',
+    element: (
+      <RequireMenuPermission action={ACTIONS.CIRCULATION_USER_RESERVATION}>
+        <UserReservationPage />
       </RequireMenuPermission>
     ),
   },

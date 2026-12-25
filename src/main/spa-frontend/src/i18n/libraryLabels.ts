@@ -16,7 +16,10 @@ export const LIBRARY_LABEL_KEYS: Partial<Record<string, string>> = {
   'app.sideNav.cataloging': 'menu.cataloging',
   'app.sideNav.cataloging.bibliographic': 'menu.cataloging_bibliographic',
   'app.sideNav.circulation': 'menu.circulation',
+  'app.sideNav.circulation.reservation': 'menu.circulation_reservation',
   'app.sideNav.circulation.user': 'menu.circulation_user',
+  'app.sideNav.circulation.user_reservation':
+    'menu.circulation_user_reservation',
   'app.sideNav.search': 'menu.search',
   'app.sideNav.search.bibliographic': 'menu.search_bibliographic',
   'bibliographic-record.flyout.holdings': 'cataloging.tabs.holdings',
@@ -38,10 +41,33 @@ export const LIBRARY_LABEL_KEYS: Partial<Record<string, string>> = {
   'circulation.header.1': 'menu.circulation',
   'circulation.lending.page.status.available':
     'cataloging.holding.availability.available',
+  'circulation.reservation.blocked.no_reader':
+    'circulation.reservation.error.select_reader_first',
+  'circulation.reservation.page.header': 'menu.circulation_reservation',
+  'circulation.reservation.reader.enrollment': 'circulation.user_field.id',
+  'circulation.reservation.reader.name': 'circulation.user_field.name',
+  'circulation.reservation.reader.search_label':
+    'circulation.reservation.users.title',
+  'circulation.reservation.reader.status': 'circulation.user_field.status',
+  'circulation.reservation.reader.type': 'circulation.user_field.short_type',
+  'circulation.reservation.record.reserved_only':
+    'circulation.reservation.record_list_reserved',
+  'circulation.reservation.record.title':
+    'circulation.reservation.holdings.title',
+  'circulation.reservation.toast.cancel_failed':
+    'circulation.reservation.delete_failure',
+  'circulation.reservation.toast.cancelled':
+    'circulation.reservation.delete_success',
+  'circulation.reservation.toast.reserve_failed':
+    'circulation.reservation.reserve_failure',
+  'circulation.reservation.toast.reserved':
+    'circulation.reservation.reserve_success',
   'circulation.user.flyout.enrollment': 'circulation.user_field.id',
   'circulation.user.flyout.name': 'circulation.user_field.name',
   'circulation.user.flyout.status': 'circulation.user_field.status',
   'circulation.user.flyout.type': 'circulation.user_field.short_type',
+  'circulation.user_reservation.page.header':
+    'menu.circulation_user_reservation',
   'circulation.users.table.status.active': 'circulation.user_status.active',
   'circulation.users.table.status.blocked': 'circulation.user_status.blocked',
   'circulation.users.table.status.inactive': 'circulation.user_status.inactive',
@@ -66,8 +92,11 @@ export const LIBRARY_LABEL_KEYS: Partial<Record<string, string>> = {
   'search.bibliographic.header.2.simple': 'menu.search_bibliographic',
 }
 
-/** Same id as a classic label, but the two say different things. */
-const UNRELATED_IDS = new Set([
+/** Same id as a classic label, but the library's wording does not fit here. */
+const EXCLUDED_IDS = new Set([
+  // Their accessible names must contain the text on the button (WCAG 2.5.3).
+  'circulation.reservation.button.delete',
+  'circulation.reservation.button.reserve',
   // Copies that can be lent here, every copy there.
   'search.bibliographic.holdings_count',
 ])
@@ -95,7 +124,7 @@ export function applyLibraryLabels(
       // A label is plain text: it cannot stand in for a message with values.
       const isReplaceable =
         customizedKeys.has(key) &&
-        !UNRELATED_IDS.has(id) &&
+        !EXCLUDED_IDS.has(id) &&
         !message.includes('{')
 
       return [

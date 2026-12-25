@@ -5,10 +5,18 @@ import { PASSWORD, USERNAME } from './credentials'
 const SCHEMA_STORAGE_KEY = 'biblivre.selectedSchema'
 
 export async function login(page: Page): Promise<void> {
+  await loginAs(page, USERNAME, PASSWORD)
+}
+
+export async function loginAs(
+  page: Page,
+  username: string,
+  password: string,
+): Promise<void> {
   await page.goto('/spa/login')
 
-  await page.getByRole('textbox', { name: 'Usuário' }).fill(USERNAME)
-  await page.locator('input[name="password"]').fill(PASSWORD)
+  await page.getByRole('textbox', { name: 'Usuário' }).fill(username)
+  await page.locator('input[name="password"]').fill(password)
   await page
     .getByRole('button', { name: 'Entrar', exact: true })
     .click()
@@ -59,6 +67,21 @@ export async function navigateToCirculationUsers(page: Page): Promise<void> {
   await expect(
     page.getByRole('heading', { name: 'Circulação', level: 1 }),
   ).toBeVisible()
+}
+
+/** Opens a page of the Circulação menu, whose title is also its heading. */
+export async function navigateToCirculationPage(
+  page: Page,
+  name: string,
+): Promise<void> {
+  const circulationNav = page.getByRole('button', { name: 'Circulação' })
+  const pageNav = page.getByRole('button', { name, exact: true })
+
+  await circulationNav.click()
+  await expect(pageNav).toBeEnabled()
+  await pageNav.click()
+
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
 }
 
 export async function navigateToReports(page: Page): Promise<void> {
