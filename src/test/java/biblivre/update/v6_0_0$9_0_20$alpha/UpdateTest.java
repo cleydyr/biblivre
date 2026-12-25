@@ -51,6 +51,14 @@ class UpdateTest extends AbstractContainerDatabaseTest {
                 statement.execute(
                         "INSERT INTO global.report_fill (report_id, digital_media_id)"
                                 + " VALUES (9100, 92)");
+                // A template of this library and its PDF, stored by this version while an earlier
+                // run of this update had failed.
+                statement.execute(
+                        "INSERT INTO global.report (id, name, schema, digital_media_id)"
+                                + " VALUES (9101, 'Novo', 'legacy_report_update', 95)");
+                statement.execute(
+                        "INSERT INTO global.report_fill (report_id, digital_media_id)"
+                                + " VALUES (9101, 96)");
                 statement.execute(
                         """
                         INSERT INTO digital_media (id, name) VALUES
@@ -58,7 +66,9 @@ class UpdateTest extends AbstractContainerDatabaseTest {
                             (92, 'report.pdf'),
                             (93, 'report.pdf'),
                             (91, 'capa.jpg'),
-                            (94, 'biblivre-report-fill.pdf')
+                            (94, 'biblivre-report-fill.pdf'),
+                            (95, 'biblivre-report-template.jrxml'),
+                            (96, 'biblivre-report-fill.pdf')
                         """);
 
                 new Update().doUpdateScopedBySchema(connection);
@@ -84,10 +94,12 @@ class UpdateTest extends AbstractContainerDatabaseTest {
                                 // No fill points at it: an upload that happens to share the name.
                                 "93", "report.pdf",
                                 // Uploaded before the name was reserved.
-                                "94", "upload-biblivre-report-fill.pdf"),
+                                "94", "upload-biblivre-report-fill.pdf",
+                                "95", "biblivre-report-template.jrxml",
+                                "96", "biblivre-report-fill.pdf"),
                         names);
             } finally {
-                statement.execute("DELETE FROM global.report WHERE id = 9100");
+                statement.execute("DELETE FROM global.report WHERE id IN (9100, 9101)");
                 statement.execute("DROP SCHEMA legacy_report_update CASCADE");
             }
         }

@@ -34,9 +34,23 @@ public class Update implements UpdateService {
      * under the names reports are stored with is always one the reports feature stored. The
      * reserved names for legacy files are left alone: such files are kept private and never
      * deleted, and this step must not undo the renaming below if it runs again.
+     *
+     * <p>If this update fails, it runs again at the next start, and reports may have been stored
+     * under these names meanwhile. A file that a record of one of this library's reports points at
+     * is left alone: it is a report's file, or an upload that stays private by mistake.
      */
     static final String RENAME_UPLOADS_UNDER_RESERVED_NAMES =
-            "UPDATE digital_media SET name = ? || name WHERE name IN (?, ?)";
+            """
+            UPDATE digital_media SET name = ? || name
+            WHERE name IN (?, ?)
+              AND id NOT IN (
+                  SELECT digital_media_id FROM global.report WHERE schema = current_schema())
+              AND id NOT IN (
+                  SELECT f.digital_media_id
+                  FROM global.report_fill f
+                  JOIN global.report r ON r.id = f.report_id
+                  WHERE r.schema = current_schema())
+            """;
 
     @Override
     public void doUpdateScopedBySchema(Connection connection) {
