@@ -10,7 +10,8 @@ import { openHoldingLendingBag } from './testFixtures'
 
 import type { HoldingLendingBag } from '../../api-helpers/circulation/response-types'
 
-import type { LastReturnState, ReturnSlipItem } from './useCirculationReturn'
+import type { ReturnSlipItem } from './useCirculationReturn'
+import type { LastReturnState } from './useLastReturn'
 
 vi.mock('@zxing/browser', () => import('../../test/zxingMock'))
 

@@ -1,9 +1,8 @@
 import {
   EuiBadge,
   EuiButton,
+  EuiButtonEmpty,
   EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiPagination,
@@ -17,16 +16,17 @@ import {
 import { Fragment } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 
-import BarcodeScannerButton from '../../components/BarcodeScannerButton'
 import HoldingLendingSummary from '../return/HoldingLendingSummary'
 
+import LendingSearchBar from './LendingSearchBar'
 import {
+  getHoldingLabel,
   getHoldingStatus,
   isOpenLending,
   isReservedForOtherReaders,
   isUserBlocked,
 } from './lendingState'
-import { RenewButton } from './ReaderColumn'
+import { RenewButton, ReturnButton } from './ReaderColumn'
 
 import type { FC } from 'react'
 
@@ -41,13 +41,14 @@ type Props = {
   reader: LendingReader | null
   blockReason: LendBlockReason | null
   isMutating: boolean
+  currencySymbol: string
   now: Date
   onLend: (bag: HoldingLendingBag) => void
   onRenew: (bag: HoldingLendingBag) => void
   onReturn: (bag: HoldingLendingBag) => void
 }
 
-const HoldingColumn: FC<Props> = ({ reader, ...props }) => (
+const HoldingColumn: FC<Props> = (props) => (
   <Fragment>
     <EuiTitle size='xs'>
       <h2>
@@ -58,38 +59,11 @@ const HoldingColumn: FC<Props> = ({ reader, ...props }) => (
       </h2>
     </EuiTitle>
     <EuiSpacer size='s' />
-    {reader ? (
-      <HoldingSearch reader={reader} {...props} />
-    ) : (
-      <EuiPanel hasBorder>
-        <EuiEmptyPrompt
-          body={
-            <FormattedMessage
-              defaultMessage='A busca de exemplares fica disponível depois que você escolhe o leitor.'
-              id='circulation.lending.page.holding.empty_body'
-            />
-          }
-          iconType='user'
-          title={
-            <h3>
-              <FormattedMessage
-                defaultMessage='Selecione um leitor'
-                id='circulation.lending.page.holding.empty_title'
-              />
-            </h3>
-          }
-          titleSize='xs'
-        />
-      </EuiPanel>
-    )}
+    <HoldingSearch {...props} />
   </Fragment>
 )
 
-const HoldingSearch: FC<Omit<Props, 'reader'> & { reader: LendingReader }> = ({
-  holdingSearch,
-  reader,
-  ...cardProps
-}) => {
+const HoldingSearch: FC<Props> = ({ holdingSearch, reader, ...cardProps }) => {
   const { formatMessage } = useIntl()
   const {
     query,
@@ -100,7 +74,9 @@ const HoldingSearch: FC<Omit<Props, 'reader'> & { reader: LendingReader }> = ({
     paging,
     emptyMessage,
     isLoading,
+    inputRef,
     onSearch,
+    onClear,
   } = holdingSearch
 
   const handleScan = (text: string) => {
@@ -110,30 +86,22 @@ const HoldingSearch: FC<Omit<Props, 'reader'> & { reader: LendingReader }> = ({
 
   return (
     <EuiPanel hasBorder>
-      <EuiFlexGroup alignItems='center' gutterSize='s' responsive={false}>
-        <EuiFlexItem>
-          <EuiFieldSearch
-            autoFocus
-            fullWidth
-            isClearable
-            aria-label={formatMessage({
-              defaultMessage: 'Buscar exemplar',
-              id: 'circulation.lending.page.holding.search_label',
-            })}
-            isLoading={isLoading}
-            placeholder={formatMessage({
-              defaultMessage: 'Tombo, título ou autor (Enter para buscar)',
-              id: 'circulation.lending.page.holding.search_placeholder',
-            })}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onSearch={() => void onSearch(1)}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <BarcodeScannerButton onScan={handleScan} />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <LendingSearchBar
+        inputRef={inputRef}
+        isLoading={isLoading}
+        label={formatMessage({
+          defaultMessage: 'Buscar exemplar',
+          id: 'circulation.lending.page.holding.search_label',
+        })}
+        placeholder={formatMessage({
+          defaultMessage: 'Tombo, título ou autor',
+          id: 'circulation.lending.page.holding.search_placeholder',
+        })}
+        query={query}
+        onQueryChange={setQuery}
+        onScan={handleScan}
+        onSearch={() => void onSearch(1)}
+      />
       <EuiSpacer size='s' />
       <EuiSwitch
         compressed
@@ -145,6 +113,22 @@ const HoldingSearch: FC<Omit<Props, 'reader'> & { reader: LendingReader }> = ({
         onChange={(event) => setOnlyLent(event.target.checked)}
       />
       <EuiSpacer size='m' />
+      {results !== null && (
+        <Fragment>
+          <EuiButtonEmpty
+            flush='left'
+            iconType='cross'
+            size='s'
+            onClick={onClear}
+          >
+            <FormattedMessage
+              defaultMessage='Limpar busca de exemplares'
+              id='circulation.lending.page.holding.clear_search'
+            />
+          </EuiButtonEmpty>
+          <EuiSpacer size='s' />
+        </Fragment>
+      )}
       <HoldingResults
         emptyMessage={emptyMessage}
         paging={paging}
@@ -158,8 +142,7 @@ const HoldingSearch: FC<Omit<Props, 'reader'> & { reader: LendingReader }> = ({
 }
 
 const HoldingResults: FC<
-  Omit<Props, 'holdingSearch' | 'reader'> & {
-    reader: LendingReader
+  Omit<Props, 'holdingSearch'> & {
     results: HoldingLendingBag[] | null
     paging: CirculationLendingState['holdingSearch']['paging']
     emptyMessage: string | undefined
@@ -171,10 +154,17 @@ const HoldingResults: FC<
   if (results === null) {
     return (
       <EuiText color='subdued' size='s'>
-        <FormattedMessage
-          defaultMessage='Leia o código de barras ou digite o tombo: se apenas um exemplar disponível corresponder, o empréstimo é feito na hora (exceto quando o título está reservado para outros leitores).'
-          id='circulation.lending.page.holding.search_hint'
-        />
+        {cardProps.reader ? (
+          <FormattedMessage
+            defaultMessage='Leia o código de barras ou digite o tombo: se apenas um exemplar disponível corresponder, o empréstimo é feito na hora (exceto quando o título está reservado para outros leitores).'
+            id='circulation.lending.page.holding.search_hint'
+          />
+        ) : (
+          <FormattedMessage
+            defaultMessage='Para emprestar, selecione antes um leitor. Para renovar ou devolver, basta buscar o exemplar.'
+            id='circulation.lending.page.holding.no_reader_hint'
+          />
+        )}
       </EuiText>
     )
   }
@@ -229,13 +219,13 @@ const HoldingResults: FC<
 }
 
 const HoldingCard: FC<
-  Omit<Props, 'holdingSearch' | 'reader'> & {
+  Omit<Props, 'holdingSearch'> & {
     bag: HoldingLendingBag
-    reader: LendingReader
   }
 > = ({
   bag,
   reader,
+  currencySymbol,
   blockReason,
   isMutating,
   now,
@@ -243,7 +233,7 @@ const HoldingCard: FC<
   onRenew,
   onReturn,
 }) => {
-  const status = getHoldingStatus(bag, reader.user.id)
+  const status = getHoldingStatus(bag, reader?.user.id)
   // Only open lendings matter here; hide the last closed one.
   const summaryBag = isOpenLending(bag.lending)
     ? bag
@@ -251,7 +241,10 @@ const HoldingCard: FC<
 
   return (
     <EuiPanel hasBorder paddingSize='m'>
-      <HoldingLendingSummary holdingLendingBag={summaryBag} />
+      <HoldingLendingSummary
+        currencySymbol={currencySymbol}
+        holdingLendingBag={summaryBag}
+      />
       {status === 'available' && isReservedForOtherReaders(bag, reader) && (
         <Fragment>
           <EuiSpacer size='s' />
@@ -275,7 +268,7 @@ const HoldingCard: FC<
             />
           </EuiFlexItem>
         )}
-        {(status === 'lent_to_reader' || status === 'lent_to_other') && (
+        {isOpenLending(bag.lending) && (
           <Fragment>
             <EuiFlexItem grow={false}>
               <RenewButton
@@ -287,16 +280,11 @@ const HoldingCard: FC<
               />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiButton
-                disabled={isMutating}
-                size='s'
-                onClick={() => onReturn(bag)}
-              >
-                <FormattedMessage
-                  defaultMessage='Devolver'
-                  id='circulation.lending.page.button.return'
-                />
-              </EuiButton>
+              <ReturnButton
+                bag={bag}
+                isDisabled={isMutating}
+                onReturn={onReturn}
+              />
             </EuiFlexItem>
           </Fragment>
         )}
@@ -341,6 +329,15 @@ const HoldingStatusBadge: FC<{ status: HoldingStatus }> = ({ status }) => {
           />
         </EuiBadge>
       )
+    case 'lent':
+      return (
+        <EuiBadge color='warning'>
+          <FormattedMessage
+            defaultMessage='Emprestado'
+            id='circulation.lending.page.status.lent'
+          />
+        </EuiBadge>
+      )
     case 'lent_to_reader':
       return (
         <EuiBadge color='primary'>
@@ -382,7 +379,15 @@ const LendButton: FC<{
   const button = (
     <EuiButton
       fill
-      disabled={blockReason !== null || isDisabled}
+      hasAriaDisabled
+      aria-label={formatMessage(
+        {
+          defaultMessage: 'Emprestar {holding}',
+          id: 'circulation.lending.page.button.lend_label',
+        },
+        { holding: getHoldingLabel(bag) },
+      )}
+      isDisabled={blockReason !== null || isDisabled}
       size='s'
       onClick={() => onLend(bag)}
     >
@@ -397,23 +402,22 @@ const LendButton: FC<{
     return button
   }
 
-  return (
-    <EuiToolTip
-      content={
-        blockReason === 'blocked_reader'
-          ? formatMessage({
-              defaultMessage: 'O leitor está bloqueado ou inativo',
-              id: 'circulation.lending.page.lend_disabled.blocked',
-            })
-          : formatMessage({
-              defaultMessage: 'O leitor atingiu o limite de empréstimos',
-              id: 'circulation.lending.page.lend_disabled.limit',
-            })
-      }
-    >
-      {button}
-    </EuiToolTip>
-  )
+  const reasons: Record<LendBlockReason, string> = {
+    no_reader: formatMessage({
+      defaultMessage: 'Selecione primeiro um leitor',
+      id: 'circulation.lending.page.lend_disabled.no_reader',
+    }),
+    blocked_reader: formatMessage({
+      defaultMessage: 'O leitor está bloqueado ou inativo',
+      id: 'circulation.lending.page.lend_disabled.blocked',
+    }),
+    limit_reached: formatMessage({
+      defaultMessage: 'O leitor atingiu o limite de empréstimos',
+      id: 'circulation.lending.page.lend_disabled.limit',
+    }),
+  }
+
+  return <EuiToolTip content={reasons[blockReason]}>{button}</EuiToolTip>
 }
 
 export default HoldingColumn

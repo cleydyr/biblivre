@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
 import {
@@ -17,12 +17,14 @@ import {
 import { useUserType } from '../../api-helpers/user-type/hooks'
 import { useToasts } from '../../toasts/useToasts'
 import { findUniqueHoldingIdentifierMatch } from '../return/useCirculationReturn'
+import useLastReturn from '../return/useLastReturn'
 
 import {
   applyBagToReader,
   applyBagToResults,
   getHoldingStatus,
   getLendBlockReason,
+  getNeighbourReader,
   getReceiptLendingIds,
   isReservedForOtherReaders,
   sumPendingFines,
@@ -72,6 +74,10 @@ const useCirculationLending = () => {
   )
   const [readerPaging, setReaderPaging] = useState<Paging | null>(null)
   const [readerEmptyMessage, setReaderEmptyMessage] = useState<string>()
+  const [readerField, setReaderField] = useState('')
+  // The field of the results on screen, which may differ from the select.
+  const [searchedField, setSearchedField] = useState('')
+  const [loadedReaderQuery, setLoadedReaderQuery] = useState('')
   const [reader, setReader] = useState<LendingReader | null>(null)
 
   const [holdingQuery, setHoldingQuery] = useState('')
@@ -81,6 +87,12 @@ const useCirculationLending = () => {
   >(null)
   const [holdingPaging, setHoldingPaging] = useState<Paging | null>(null)
   const [holdingEmptyMessage, setHoldingEmptyMessage] = useState<string>()
+
+  const [currencySymbol, setCurrencySymbol] = useState('')
+  const [announcement, setAnnouncement] = useState('')
+  const holdingInputRef = useRef<HTMLInputElement | null>(null)
+  const readerInputRef = useRef<HTMLInputElement | null>(null)
+  const lastReturnTitleRef = useRef<HTMLHeadingElement>(null)
 
   const [operations, setOperations] = useState<SessionOperation[]>([])
 
@@ -97,7 +109,9 @@ const useCirculationLending = () => {
     useCirculationUserTabData(readerId ?? 0, 'fines', readerId !== undefined)
 
   const lendingLimit = userType?.lendingLimit
-  const blockReason = reader ? getLendBlockReason(reader, lendingLimit) : null
+  const blockReason = reader
+    ? getLendBlockReason(reader, lendingLimit)
+    : 'no_reader'
   const pendingFines =
     finesData && !isFetchingFines
       ? sumPendingFines(finesData.data.data ?? [])
@@ -138,42 +152,192 @@ const useCirculationLending = () => {
     ])
   }
 
+  const setHoldingInput = useCallback((node: HTMLInputElement | null) => {
+    holdingInputRef.current = node
+  }, [])
+
+  const setReaderInput = useCallback((node: HTMLInputElement | null) => {
+    readerInputRef.current = node
+  }, [])
+
+  // Lending, renewing and returning can remove the button that was pressed, so
+  // focus goes to where the desk continues: the next holding to look up.
+  const focusHoldingSearch = () => holdingInputRef.current?.focus()
+
+  const invalidateFines = (userId: number | undefined) => {
+    if (userId !== undefined) {
+      void queryClient.invalidateQueries({
+        queryKey: circulationQueryKeys.userTabData(userId, 'fines'),
+      })
+    }
+  }
+
+  const {
+    isBusy: isLastReturnBusy,
+    lastReturn,
+    setLastReturn,
+    onPayFine,
+    onAdjustFine,
+    onUndo,
+    undoStillAvailable,
+    adjustFineId,
+    setAdjustFineId,
+    adjustValue,
+    setAdjustValue,
+  } = useLastReturn({
+    onUndone: (bag) => {
+      applyBag(bag)
+      setOperations((previous) =>
+        previous.filter(
+          ({ kind, lendingId }) =>
+            kind !== 'return' || lendingId !== bag.lending?.id,
+        ),
+      )
+      invalidateFines(bag.lending?.userId)
+      focusHoldingSearch()
+    },
+    onFineChanged: (userId) => {
+      invalidateFines(userId)
+      lastReturnTitleRef.current?.focus()
+    },
+  })
+
+  const dismissLastReturn = () => {
+    setLastReturn(null)
+    focusHoldingSearch()
+  }
+
   const applyBag = (bag: HoldingLendingBag) => {
     setReader((current) => current && applyBagToReader(current, bag))
+    // Coming back to a reader from the list must show the same lendings.
+    setReaderResults(
+      (current) => current?.map((row) => applyBagToReader(row, bag)) ?? null,
+    )
     setHoldingResults((current) => applyBagToResults(current, bag))
+  }
+
+  const loadReaders = async (query: string, field: string, page: number) => {
+    const response = await readerSearchMutation.mutateAsync({
+      query,
+      field,
+      page,
+    })
+
+    setReaderPaging(toPaging(response))
+    setSearchedField(field)
+
+    if (!response.success) {
+      setReaderResults([])
+      setReaderEmptyMessage(response.message)
+      setAnnouncement(response.message)
+      return null
+    }
+
+    setReaderResults(response.search.data)
+    setReaderEmptyMessage(undefined)
+    setCurrencySymbol(response.currency_symbol ?? '')
+
+    return response.search
   }
 
   // queryOverride lets callers (e.g. a barcode scan) search with a value that
   // was just set but is not yet visible in readerQuery state.
   const searchReaders = async (page = 1, queryOverride?: string) => {
-    const response = await readerSearchMutation.mutateAsync({
-      query: (queryOverride ?? readerQuery).trim(),
-      page,
-    })
+    const query = (queryOverride ?? readerQuery).trim()
+    const search = await loadReaders(query, readerField, page)
 
-    setReaderPaging(toPaging(response))
-
-    if (!response.success) {
-      setReaderResults([])
-      setReaderEmptyMessage(response.message)
+    if (!search) {
       return
     }
 
-    setReaderResults(response.search.data)
-    setReaderEmptyMessage(undefined)
+    setLoadedReaderQuery(query)
+
+    // Like the classic screen, a single match is opened right away.
+    if (search.record_count === 1 && search.data.length === 1) {
+      selectReader(search.data[0])
+      return
+    }
+
+    setAnnouncement(
+      formatMessage(
+        {
+          defaultMessage:
+            '{count, plural, one {# leitor encontrado} other {# leitores encontrados}}',
+          id: 'circulation.lending.page.reader.found',
+        },
+        { count: search.record_count },
+      ),
+    )
+  }
+
+  const showReader = (selected: LendingReader) => {
+    setReader(selected)
+    setAnnouncement(
+      formatMessage(
+        {
+          defaultMessage: 'Leitor selecionado: {name}',
+          id: 'circulation.lending.page.reader.selected',
+        },
+        { name: selected.user.name },
+      ),
+    )
   }
 
   const selectReader = (selected: LendingReader) => {
-    setReader(selected)
-    setHoldingQuery('')
-    setHoldingResults(null)
-    setHoldingPaging(null)
+    showReader(selected)
+    focusHoldingSearch()
   }
 
   const clearReader = () => {
     setReader(null)
+  }
+
+  const clearReaderSearch = () => {
+    setReaderQuery('')
+    setReaderResults(null)
+    setReaderPaging(null)
+    readerInputRef.current?.focus()
+  }
+
+  const clearHoldingSearch = () => {
+    setHoldingQuery('')
     setHoldingResults(null)
     setHoldingPaging(null)
+    focusHoldingSearch()
+  }
+
+  const getNeighbour = (step: 1 | -1) =>
+    reader && readerResults
+      ? getNeighbourReader(readerResults, reader.user.id, readerPaging, step)
+      : null
+
+  const stepReader = async (step: 1 | -1) => {
+    const neighbour = getNeighbour(step)
+
+    if (!neighbour) {
+      return
+    }
+
+    if ('index' in neighbour) {
+      const next = readerResults?.[neighbour.index]
+
+      if (next) {
+        showReader(next)
+      }
+
+      return
+    }
+
+    const search = await loadReaders(
+      loadedReaderQuery,
+      searchedField,
+      neighbour.page,
+    )
+    const next = search?.data.at(step === 1 ? 0 : -1)
+
+    if (next) {
+      showReader(next)
+    }
   }
 
   const lend = async (bag: HoldingLendingBag) => {
@@ -203,6 +367,7 @@ const useCirculationLending = () => {
     if (response.success) {
       applyBag(response.data)
       recordOperation('lend', response.data)
+      focusHoldingSearch()
     }
   }
 
@@ -223,12 +388,24 @@ const useCirculationLending = () => {
     if (!response.success) {
       setHoldingResults([])
       setHoldingEmptyMessage(response.message)
+      setAnnouncement(response.message)
       return
     }
 
     const results = response.search.data
     setHoldingResults(results)
     setHoldingEmptyMessage(undefined)
+    setCurrencySymbol(response.currency_symbol ?? '')
+    setAnnouncement(
+      formatMessage(
+        {
+          defaultMessage:
+            '{count, plural, one {# exemplar encontrado} other {# exemplares encontrados}}',
+          id: 'circulation.lending.page.holding.found',
+        },
+        { count: response.search.record_count },
+      ),
+    )
 
     // A scanned accession number that matches one available holding is lent
     // right away, like the Return screen does for returns. A title reserved
@@ -288,7 +465,7 @@ const useCirculationLending = () => {
       return
     }
 
-    const { userId } = bag.lending
+    const { userId, daysLate, dailyFine, estimatedFine } = bag.lending
     const response = await returnMutation.mutateAsync(bag.lending.id)
 
     notify(
@@ -308,10 +485,22 @@ const useCirculationLending = () => {
     if (response.success) {
       applyBag(response.data)
       recordOperation('return', response.data)
-      // A late return creates a fine on the server.
-      void queryClient.invalidateQueries({
-        queryKey: circulationQueryKeys.userTabData(userId, 'fines'),
+      // The server drops the late figures once the lending is closed.
+      setLastReturn({
+        holdingLendingBag: {
+          ...response.data,
+          lending: response.data.lending && {
+            ...response.data.lending,
+            daysLate,
+            dailyFine,
+            estimatedFine,
+          },
+        },
+        undoAvailableUntil: response.undo_available_until,
+        nextReservation: response.next_reservation,
       })
+      // A late return creates a fine on the server.
+      invalidateFines(userId)
     }
   }
 
@@ -340,15 +529,27 @@ const useCirculationLending = () => {
 
     const printWindow = window.open('', '_blank')
 
-    if (printWindow) {
-      printWindow.document.write(response.receipt)
-      printWindow.document.close()
-      printWindow.focus()
-      printWindow.print()
+    if (!printWindow) {
+      notify(
+        false,
+        undefined,
+        formatMessage({
+          defaultMessage:
+            'O navegador bloqueou a janela do recibo. Permita pop-ups e tente de novo.',
+          id: 'circulation.lending.page.toast.receipt_popup_blocked',
+        }),
+      )
+      return
     }
+
+    printWindow.document.write(response.receipt)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
   }
 
   const isMutating =
+    isLastReturnBusy ||
     lendMutation.isPending ||
     renewMutation.isPending ||
     returnMutation.isPending ||
@@ -362,8 +563,44 @@ const useCirculationLending = () => {
       paging: readerPaging,
       emptyMessage: readerEmptyMessage,
       isLoading: readerSearchMutation.isPending,
+      field: readerField,
+      setField: setReaderField,
+      searchedField,
+      inputRef: setReaderInput,
       onSearch: searchReaders,
+      onClear: clearReaderSearch,
     },
+    readerNavigation: {
+      position:
+        reader && readerResults
+          ? ((readerPaging?.page ?? 1) - 1) * (readerPaging?.pageSize ?? 0) +
+            readerResults.findIndex(({ user }) => user.id === reader.user.id) +
+            1
+          : 0,
+      total: readerPaging?.total ?? readerResults?.length ?? 0,
+      hasPrevious: getNeighbour(-1) !== null,
+      hasNext: getNeighbour(1) !== null,
+      isLoading: readerSearchMutation.isPending,
+      onPrevious: () => void stepReader(-1),
+      onNext: () => void stepReader(1),
+    },
+    lastReturnPanel: lastReturn && {
+      lastReturn,
+      undoStillAvailable,
+      isBusy: isLastReturnBusy,
+      adjustFineId,
+      setAdjustFineId,
+      adjustValue,
+      setAdjustValue,
+      onUndo: () => void onUndo(),
+      onPayFine: (fineId: number, exempt?: boolean) =>
+        void onPayFine(fineId, exempt),
+      onAdjustFine: () => void onAdjustFine(),
+      onDismiss: dismissLastReturn,
+    },
+    lastReturnTitleRef,
+    announcement,
+    currencySymbol,
     holdingSearch: {
       query: holdingQuery,
       setQuery: setHoldingQuery,
@@ -373,7 +610,9 @@ const useCirculationLending = () => {
       paging: holdingPaging,
       emptyMessage: holdingEmptyMessage,
       isLoading: holdingSearchMutation.isPending,
+      inputRef: setHoldingInput,
       onSearch: searchHoldings,
+      onClear: clearHoldingSearch,
     },
     reader,
     userType,

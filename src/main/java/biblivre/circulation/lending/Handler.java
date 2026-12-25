@@ -119,6 +119,7 @@ public class Handler extends AbstractHandler {
 
         try {
             put("search", lendingInfo.toJSONObject());
+            putCurrencySymbol();
         } catch (JSONException e) {
             this.setMessage(ActionResult.WARNING, ERROR_INVALID_JSON);
         }
@@ -143,11 +144,17 @@ public class Handler extends AbstractHandler {
             }
 
             put("search", list.toJSONObject());
+            putCurrencySymbol();
         } catch (JSONException e) {
             this.setMessage(ActionResult.WARNING, ERROR_INVALID_JSON);
         } catch (SearchException e) {
             this.setMessage(ActionResult.ERROR, "error.internal_error");
         }
+    }
+
+    /** The library's own currency, shown next to fine amounts. */
+    private void putCurrencySymbol() {
+        put("currency_symbol", configurationBO.getString(Constants.CONFIG_CURRENCY));
     }
 
     private LendingListDTO populateLendingList(UserDTO user) {

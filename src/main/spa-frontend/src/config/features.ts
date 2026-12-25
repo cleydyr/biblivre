@@ -5,8 +5,6 @@ import { getFlagsmithEnvironmentId } from './flagsmith-env'
 /** Boolean feature name in Flagsmith (must exist in the project/environment). */
 export const SEARCH_EXCEL_EXPORT_FEATURE = 'search_excel_export' as const
 export const SEARCH_INTELLIGENT_FEATURE = 'search_intelligent' as const
-export const CIRCULATION_LENDING_PROTOTYPE_FEATURE =
-  'circulation_lending_prototype' as const
 export const CATALOGING_BIBLIOGRAPHIC_FEATURE =
   'cataloging_bibliographic' as const
 

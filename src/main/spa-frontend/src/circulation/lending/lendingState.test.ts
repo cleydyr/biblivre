@@ -12,6 +12,7 @@ import {
   getDaysLate,
   getHoldingStatus,
   getLendBlockReason,
+  getNeighbourReader,
   getReceiptLendingIds,
   isReservedForOtherReaders,
   sumPendingFines,
@@ -223,5 +224,23 @@ describe('session helpers', () => {
         3,
       ),
     ).toEqual([1, 2])
+  })
+})
+
+describe('getNeighbourReader', () => {
+  const readers = [1, 2].map((id) => ({ id, user: { id } }) as LendingReader)
+
+  it('moves within the page, then to the neighbouring pages', () => {
+    const paging = { page: 2, pageCount: 3 }
+
+    expect(getNeighbourReader(readers, 1, paging, 1)).toEqual({ index: 1 })
+    expect(getNeighbourReader(readers, 2, paging, 1)).toEqual({ page: 3 })
+    expect(getNeighbourReader(readers, 1, paging, -1)).toEqual({ page: 1 })
+  })
+
+  it('stops at both ends and for readers outside the results', () => {
+    expect(getNeighbourReader(readers, 2, null, 1)).toBeNull()
+    expect(getNeighbourReader(readers, 1, null, -1)).toBeNull()
+    expect(getNeighbourReader(readers, 9, null, 1)).toBeNull()
   })
 })

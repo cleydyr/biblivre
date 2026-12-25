@@ -16,7 +16,6 @@ import PageNotFound from './components/PageNotFound'
 import RequireMenuPermission from './components/RequireMenuPermission'
 import {
   CATALOGING_BIBLIOGRAPHIC_FEATURE,
-  CIRCULATION_LENDING_PROTOTYPE_FEATURE,
   SEARCH_INTELLIGENT_FEATURE,
   useAreFeatureFlagsLoading,
 } from './config/features'
@@ -152,11 +151,9 @@ const appRoutes: RouteObject[] = [
   {
     path: 'circulation_lending',
     element: (
-      <FeaturePage name={CIRCULATION_LENDING_PROTOTYPE_FEATURE}>
-        <RequireMenuPermission action={ACTIONS.CIRCULATION_LENDING}>
-          <CirculationLendingPage />
-        </RequireMenuPermission>
-      </FeaturePage>
+      <RequireMenuPermission action={ACTIONS.CIRCULATION_LENDING}>
+        <CirculationLendingPage />
+      </RequireMenuPermission>
     ),
   },
   {

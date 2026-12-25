@@ -12,14 +12,16 @@ import {
   EuiTitle,
 } from '@elastic/eui'
 import { Fragment } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
+
+import { useFineAmountFormat } from '../lib'
 
 import HoldingLendingSummary from './HoldingLendingSummary'
 import NextReservationNotice from './NextReservationNotice'
 
-import type { FC } from 'react'
+import type { FC, RefObject } from 'react'
 
-import type { LastReturnState } from './useCirculationReturn'
+import type { LastReturnState } from './useLastReturn'
 
 type Props = {
   lastReturn: LastReturnState
@@ -32,6 +34,10 @@ type Props = {
   onUndo: () => void
   onPayFine: (fineId: number, exempt?: boolean) => void
   onAdjustFine: () => void
+  currencySymbol?: string
+  /** Lets the page move focus here once the return button is gone. */
+  titleRef?: RefObject<HTMLHeadingElement>
+  onDismiss?: () => void
 }
 
 const LastReturnPanel: FC<Props> = ({
@@ -45,7 +51,12 @@ const LastReturnPanel: FC<Props> = ({
   onUndo,
   onPayFine,
   onAdjustFine,
+  currencySymbol,
+  titleRef,
+  onDismiss,
 }) => {
+  const { formatMessage } = useIntl()
+  const formatFineAmount = useFineAmountFormat()
   const { holdingLendingBag, nextReservation } = lastReturn
   const fine = holdingLendingBag.lendingFine
   const unpaidFine = fine && !fine.payment
@@ -54,29 +65,44 @@ const LastReturnPanel: FC<Props> = ({
     <EuiPanel color='success' paddingSize='m'>
       <EuiFlexGroup alignItems='center' justifyContent='spaceBetween'>
         <EuiTitle size='xs'>
-          <h2>
+          <h2 ref={titleRef} tabIndex={-1}>
             <FormattedMessage
               defaultMessage='Última devolução'
               id='circulation.return.last_return.title'
             />
           </h2>
         </EuiTitle>
-        {undoStillAvailable && (
-          <EuiButtonEmpty
-            color='danger'
-            disabled={isBusy}
-            iconType='undo'
-            onClick={onUndo}
-          >
-            <FormattedMessage
-              defaultMessage='Desfazer'
-              id='circulation.return.undo'
-            />
-          </EuiButtonEmpty>
-        )}
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize='s' responsive={false}>
+            {undoStillAvailable && (
+              <EuiButtonEmpty
+                color='danger'
+                disabled={isBusy}
+                iconType='undo'
+                onClick={onUndo}
+              >
+                <FormattedMessage
+                  defaultMessage='Desfazer'
+                  id='circulation.return.undo'
+                />
+              </EuiButtonEmpty>
+            )}
+            {onDismiss && (
+              <EuiButtonEmpty iconType='cross' onClick={onDismiss}>
+                <FormattedMessage
+                  defaultMessage='Fechar'
+                  id='circulation.return.last_return.dismiss'
+                />
+              </EuiButtonEmpty>
+            )}
+          </EuiFlexGroup>
+        </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size='s' />
-      <HoldingLendingSummary holdingLendingBag={holdingLendingBag} />
+      <HoldingLendingSummary
+        currencySymbol={currencySymbol}
+        holdingLendingBag={holdingLendingBag}
+      />
 
       {unpaidFine && (
         <Fragment>
@@ -111,7 +137,9 @@ const LastReturnPanel: FC<Props> = ({
                 <FormattedMessage
                   defaultMessage='Valor: {value}'
                   id='circulation.return.fine.value'
-                  values={{ value: fine.value.toFixed(2) }}
+                  values={{
+                    value: formatFineAmount(fine.value, currencySymbol),
+                  }}
                 />
               </EuiText>
             }
@@ -142,7 +170,12 @@ const LastReturnPanel: FC<Props> = ({
               <EuiFlexGroup alignItems='center' gutterSize='s'>
                 <EuiFlexItem grow={false}>
                   <EuiFieldText
+                    autoFocus
                     compressed
+                    aria-label={formatMessage({
+                      defaultMessage: 'Novo valor da multa',
+                      id: 'circulation.return.fine.adjust_label',
+                    })}
                     disabled={isBusy}
                     value={adjustValue}
                     onChange={(event) => setAdjustValue(event.target.value)}

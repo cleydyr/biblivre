@@ -137,6 +137,33 @@ export function useCirculationDateFormat(): CirculationDateFormat {
   }, [locale])
 }
 
+/**
+ * Amounts in the library's configured currency (`general.currency`), written
+ * as in the language of the interface.
+ */
+export function useFineAmountFormat() {
+  const { formatNumber } = useIntl()
+
+  return (value: number, currencySymbol = ''): string => {
+    const amount = formatNumber(value, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+
+    return [currencySymbol, amount].filter(Boolean).join(' ')
+  }
+}
+
+export function getStandardNumbers(
+  biblio: Pick<BibliographicRecord, 'isbn' | 'issn' | 'isrc'> | undefined,
+): { label: string; value: string }[] {
+  return [
+    ...when(biblio?.isbn).element((value) => ({ label: 'ISBN', value })),
+    ...when(biblio?.issn).element((value) => ({ label: 'ISSN', value })),
+    ...when(biblio?.isrc).element((value) => ({ label: 'ISRC', value })),
+  ]
+}
+
 export function toISO8601Date(date: Moment | null): ISO8601Date | '' {
   if (!date) {
     return ''

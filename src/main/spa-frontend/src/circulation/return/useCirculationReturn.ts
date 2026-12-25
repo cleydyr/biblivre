@@ -2,30 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
 import {
-  useAdjustLendingFineMutation,
   useLendingHoldingSearchMutation,
-  usePayLendingFineMutation,
   usePrintLendingReceiptMutation,
   useReturnLendingImmediateMutation,
-  useUndoLendingReturnMutation,
 } from '../../api-helpers/lending/hooks'
-import { useToasts } from '../../toasts/useToasts'
 
-import type {
-  HoldingLendingBag,
-  ReservationInfo,
-} from '../../api-helpers/circulation/response-types'
+import useLastReturn from './useLastReturn'
+
+import type { HoldingLendingBag } from '../../api-helpers/circulation/response-types'
 
 export type ReturnSlipItem = {
   lendingId: number
   bag: HoldingLendingBag
   returnedAt: number
-}
-
-export type LastReturnState = {
-  holdingLendingBag: HoldingLendingBag
-  undoAvailableUntil?: number
-  nextReservation?: ReservationInfo
 }
 
 /**
@@ -67,21 +56,14 @@ const isHoldingId = (value: string) => /^\d+$/.test(value)
 
 const useCirculationReturn = () => {
   const { formatMessage } = useIntl()
-  const { showToast } = useToasts()
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<HoldingLendingBag[] | null>(null)
   const [slip, setSlip] = useState<ReturnSlipItem[]>([])
-  const [lastReturn, setLastReturn] = useState<LastReturnState | null>(null)
-  const [adjustFineId, setAdjustFineId] = useState<number | null>(null)
-  const [adjustValue, setAdjustValue] = useState('')
 
   const searchMutation = useLendingHoldingSearchMutation()
   const returnMutation = useReturnLendingImmediateMutation()
-  const undoMutation = useUndoLendingReturnMutation()
-  const payFineMutation = usePayLendingFineMutation()
-  const adjustFineMutation = useAdjustLendingFineMutation()
   const printReceiptMutation = usePrintLendingReceiptMutation()
 
   const focusSearch = useCallback(() => {
@@ -93,30 +75,17 @@ const useCirculationReturn = () => {
     focusSearch()
   }, [focusSearch])
 
-  const showServerMessage = (
-    success: boolean,
-    message?: string,
-    fallbackSuccess?: string,
-    fallbackError?: string,
-  ) => {
-    if (success) {
-      showToast({
-        id: `circulation-return-${Date.now()}`,
-        title: message ?? fallbackSuccess ?? '',
-        color: 'success',
-        iconType: 'check',
-      })
-
-      return
-    }
-
-    showToast({
-      id: `circulation-return-${Date.now()}`,
-      title: message ?? fallbackError ?? '',
-      color: 'danger',
-      iconType: 'warning',
-    })
-  }
+  const {
+    isBusy: isLastReturnBusy,
+    setLastReturn,
+    showServerMessage,
+    ...lastReturnState
+  } = useLastReturn({
+    onUndone: ({ lending }) => {
+      setSlip((prev) => prev.filter((item) => item.lendingId !== lending?.id))
+      focusSearch()
+    },
+  })
 
   const onSearch = async (searchQuery = query) => {
     const trimmed = searchQuery.trim()
@@ -196,146 +165,6 @@ const useCirculationReturn = () => {
     focusSearch()
   }
 
-  const onUndo = async () => {
-    if (!lastReturn?.holdingLendingBag.lending) {
-      return
-    }
-
-    const lendingId = lastReturn.holdingLendingBag.lending.id
-    const response = await undoMutation.mutateAsync(lendingId)
-    if (!response.success) {
-      showServerMessage(
-        false,
-        response.message,
-        undefined,
-        formatMessage({
-          defaultMessage: 'Não foi possível desfazer',
-          id: 'circulation.return.error.undo_failed',
-        }),
-      )
-      return
-    }
-
-    showServerMessage(
-      true,
-      response.message,
-      formatMessage({
-        defaultMessage: 'Devolução desfeita',
-        id: 'circulation.return.success.undone',
-      }),
-    )
-    setSlip((prev) => prev.filter((item) => item.lendingId !== lendingId))
-    setLastReturn(null)
-    focusSearch()
-  }
-
-  const onPayFine = async (fineId: number, exempt = false) => {
-    const response = await payFineMutation.mutateAsync({ fineId, exempt })
-    if (!response.success) {
-      showServerMessage(
-        false,
-        response.message,
-        undefined,
-        formatMessage({
-          defaultMessage: 'Falha ao atualizar multa',
-          id: 'circulation.return.error.fine_update_failed',
-        }),
-      )
-      return
-    }
-    showServerMessage(
-      true,
-      response.message,
-      exempt
-        ? formatMessage({
-            defaultMessage: 'Multa dispensada',
-            id: 'circulation.return.success.fine_waived',
-          })
-        : formatMessage({
-            defaultMessage: 'Multa paga',
-            id: 'circulation.return.success.fine_paid',
-          }),
-    )
-    setLastReturn((prev) => {
-      if (!prev?.holdingLendingBag.lendingFine) {
-        return prev
-      }
-      return {
-        ...prev,
-        holdingLendingBag: {
-          ...prev.holdingLendingBag,
-          lendingFine: {
-            ...prev.holdingLendingBag.lendingFine,
-            payment:
-              new Date().toISOString() as typeof prev.holdingLendingBag.lendingFine.payment,
-            value: exempt ? 0 : prev.holdingLendingBag.lendingFine.value,
-          },
-        },
-      }
-    })
-  }
-
-  const onAdjustFine = async () => {
-    if (adjustFineId === null) {
-      return
-    }
-    const value = Number(adjustValue.replace(',', '.'))
-    if (Number.isNaN(value) || value < 0) {
-      showToast({
-        id: `circulation-return-invalid-fine-${Date.now()}`,
-        title: formatMessage({
-          defaultMessage: 'Valor inválido',
-          id: 'circulation.return.error.invalid_fine_value',
-        }),
-        color: 'danger',
-        iconType: 'warning',
-      })
-      return
-    }
-
-    const response = await adjustFineMutation.mutateAsync({
-      fineId: adjustFineId,
-      value,
-    })
-    if (!response.success) {
-      showServerMessage(
-        false,
-        response.message,
-        undefined,
-        formatMessage({
-          defaultMessage: 'Falha ao ajustar multa',
-          id: 'circulation.return.error.fine_adjust_failed',
-        }),
-      )
-      return
-    }
-
-    showServerMessage(
-      true,
-      response.message,
-      formatMessage({
-        defaultMessage: 'Multa ajustada',
-        id: 'circulation.return.success.fine_adjusted',
-      }),
-    )
-    setLastReturn((prev) =>
-      prev?.holdingLendingBag.lendingFine
-        ? {
-            ...prev,
-            holdingLendingBag: {
-              ...prev.holdingLendingBag,
-              lendingFine: {
-                ...prev.holdingLendingBag.lendingFine,
-                value,
-              },
-            },
-          }
-        : prev,
-    )
-    setAdjustFineId(null)
-    setAdjustValue('')
-  }
-
   const onPrintSlip = async () => {
     if (slip.length === 0) {
       return
@@ -370,35 +199,21 @@ const useCirculationReturn = () => {
   }
 
   const isBusy =
+    isLastReturnBusy ||
     searchMutation.isPending ||
     returnMutation.isPending ||
-    undoMutation.isPending ||
-    payFineMutation.isPending ||
-    adjustFineMutation.isPending ||
     printReceiptMutation.isPending
-
-  const undoStillAvailable =
-    lastReturn?.undoAvailableUntil !== undefined &&
-    Date.now() < lastReturn.undoAvailableUntil
 
   return {
     query,
     setQuery,
     results,
     slip,
-    lastReturn,
+    ...lastReturnState,
     searchInputRef,
     isBusy,
-    undoStillAvailable,
-    adjustFineId,
-    setAdjustFineId,
-    adjustValue,
-    setAdjustValue,
     onSearch,
     onReturn,
-    onUndo,
-    onPayFine,
-    onAdjustFine,
     onPrintSlip,
     onClearSlip,
   }
