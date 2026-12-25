@@ -397,14 +397,22 @@ class JrxmlTemplateValidatorTest {
 
     @Test
     void refusesDoctypes() {
-        String xxe =
-                """
-                <?xml version="1.0"?>
-                <!DOCTYPE jasperReport [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
-                <jasperReport name="&xxe;"/>
-                """;
+        String accepted = template("SELECT 1", "$F{titulo}");
 
-        refuse(xxe);
+        accept(accepted);
+        // A harmless declaration in an otherwise accepted template: only the DOCTYPE rule refuses
+        // it.
+        refuse(accepted.replace("?>", "?><!DOCTYPE jasperReport>"));
+    }
+
+    @Test
+    void theXmlParserRefusesDoctypes() throws ReportException {
+        byte[] plain = "<jasperReport/>".getBytes(StandardCharsets.UTF_8);
+        byte[] withDoctype =
+                "<!DOCTYPE jasperReport><jasperReport/>".getBytes(StandardCharsets.UTF_8);
+
+        assertEquals("jasperReport", SecureXml.parse(plain).getDocumentElement().getTagName());
+        assertThrows(ReportException.class, () -> SecureXml.parse(withDoctype));
     }
 
     @Test

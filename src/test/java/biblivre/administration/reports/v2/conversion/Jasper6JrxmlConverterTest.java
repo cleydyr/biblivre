@@ -208,13 +208,12 @@ class Jasper6JrxmlConverterTest {
 
     @Test
     void refusesDoctypes() {
+        String accepted = "<?xml version=\"1.0\"?>" + JASPER6_HEADER + "</jasperReport>";
+
+        assertDoesNotThrow(() -> convert(accepted));
+        // A harmless declaration in an otherwise accepted design: only the DOCTYPE rule refuses it.
         assertThrows(
                 ReportException.class,
-                () ->
-                        convert(
-                                "<?xml version=\"1.0\"?><!DOCTYPE jasperReport [<!ENTITY x SYSTEM"
-                                        + " \"file:///etc/passwd\">]>"
-                                        + JASPER6_HEADER.replace("name=\"r\"", "name=\"&x;\"")
-                                        + "</jasperReport>"));
+                () -> convert(accepted.replace("?>", "?><!DOCTYPE jasperReport>")));
     }
 }
