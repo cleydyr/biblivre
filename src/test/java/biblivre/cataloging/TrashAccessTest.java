@@ -199,6 +199,21 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void holdingSearchesNeedTheBibliographicPermissionInAnyCatalog() {
+        String query = LIST_TRASH.replace("}", ",\"holding_search\":true}");
+        AuthorizationPoints authorities = employee("CATALOGING_AUTHORITIES_SAVE");
+        AuthorizationPoints vocabulary = employee("CATALOGING_VOCABULARY_SAVE");
+        AuthorizationPoints bibliographic = employee("CATALOGING_BIBLIOGRAPHIC_SAVE");
+
+        assertDenied(() -> authoritiesRecordBO.search(new SearchQueryDTO(query), authorities));
+        assertDenied(() -> vocabularyRecordBO.search(new SearchQueryDTO(query), vocabulary));
+        assertDenied(() -> authoritiesRecordBO.paginateSearch(savedSearch(query), authorities));
+        assertDenied(() -> vocabularyRecordBO.paginateSearch(savedSearch(query), vocabulary));
+
+        assertDoesNotThrow(() -> biblioRecordBO.search(new SearchQueryDTO(query), bibliographic));
+    }
+
+    @Test
     void holdingsOfPublicRecordsStayPublicAndCataloguersReadTrashedOnes() {
         HoldingDTO holding = createHolding();
         AuthorizationPoints cataloguer = employee("CATALOGING_BIBLIOGRAPHIC_SAVE");
@@ -291,6 +306,12 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
 
     private static SearchDTO search(PaginableRecordBO recordBO, AuthorizationPoints points) {
         return recordBO.search(new SearchQueryDTO(LIST_TRASH), points);
+    }
+
+    private SearchDTO savedSearch(String query) {
+        SearchDTO search = new SearchDTO(biblioRecordBO.getRecordType());
+        search.setQuery(new SearchQueryDTO(query));
+        return search;
     }
 
     private SearchDTO trashQuery() {

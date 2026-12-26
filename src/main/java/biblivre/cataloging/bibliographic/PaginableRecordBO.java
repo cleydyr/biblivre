@@ -62,7 +62,7 @@ public abstract class PaginableRecordBO extends RecordBO {
             AuthorizationPoints authorizationPoints,
             int sort,
             int indexingGroup) {
-        authorizeReading(searchQuery.getDatabase(), authorizationPoints);
+        authorizeSearching(searchQuery, authorizationPoints);
 
         SearchDTO search = new SearchDTO(getRecordType());
 
@@ -84,9 +84,17 @@ public abstract class PaginableRecordBO extends RecordBO {
     }
 
     public void paginateSearch(SearchDTO search, AuthorizationPoints authorizationPoints) {
-        authorizeReading(search.getQuery().getDatabase(), authorizationPoints);
+        authorizeSearching(search.getQuery(), authorizationPoints);
 
         paginateSearch(search);
+    }
+
+    /** A holding search reads the bibliographic catalog, whichever catalog it is sent to. */
+    private void authorizeSearching(
+            SearchQueryDTO searchQuery, AuthorizationPoints authorizationPoints) {
+        RecordBO searchedBO = searchQuery.isHoldingSearch() ? holdingBO : this;
+
+        searchedBO.authorizeReading(searchQuery.getDatabase(), authorizationPoints);
     }
 
     public void search(SearchDTO search) {
