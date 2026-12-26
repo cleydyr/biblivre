@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -154,8 +155,10 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
                 () -> search(vocabularyRecordBO, employee("CATALOGING_VOCABULARY_SAVE")));
     }
 
-    @Test
-    void aSavedSearchStopsReturningRecordsMovedToTheTrash() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSavedSearchStopsReturningRecordsMovedToTheTrash(boolean holdingSearch) {
+        createHolding();
         moveTo(RecordDatabase.MAIN);
 
         SearchDTO search =
@@ -163,14 +166,18 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
                         new SearchQueryDTO(
                                 """
                                 {"database":"main","material_type":"all","search_mode":"simple",
-                                 "search_terms":[{"query":"sábio"}]}
-                                """),
+                                 "holding_search":%s,"search_terms":[{"query":"sábio"}]}
+                                """
+                                        .formatted(holdingSearch)),
                         null);
         assertEquals(1, search.size());
+        assertEquals(holdingSearch, search.iterator().next() instanceof HoldingDTO);
 
         moveTo(RecordDatabase.TRASH);
 
         SearchDTO saved = biblioRecordBO.getSearch(search.getId());
+        assertEquals(holdingSearch, saved.getQuery().isHoldingSearch());
+        saved.setSort(search.getSort());
         saved.getPaging().setPage(1);
         biblioRecordBO.paginateSearch(saved, null);
 
