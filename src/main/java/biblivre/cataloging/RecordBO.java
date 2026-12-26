@@ -249,7 +249,7 @@ public abstract class RecordBO extends AbstractBO {
     public abstract RecordType getRecordType();
 
     /** Only the main and work databases may be read without a permission of their own. */
-    protected void authorizeReading(
+    public void authorizeReading(
             RecordDatabase recordDatabase, AuthorizationPoints authorizationPoints) {
         if (recordDatabase == RecordDatabase.PRIVATE) {
             authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);

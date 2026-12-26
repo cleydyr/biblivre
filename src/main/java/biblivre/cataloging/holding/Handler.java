@@ -70,13 +70,15 @@ public class Handler extends CatalogingHandler {
             return;
         }
 
+        RecordDTO parent = biblioRecordBO.get(((HoldingDTO) dto).getRecordId());
+
+        authorizeReadingHoldingsOf(parent, request);
+
         MarcDataReader marcDataReader = new MarcDataReader(dto.getRecord());
 
         String holdingLocation = marcDataReader.getShelfLocation();
 
         if (StringUtils.isBlank(holdingLocation)) {
-            RecordDTO parent = biblioRecordBO.get(((HoldingDTO) dto).getRecordId());
-
             marcDataReader = new MarcDataReader(MarcUtils.iso2709ToRecord(parent.getIso2709()));
             holdingLocation = marcDataReader.getShelfLocation();
         }
@@ -90,8 +92,18 @@ public class Handler extends CatalogingHandler {
         }
     }
 
+    /** Holdings are as restricted as the record they belong to. */
+    private void authorizeReadingHoldingsOf(RecordDTO parent, ExtendedRequest request) {
+        if (parent != null) {
+            biblioRecordBO.authorizeReading(
+                    parent.getRecordDatabase(), request.getAuthorizationPoints());
+        }
+    }
+
     public void list(ExtendedRequest request, ExtendedResponse response) {
         int recordId = request.getInteger("record_id");
+
+        authorizeReadingHoldingsOf(biblioRecordBO.get(recordId), request);
 
         DTOCollection<HoldingDTO> list = holdingBO.list(recordId);
 
@@ -141,6 +153,8 @@ public class Handler extends CatalogingHandler {
             this.setMessage(ActionResult.WARNING, "cataloging.error.record_not_found");
             return;
         }
+
+        authorizeReadingHoldingsOf(rdto, request);
 
         AutomaticHoldingDTO autoDto = this.createAutomaticHoldingDto(request);
         autoDto.setBiblioRecordDto(rdto);

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.TestDatasourceConfiguration;
@@ -11,9 +13,17 @@ import biblivre.cataloging.authorities.AuthoritiesRecordBO;
 import biblivre.cataloging.bibliographic.BiblioRecordBO;
 import biblivre.cataloging.bibliographic.PaginableRecordBO;
 import biblivre.cataloging.enums.RecordDatabase;
+import biblivre.cataloging.holding.AutomaticHoldingDTO;
+import biblivre.cataloging.holding.Handler;
+import biblivre.cataloging.holding.HoldingBO;
+import biblivre.cataloging.holding.HoldingDTO;
 import biblivre.cataloging.search.SearchDTO;
 import biblivre.cataloging.search.SearchQueryDTO;
 import biblivre.cataloging.vocabulary.VocabularyRecordBO;
+import biblivre.core.ExtendedRequest;
+import biblivre.core.ExtendedResponse;
+import biblivre.core.HandlerContext;
+import biblivre.core.HandlerContextThreadLocal;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.auth.AuthorizationPointTypes;
 import biblivre.core.auth.AuthorizationPoints;
@@ -21,7 +31,9 @@ import biblivre.core.exceptions.AuthorizationException;
 import biblivre.core.file.DiskFile;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +60,8 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
     @Autowired private BiblioRecordBO biblioRecordBO;
     @Autowired private AuthoritiesRecordBO authoritiesRecordBO;
     @Autowired private VocabularyRecordBO vocabularyRecordBO;
+    @Autowired private HoldingBO holdingBO;
+    @Autowired private Handler holdingHandler;
 
     private RecordDTO trashed;
 
@@ -64,6 +78,7 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
 
     @AfterEach
     void deleteTrashedRecord() {
+        holdingBO.list(trashed.getId()).forEach(holdingBO::delete);
         biblioRecordBO.delete(trashed);
     }
 
@@ -140,6 +155,56 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
+    void aSavedSearchStopsReturningRecordsMovedToTheTrash() {
+        moveTo(RecordDatabase.MAIN);
+
+        SearchDTO search =
+                biblioRecordBO.search(
+                        new SearchQueryDTO(
+                                """
+                                {"database":"main","material_type":"all","search_mode":"simple",
+                                 "search_terms":[{"query":"sábio"}]}
+                                """),
+                        null);
+        assertEquals(1, search.size());
+
+        moveTo(RecordDatabase.TRASH);
+
+        SearchDTO saved = biblioRecordBO.getSearch(search.getId());
+        saved.getPaging().setPage(1);
+        biblioRecordBO.paginateSearch(saved, null);
+
+        assertEquals(0, saved.size());
+        assertEquals(0, saved.getPaging().getRecordCount());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = RecordDatabase.class,
+            names = {"TRASH", "PRIVATE"})
+    void anonymousCannotReadHoldingsOfARestrictedRecord(RecordDatabase database) {
+        HoldingDTO holding = createHolding();
+        moveTo(database);
+
+        assertDenied(() -> openHolding(holding, null));
+        assertDenied(() -> listHoldings(null));
+    }
+
+    @Test
+    void holdingsOfPublicRecordsStayPublicAndCataloguersReadTrashedOnes() {
+        HoldingDTO holding = createHolding();
+        AuthorizationPoints cataloguer = employee("CATALOGING_BIBLIOGRAPHIC_SAVE");
+
+        assertNotNull(openHolding(holding, cataloguer).opt("data"));
+        assertNotNull(listHoldings(cataloguer).opt("list"));
+
+        moveTo(RecordDatabase.MAIN);
+
+        assertNotNull(openHolding(holding, null).opt("data"));
+        assertNotNull(listHoldings(null).opt("list"));
+    }
+
+    @Test
     void mainAndWorkDatabasesStayPublic() {
         Stream.of("main", "work")
                 .map(database -> LIST_TRASH.replace("trash", database))
@@ -149,6 +214,56 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
                                         () ->
                                                 biblioRecordBO.search(
                                                         new SearchQueryDTO(query), null)));
+    }
+
+    private void moveTo(RecordDatabase database) {
+        AuthorizationPoints administrator = employee("CATALOGING_BIBLIOGRAPHIC_MOVE");
+        administrator.setAdmin(true);
+
+        biblioRecordBO.moveRecords(Set.of(trashed.getId()), database, 0, administrator);
+    }
+
+    private HoldingDTO createHolding() {
+        AutomaticHoldingDTO holdings = new AutomaticHoldingDTO();
+        holdings.setBiblioRecordDto(trashed);
+        holdings.setHoldingCount(1);
+        holdings.setNumberOfIssues(1);
+        holdings.setIssueNumber(0);
+        holdings.setDatabase(RecordDatabase.TRASH);
+        holdings.setCreatedBy(0);
+        holdingBO.createAutomaticHolding(holdings);
+
+        return holdingBO.list(trashed.getId()).iterator().next();
+    }
+
+    private JSONObject openHolding(HoldingDTO holding, AuthorizationPoints points) {
+        return callHoldingHandler("id", holding.getId(), points, holdingHandler::open);
+    }
+
+    private JSONObject listHoldings(AuthorizationPoints points) {
+        return callHoldingHandler("record_id", trashed.getId(), points, holdingHandler::list);
+    }
+
+    private static JSONObject callHoldingHandler(
+            String parameter,
+            int id,
+            AuthorizationPoints points,
+            BiConsumer<ExtendedRequest, ExtendedResponse> action) {
+        HandlerContext handlerContext = new HandlerContext();
+        HandlerContextThreadLocal.setHandlerContext(handlerContext);
+
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getInteger(parameter)).thenReturn(id);
+        when(request.getInteger(parameter, null)).thenReturn(id);
+        when(request.getAuthorizationPoints()).thenReturn(points);
+
+        try {
+            action.accept(request, mock(ExtendedResponse.class));
+        } finally {
+            HandlerContextThreadLocal.remove();
+        }
+
+        return handlerContext.getJson();
     }
 
     private static void assertDenied(Executable executable) {
