@@ -170,7 +170,8 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
                                 """
                                         .formatted(holdingSearch)),
                         null);
-        assertEquals(1, search.size());
+        long matches = search.getPaging().getRecordCount();
+        assertEquals(1, resultsOfTheTestRecord(search));
         assertEquals(holdingSearch, search.iterator().next() instanceof HoldingDTO);
 
         moveTo(RecordDatabase.TRASH);
@@ -181,8 +182,8 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
         saved.getPaging().setPage(1);
         biblioRecordBO.paginateSearch(saved, null);
 
-        assertEquals(0, saved.size());
-        assertEquals(0, saved.getPaging().getRecordCount());
+        assertEquals(0, resultsOfTheTestRecord(saved));
+        assertEquals(matches - 1, saved.getPaging().getRecordCount());
     }
 
     @ParameterizedTest
@@ -221,6 +222,17 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
                                         () ->
                                                 biblioRecordBO.search(
                                                         new SearchQueryDTO(query), null)));
+    }
+
+    /** Other test classes share the database, so a search may also match their records. */
+    private long resultsOfTheTestRecord(SearchDTO search) {
+        int recordId = trashed.getId();
+
+        return search.stream()
+                .mapToInt(
+                        result -> result instanceof HoldingDTO h ? h.getRecordId() : result.getId())
+                .filter(id -> id == recordId)
+                .count();
     }
 
     private void moveTo(RecordDatabase database) {
