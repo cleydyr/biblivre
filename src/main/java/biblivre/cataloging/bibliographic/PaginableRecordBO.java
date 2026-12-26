@@ -89,12 +89,14 @@ public abstract class PaginableRecordBO extends RecordBO {
         paginateSearch(search);
     }
 
-    /** A holding search reads the bibliographic catalog, whichever catalog it is sent to. */
+    /** A holding search matches records of this catalog and returns bibliographic ones. */
     private void authorizeSearching(
             SearchQueryDTO searchQuery, AuthorizationPoints authorizationPoints) {
-        RecordBO searchedBO = searchQuery.isHoldingSearch() ? holdingBO : this;
+        authorizeReading(searchQuery.getDatabase(), authorizationPoints);
 
-        searchedBO.authorizeReading(searchQuery.getDatabase(), authorizationPoints);
+        if (searchQuery.isHoldingSearch()) {
+            holdingBO.authorizeReading(searchQuery.getDatabase(), authorizationPoints);
+        }
     }
 
     public void search(SearchDTO search) {

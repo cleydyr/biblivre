@@ -199,7 +199,7 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
     }
 
     @Test
-    void holdingSearchesNeedTheBibliographicPermissionInAnyCatalog() {
+    void holdingSearchesNeedThePermissionsOfBothCatalogs() {
         String query = LIST_TRASH.replace("}", ",\"holding_search\":true}");
         AuthorizationPoints authorities = employee("CATALOGING_AUTHORITIES_SAVE");
         AuthorizationPoints vocabulary = employee("CATALOGING_VOCABULARY_SAVE");
@@ -207,6 +207,8 @@ class TrashAccessTest extends AbstractContainerDatabaseTest {
 
         assertDenied(() -> authoritiesRecordBO.search(new SearchQueryDTO(query), authorities));
         assertDenied(() -> vocabularyRecordBO.search(new SearchQueryDTO(query), vocabulary));
+        assertDenied(() -> authoritiesRecordBO.search(new SearchQueryDTO(query), bibliographic));
+        assertDenied(() -> vocabularyRecordBO.search(new SearchQueryDTO(query), bibliographic));
         assertDenied(() -> authoritiesRecordBO.paginateSearch(savedSearch(query), authorities));
         assertDenied(() -> vocabularyRecordBO.paginateSearch(savedSearch(query), vocabulary));
 
