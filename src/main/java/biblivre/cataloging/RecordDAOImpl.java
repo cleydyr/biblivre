@@ -393,24 +393,23 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
             return count;
         }
 
-        try (Connection con = datasource.getConnection()) {
-            StringBuilder sql = new StringBuilder();
+        RecordType recordType = search.getRecordType();
 
-            sql.append("SELECT 0 as indexing_group_id, COUNT(DISTINCT record_id) as total FROM ");
-            RecordType recordType = search.getRecordType();
-            sql.append(recordType).append("_search_results ");
-            sql.append("WHERE search_id = ? ");
-            sql.append("UNION ");
-            sql.append("SELECT indexing_group_id, COUNT(DISTINCT record_id) as total FROM ");
-            sql.append(recordType).append("_search_results ");
-            sql.append("WHERE search_id = ? and indexing_group_id <> 0 GROUP BY indexing_group_id");
+        SqlParts sqlParts = new SqlParts();
+        sqlParts.append("SELECT 0 as indexing_group_id, COUNT(DISTINCT record_id) as total FROM ");
+        sqlParts.append(recordType + "_search_results ");
+        sqlParts.append("WHERE search_id = ? ", search.getId());
+        appendCurrentDatabaseCondition(sqlParts, search);
+        sqlParts.append("UNION ");
+        sqlParts.append("SELECT indexing_group_id, COUNT(DISTINCT record_id) as total FROM ");
+        sqlParts.append(recordType + "_search_results ");
+        sqlParts.append("WHERE search_id = ? and indexing_group_id <> 0 ", search.getId());
+        appendCurrentDatabaseCondition(sqlParts, search);
+        sqlParts.append("GROUP BY indexing_group_id");
 
-            PreparedStatement pst = con.prepareStatement(sql.toString());
-            pst.setInt(1, search.getId());
-            pst.setInt(2, search.getId());
-
-            ResultSet rs = pst.executeQuery();
-
+        try (Connection con = datasource.getConnection();
+                PreparedStatement pst = sqlParts.prepare(con);
+                ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 count.put(rs.getInt("indexing_group_id"), rs.getInt("total"));
             }
@@ -455,6 +454,7 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
             sqlParts.append("INNER JOIN ( ");
             sqlParts.append("SELECT DISTINCT record_id FROM " + recordType + "_search_results ");
             sqlParts.append("WHERE search_id = ? ", search.getId());
+            appendCurrentDatabaseCondition(sqlParts, search);
 
             if (useIndexingGroup) {
                 sqlParts.append("AND indexing_group_id = ? ", search.getIndexingGroup());
@@ -515,6 +515,15 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
         }
     }
 
+    /** Stored results outlive a move, so records that left the searched database are skipped. */
+    private static void appendCurrentDatabaseCondition(SqlParts sqlParts, SearchDTO search) {
+        sqlParts.append(
+                "AND record_id IN (SELECT id FROM "
+                        + search.getRecordType()
+                        + "_records WHERE database = ?) ",
+                search.getQuery().getDatabase().toString());
+    }
+
     /** Pages intelligent-search hits by stored RRF relevance instead of the classic sort phrase. */
     private List<RecordDTO> getIntelligentSearchResults(SearchDTO search, PagingDTO paging) {
         List<RecordDTO> list = new ArrayList<>();
@@ -528,6 +537,7 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
         sqlParts.append("SELECT record_id, MAX(relevance) AS relevance ");
         sqlParts.append("FROM " + recordType + "_search_results ");
         sqlParts.append("WHERE search_id = ? ", search.getId());
+        appendCurrentDatabaseCondition(sqlParts, search);
 
         if (useIndexingGroup) {
             sqlParts.append("AND indexing_group_id = ? ", search.getIndexingGroup());

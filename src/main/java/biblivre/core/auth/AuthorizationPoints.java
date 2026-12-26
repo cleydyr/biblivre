@@ -343,6 +343,12 @@ public class AuthorizationPoints implements Serializable {
         this.addAuthPoint("cataloging.vocabulary", "download_export", CATALOGING_VOCABULARY_LIST);
         this.addAuthPoint(
                 "cataloging.vocabulary", "list_brief_formats", ADMINISTRATION_CUSTOMIZATION);
+        this.addAuthPoint(
+                "cataloging.vocabulary",
+                "trash_database_access",
+                CATALOGING_VOCABULARY_SAVE,
+                CATALOGING_VOCABULARY_DELETE,
+                CATALOGING_VOCABULARY_MOVE);
     }
 
     private void setupAuthorityCatalogingAuthorizations() {
@@ -360,6 +366,12 @@ public class AuthorizationPoints implements Serializable {
         this.addAuthPoint("cataloging.authorities", "search_author", ADMINISTRATION_REPORTS);
         this.addAuthPoint(
                 "cataloging.authorities", "list_brief_formats", ADMINISTRATION_CUSTOMIZATION);
+        this.addAuthPoint(
+                "cataloging.authorities",
+                "trash_database_access",
+                CATALOGING_AUTHORITIES_SAVE,
+                CATALOGING_AUTHORITIES_DELETE,
+                CATALOGING_AUTHORITIES_MOVE);
     }
 
     private void setupHoldingCatalogingAuthorizations() {
@@ -399,6 +411,13 @@ public class AuthorizationPoints implements Serializable {
                 "cataloging.bibliographic", "remove_attachment", CATALOGING_BIBLIOGRAPHIC_SAVE);
         this.addAuthPoint(
                 "cataloging.bibliographic", "list_brief_formats", ADMINISTRATION_CUSTOMIZATION);
+        this.addAuthPoint(
+                "cataloging.bibliographic",
+                "trash_database_access",
+                CATALOGING_BIBLIOGRAPHIC_SAVE,
+                CATALOGING_BIBLIOGRAPHIC_DELETE,
+                CATALOGING_BIBLIOGRAPHIC_MOVE,
+                CATALOGING_PRINT_LABELS);
 
         this.addAuthPoint(
                 "cataloging.bibliographic",

@@ -689,11 +689,13 @@ public class HoldingDAOImpl extends RecordDAOImpl implements HoldingDAO {
                         SELECT 0 as indexing_group_id, COUNT(DISTINCT H.id) as total FROM biblio_holdings H
                             INNER JOIN biblio_search_results B ON H.record_id = B.record_id
                             WHERE B.search_id = ?
+                            AND B.record_id IN (SELECT id FROM biblio_records WHERE database = ?)
                             %s
                             UNION
                                 SELECT B.indexing_group_id, COUNT(DISTINCT H.id) as total FROM biblio_holdings H
                                 INNER JOIN biblio_search_results B ON H.record_id = B.record_id
                                 WHERE B.search_id = ?
+                            AND B.record_id IN (SELECT id FROM biblio_records WHERE database = ?)
                             %s
                             AND B.indexing_group_id <> 0 GROUP BY B.indexing_group_id"""
                             .formatted(
@@ -702,10 +704,14 @@ public class HoldingDAOImpl extends RecordDAOImpl implements HoldingDAO {
 
             PreparedStatement pst = con.prepareStatement(sql);
 
+            String database = search.getQuery().getDatabase().toString();
+
             int index = 1;
             pst.setInt(index++, search.getId());
+            pst.setString(index++, database);
             index = this.populatePreparedStatement(pst, index, search);
             pst.setInt(index++, search.getId());
+            pst.setString(index++, database);
             this.populatePreparedStatement(pst, index, search);
 
             ResultSet rs = pst.executeQuery();
@@ -750,6 +756,7 @@ public class HoldingDAOImpl extends RecordDAOImpl implements HoldingDAO {
                 sql.append("INNER JOIN ( ");
                 sql.append("SELECT DISTINCT record_id FROM biblio_search_results ");
                 sql.append("WHERE search_id = ? ");
+                sql.append("AND record_id IN (SELECT id FROM biblio_records WHERE database = ?) ");
 
                 if (useIndexingGroup) {
                     sql.append("AND indexing_group_id = ? ");
@@ -794,6 +801,7 @@ public class HoldingDAOImpl extends RecordDAOImpl implements HoldingDAO {
 
             if (useSearchResult) {
                 pst.setInt(index++, search.getId());
+                pst.setString(index++, search.getQuery().getDatabase().toString());
 
                 if (useIndexingGroup) {
                     pst.setInt(index++, search.getIndexingGroup());
