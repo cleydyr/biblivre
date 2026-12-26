@@ -41,7 +41,7 @@ const ChangePasswordPage = () => {
           iconType='lock'
           title={
             <FormattedMessage
-              defaultMessage='Você está usando a senha padrão. Troque-a para continuar.'
+              defaultMessage='Você está usando a senha inicial. Troque-a para continuar.'
               id='app.changePassword.reason'
             />
           }

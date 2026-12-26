@@ -25,6 +25,7 @@ import biblivre.core.Updates;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.configurations.ConfigurationsDTO;
 import biblivre.core.utils.Constants;
+import biblivre.login.InitialAdminPassword;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
@@ -43,6 +44,8 @@ public class SchemaBO {
     private SchemaDAO schemaDAO;
 
     private Updates updates;
+
+    private InitialAdminPassword initialAdminPassword;
 
     private Resource databaseTemplate;
 
@@ -176,6 +179,13 @@ public class SchemaBO {
 
             // The SQL template stops before later schema upgrades. Run them for this library.
             updates.schemaUpdate(dto.getSchema());
+
+            SchemaThreadLocal.withSchema(
+                    dto.getSchema(),
+                    () ->
+                            initialAdminPassword
+                                    .replaceShippedPasswords()
+                                    .ifPresent(dto::setInitialAdminPassword));
         }
 
         return success;
@@ -189,6 +199,11 @@ public class SchemaBO {
     @Autowired
     public void setUpdates(Updates updates) {
         this.updates = updates;
+    }
+
+    @Autowired
+    public void setInitialAdminPassword(InitialAdminPassword initialAdminPassword) {
+        this.initialAdminPassword = initialAdminPassword;
     }
 
     @Value("classpath:META-INF/sql/biblivre-template.sql")

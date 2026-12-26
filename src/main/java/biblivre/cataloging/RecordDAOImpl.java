@@ -46,6 +46,13 @@ import org.springframework.stereotype.Service;
 @Service("recordDAO")
 @Slf4j
 public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
+    /**
+     * Databases whose records may be suggested to anyone. The trash is left out because a private
+     * record that was deleted is there and can no longer be told apart from the others.
+     */
+    private static final String UNRESTRICTED_DATABASES_CONDITION =
+            "database in ('" + RecordDatabase.MAIN + "', '" + RecordDatabase.WORK + "')";
+
     @Override
     public boolean save(RecordDTO dto) {
         return withTransactionContext(
@@ -572,6 +579,7 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
             String[] terms,
             int limit,
             boolean startsWith,
+            boolean includeRestrictedRecords,
             RecordType recordType) {
         List<String> list = new ArrayList<>();
 
@@ -589,6 +597,15 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
                 sql.append(" and phrase ilike ?");
             } else {
                 sql.append(" and phrase not ilike ?");
+            }
+
+            if (!includeRestrictedRecords) {
+                // Fixed table entries have no record behind them, so they are always visible
+                sql.append(" and (record_id is null or record_id in (SELECT id FROM ")
+                        .append(recordType)
+                        .append("_records WHERE ")
+                        .append(UNRESTRICTED_DATABASES_CONDITION)
+                        .append("))");
             }
 
             String completeSQL =
@@ -628,6 +645,7 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
             String[] terms,
             int limit,
             boolean startsWith,
+            boolean includeRestrictedRecords,
             RecordType recordType) {
         DTOCollection<AutocompleteDTO> list = new DTOCollection<>();
 
@@ -656,6 +674,9 @@ public class RecordDAOImpl extends AbstractDAO implements RecordDAO {
                             + "INNER JOIN "
                             + recordType
                             + "_records R ON A.record_id = R.id "
+                            + (includeRestrictedRecords
+                                    ? ""
+                                    : "WHERE R." + UNRESTRICTED_DATABASES_CONDITION + " ")
                             + "ORDER BY A.phrase ASC LIMIT ?";
 
             PreparedStatement pst = con.prepareStatement(completeSQL);

@@ -83,7 +83,8 @@ public class Handler extends AbstractHandler {
         LoginDTO user = loginBO.login(username, password);
 
         if (user != null) {
-            boolean passwordChangeRequired = LoginBO.isDefaultPassword(password);
+            boolean passwordChangeRequired =
+                    user.isPasswordChangeRequired() || LoginBO.isDefaultPassword(password);
 
             _openSession(request, response, user, passwordChangeRequired);
 
@@ -208,8 +209,12 @@ public class Handler extends AbstractHandler {
         _populateSessionAttributes(request, user, atps);
 
         // Some REST endpoints only ask Spring Security for an authenticated session, so it must
-        // not have one before the password is changed.
-        if (!passwordChangeRequired) {
+        // not have one before the password is changed, not even from an earlier login.
+        if (passwordChangeRequired) {
+            SecurityContextHolder.clearContext();
+            securityContextRepository.saveContext(
+                    SecurityContextHolder.createEmptyContext(), request, response);
+        } else {
             authenticateWithSpringSecurity(user, request, response);
         }
     }
