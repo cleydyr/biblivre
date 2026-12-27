@@ -10,5 +10,5 @@ Com `BIBLIVRE_STATIC_BASE_URL=https://estaticos.example`, o build do commit `97a
 
 - Publique os arquivos do build **antes** de subir o Biblivre dessa versão. Sem eles, as páginas abrem sem estilo nem scripts.
 - O endereço precisa responder com `Access-Control-Allow-Origin: *`.
-- Um build sem commit do Git ignora a configuração.
+- Um build sem commit do Git usa no caminho a data do build, em segundos. Sem nenhum dos dois, a configuração é ignorada.
 - Para voltar atrás, deixe a variável vazia e reinicie.
