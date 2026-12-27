@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import biblivre.core.monitoring.ClientMonitoringService;
+import biblivre.view.taglibs.StaticAssetUrl;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -48,5 +49,21 @@ class SpaViewControllerTest {
         assertEquals("", model.getAttribute("contextPath"));
         assertEquals("\"\"", model.getAttribute("contextPathJson"));
         assertEquals("/static/spa", model.getAttribute("spaStaticBase"));
+    }
+
+    @Test
+    void spaPage_loadsTheSpaFromTheExternalHostWhenConfigured() {
+        SpaViewController controller = newController();
+        Model model = new ConcurrentModel();
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setContextPath("/catalogo");
+        request.setAttribute(StaticAssetUrl.BASE_URL_ATTRIBUTE, "https://estaticos.example");
+        request.setAttribute(StaticAssetUrl.VERSION_ATTRIBUTE, "97a3f30");
+
+        controller.spaPage(model, request);
+
+        assertEquals(
+                "https://estaticos.example/97a3f30/static/spa", model.getAttribute("spaStaticBase"));
+        assertEquals("/catalogo", model.getAttribute("contextPath"));
     }
 }

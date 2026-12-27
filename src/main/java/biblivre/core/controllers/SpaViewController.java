@@ -3,6 +3,7 @@ package biblivre.core.controllers;
 import biblivre.core.monitoring.ClientMonitoringService;
 import biblivre.core.utils.Constants;
 import biblivre.core.utils.HtmlSafeJson;
+import biblivre.view.taglibs.StaticAssetUrl;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
@@ -24,7 +25,13 @@ public class SpaViewController {
         model.addAttribute("language", request.getAttribute("language"));
         model.addAttribute("contextPath", contextPath);
         model.addAttribute("contextPathJson", jsonQuoteForHtml(contextPath));
-        model.addAttribute("spaStaticBase", SchemaUtil.buildSpaStaticBase(contextPath));
+
+        String externalBase = StaticAssetUrl.externalBase(request);
+        model.addAttribute(
+                "spaStaticBase",
+                externalBase != null
+                        ? externalBase + "/spa"
+                        : SchemaUtil.buildSpaStaticBase(contextPath));
 
         String key = System.getenv(Constants.FLAGSMITH_ENVIRONMENT_KEY);
         if (key == null) {

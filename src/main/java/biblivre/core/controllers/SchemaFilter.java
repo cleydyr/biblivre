@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 
 public class SchemaFilter implements Filter {
     static final String RESOLVED_SCHEMA_ATTRIBUTE = "biblivre.resolvedSchema";
@@ -43,6 +44,7 @@ public class SchemaFilter implements Filter {
     private FlagsProvider flagsProvider;
     private ClientMonitoringService clientMonitoringService;
     private BuildIdentity buildIdentity;
+    private String staticBaseUrl;
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -130,6 +132,10 @@ public class SchemaFilter implements Filter {
 
         if (buildIdentity != null && buildIdentity.assetVersion() != null) {
             request.setAttribute(StaticAssetUrl.VERSION_ATTRIBUTE, buildIdentity.assetVersion());
+        }
+
+        if (StringUtils.isNotBlank(staticBaseUrl)) {
+            request.setAttribute(StaticAssetUrl.BASE_URL_ATTRIBUTE, staticBaseUrl);
         }
 
         boolean clientMonitoringEnabled = clientMonitoringService.isEnabled();
@@ -220,5 +226,10 @@ public class SchemaFilter implements Filter {
     @Autowired
     public void setBuildIdentity(BuildIdentity buildIdentity) {
         this.buildIdentity = buildIdentity;
+    }
+
+    @Autowired
+    public void setStaticBaseUrl(@Value("${biblivre.static.base-url:}") String staticBaseUrl) {
+        this.staticBaseUrl = staticBaseUrl;
     }
 }

@@ -1,8 +1,10 @@
 package biblivre.view.taglibs;
 
+import jakarta.servlet.ServletRequest;
 import jakarta.servlet.jsp.PageContext;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import org.apache.commons.lang3.StringUtils;
 
 /** Builds URLs for the legacy UI's files under {@code /static}. */
 public final class StaticAssetUrl {
@@ -14,9 +16,47 @@ public final class StaticAssetUrl {
      */
     public static final String VERSION_ATTRIBUTE = "staticAssetVersion";
 
+    /**
+     * Request attribute holding the address of the host that serves copies of {@code /static}, when
+     * one is configured (see docs/deployment-static-cdn.md).
+     */
+    public static final String BASE_URL_ATTRIBUTE = "staticAssetBaseUrl";
+
     private StaticAssetUrl() {}
 
+    /**
+     * Address of this build's copy of {@code /static} on the external host, or {@code null} when
+     * the files come from Biblivre itself. The version is part of the path because the copies are
+     * cached for a year: a build without one has no external address.
+     */
+    public static String externalBase(ServletRequest request) {
+        if (request.getAttribute(BASE_URL_ATTRIBUTE) instanceof String baseUrl
+                && request.getAttribute(VERSION_ATTRIBUTE) instanceof String version
+                && !baseUrl.isBlank()
+                && !version.isBlank()) {
+            return StringUtils.stripEnd(baseUrl.trim(), "/")
+                    + "/"
+                    + URLEncoder.encode(version, StandardCharsets.UTF_8)
+                    + "/static";
+        }
+
+        return null;
+    }
+
+    /** Scripts Biblivre writes for each library (see {@code SchemaServlet}); no copy has them. */
+    private static boolean isGenerated(String fileName) {
+        return fileName.endsWith(".i18n.js")
+                || fileName.endsWith(".form.js")
+                || fileName.endsWith(".user_fields.js");
+    }
+
     public static String of(PageContext pageContext, String directory, String fileName) {
+        String externalBase = externalBase(pageContext.getRequest());
+
+        if (externalBase != null && !isGenerated(fileName)) {
+            return externalBase + "/" + directory + "/" + fileName;
+        }
+
         String url =
                 pageContext.getServletContext().getContextPath()
                         + "/static/"
