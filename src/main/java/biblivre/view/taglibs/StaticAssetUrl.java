@@ -75,6 +75,11 @@ public final class StaticAssetUrl {
                 .toString();
     }
 
+    /** The {@code <script>} element that loads {@code directory/fileName} from {@code /static}. */
+    public static String scriptElement(PageContext pageContext, String directory, String fileName) {
+        return scriptElement(of(pageContext, directory, fileName));
+    }
+
     public static String of(PageContext pageContext, String directory, String fileName) {
         String externalBase = externalBase(pageContext.getRequest());
 

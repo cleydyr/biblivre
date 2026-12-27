@@ -26,13 +26,11 @@ public class CultureScriptTag extends SimpleTagSupport {
         ConfigurationBO configurationBO = (ConfigurationBO) request.getAttribute("configurations");
 
         try {
-            String url =
-                    StaticAssetUrl.of(
+            out.print(
+                    StaticAssetUrl.scriptElement(
                             pageContext,
                             "scripts",
-                            "cultures/globalize.culture." + languageCode + ".js");
-
-            out.print(StaticAssetUrl.scriptElement(url));
+                            "cultures/globalize.culture." + languageCode + ".js"));
 
             out.print(
                     "<script type=\"text/javascript\" >Globalize.culture('"

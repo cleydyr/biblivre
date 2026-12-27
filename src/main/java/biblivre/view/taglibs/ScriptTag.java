@@ -14,10 +14,9 @@ public class ScriptTag extends SimpleTagSupport {
         final JspWriter out = getJspContext().getOut();
 
         try {
-            String url =
-                    StaticAssetUrl.of((PageContext) getJspContext(), "scripts", this.fileName);
-
-            out.print(StaticAssetUrl.scriptElement(url));
+            out.print(
+                    StaticAssetUrl.scriptElement(
+                            (PageContext) getJspContext(), "scripts", this.fileName));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
