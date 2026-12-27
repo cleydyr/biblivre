@@ -27,7 +27,7 @@ public final class StaticAssetUrl {
      * Attribute (with its leading space) that script tags add when the file comes from another
      * host.
      */
-    public static final String CROSSORIGIN_ATTRIBUTE = " crossorigin=\"anonymous\"";
+    private static final String CROSSORIGIN_ATTRIBUTE = " crossorigin=\"anonymous\"";
 
     private StaticAssetUrl() {}
 
@@ -59,6 +59,20 @@ public final class StaticAssetUrl {
         return url.startsWith("//")
                 || StringUtils.startsWithIgnoreCase(url, "http://")
                 || StringUtils.startsWithIgnoreCase(url, "https://");
+    }
+
+    /**
+     * The {@code <script>} element that loads {@code url}. Without {@code crossorigin} the browser
+     * hides the details of errors thrown by scripts from another host, and error monitoring would
+     * only see "Script error.", so external URLs get it.
+     */
+    public static String scriptElement(String url) {
+        return new StringBuilder("<script type=\"text/javascript\"")
+                .append(isExternal(url) ? CROSSORIGIN_ATTRIBUTE : "")
+                .append(" src=\"")
+                .append(url)
+                .append("\"></script>")
+                .toString();
     }
 
     public static String of(PageContext pageContext, String directory, String fileName) {

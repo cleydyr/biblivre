@@ -90,4 +90,15 @@ class StaticAssetUrlTest {
         assertFalse(StaticAssetUrl.isExternal("/biblivre/static/scripts/a.js"));
         assertFalse(StaticAssetUrl.isExternal("/static/scripts/a.js"));
     }
+
+    @Test
+    void scriptElementAddsCrossoriginOnlyForAnotherHost() {
+        assertEquals(
+                "<script type=\"text/javascript\" crossorigin=\"anonymous\""
+                        + " src=\"https://cdn.example/a.js\"></script>",
+                StaticAssetUrl.scriptElement("https://cdn.example/a.js"));
+        assertEquals(
+                "<script type=\"text/javascript\" src=\"/static/scripts/a.js\"></script>",
+                StaticAssetUrl.scriptElement("/static/scripts/a.js"));
+    }
 }
