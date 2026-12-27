@@ -1,6 +1,8 @@
 package biblivre.view.taglibs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -77,5 +79,15 @@ class StaticAssetUrlTest {
         MockPageContext pageContext = pageContext(version);
         pageContext.getRequest().setAttribute(StaticAssetUrl.BASE_URL_ATTRIBUTE, baseUrl);
         return pageContext;
+    }
+
+    @Test
+    void isExternalRecognizesEveryFormOfAnotherHost() {
+        assertTrue(StaticAssetUrl.isExternal("https://cdn.example/a.js"));
+        assertTrue(StaticAssetUrl.isExternal("HTTPS://cdn.example/a.js"));
+        assertTrue(StaticAssetUrl.isExternal("http://cdn.example/a.js"));
+        assertTrue(StaticAssetUrl.isExternal("//cdn.example/a.js"));
+        assertFalse(StaticAssetUrl.isExternal("/biblivre/static/scripts/a.js"));
+        assertFalse(StaticAssetUrl.isExternal("/static/scripts/a.js"));
     }
 }

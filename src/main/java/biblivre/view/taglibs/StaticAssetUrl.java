@@ -45,6 +45,16 @@ public final class StaticAssetUrl {
         return null;
     }
 
+    /**
+     * Whether the URL points to another host: {@code http://}, {@code https://} (any letter case)
+     * or scheme-relative ({@code //host}). Biblivre's own URLs start with its context path.
+     */
+    public static boolean isExternal(String url) {
+        return url.startsWith("//")
+                || StringUtils.startsWithIgnoreCase(url, "http://")
+                || StringUtils.startsWithIgnoreCase(url, "https://");
+    }
+
     public static String of(PageContext pageContext, String directory, String fileName) {
         String externalBase = externalBase(pageContext.getRequest());
 
