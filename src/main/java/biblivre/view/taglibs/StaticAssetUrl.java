@@ -34,10 +34,11 @@ public final class StaticAssetUrl {
                 && request.getAttribute(VERSION_ATTRIBUTE) instanceof String version
                 && !baseUrl.isBlank()
                 && !version.isBlank()) {
-            return StringUtils.stripEnd(baseUrl.trim(), "/")
-                    + "/"
-                    + URLEncoder.encode(version, StandardCharsets.UTF_8)
-                    + "/static";
+            return new StringBuilder(StringUtils.stripEnd(baseUrl.trim(), "/"))
+                    .append('/')
+                    .append(URLEncoder.encode(version, StandardCharsets.UTF_8))
+                    .append("/static")
+                    .toString();
         }
 
         return null;
