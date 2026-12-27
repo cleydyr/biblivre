@@ -15,11 +15,8 @@ public class ScriptTag extends SimpleTagSupport {
 
         try {
             out.print(
-                    "<script type=\"text/javascript\" src=\""
-                            + StaticAssetUrl.of(
-                                    (PageContext) getJspContext(), "scripts", this.fileName)
-                            + "\"></script>");
-
+                    StaticAssetUrl.scriptElement(
+                            (PageContext) getJspContext(), "scripts", this.fileName));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

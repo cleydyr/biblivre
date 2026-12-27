@@ -27,12 +27,10 @@ public class CultureScriptTag extends SimpleTagSupport {
 
         try {
             out.print(
-                    "<script type=\"text/javascript\" src=\""
-                            + StaticAssetUrl.of(
-                                    pageContext,
-                                    "scripts",
-                                    "cultures/globalize.culture." + languageCode + ".js")
-                            + "\"></script>");
+                    StaticAssetUrl.scriptElement(
+                            pageContext,
+                            "scripts",
+                            "cultures/globalize.culture." + languageCode + ".js"));
 
             out.print(
                     "<script type=\"text/javascript\" >Globalize.culture('"
