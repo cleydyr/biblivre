@@ -1,5 +1,6 @@
 package biblivre.view.taglibs;
 
+import biblivre.core.utils.GeneratedScripts;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.jsp.PageContext;
 import java.net.URLEncoder;
@@ -44,17 +45,10 @@ public final class StaticAssetUrl {
         return null;
     }
 
-    /** Scripts Biblivre writes for each library (see {@code SchemaServlet}); no copy has them. */
-    private static boolean isGenerated(String fileName) {
-        return fileName.endsWith(".i18n.js")
-                || fileName.endsWith(".form.js")
-                || fileName.endsWith(".user_fields.js");
-    }
-
     public static String of(PageContext pageContext, String directory, String fileName) {
         String externalBase = externalBase(pageContext.getRequest());
 
-        if (externalBase != null && !isGenerated(fileName)) {
+        if (externalBase != null && !GeneratedScripts.isGenerated(fileName)) {
             return externalBase + "/" + directory + "/" + fileName;
         }
 

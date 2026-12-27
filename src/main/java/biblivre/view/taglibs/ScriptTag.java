@@ -22,11 +22,12 @@ public class ScriptTag extends SimpleTagSupport {
             String crossOrigin = url.startsWith("http") ? " crossorigin=\"anonymous\"" : "";
 
             out.print(
-                    "<script type=\"text/javascript\""
-                            + crossOrigin
-                            + " src=\""
-                            + url
-                            + "\"></script>");
+                    new StringBuilder("<script type=\"text/javascript\"")
+                            .append(crossOrigin)
+                            .append(" src=\"")
+                            .append(url)
+                            .append("\"></script>")
+                            .toString());
 
         } catch (Exception e) {
             throw new RuntimeException(e);

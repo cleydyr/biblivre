@@ -35,6 +35,7 @@ import biblivre.core.schemas.SchemaBO;
 import biblivre.core.translations.LanguageBO;
 import biblivre.core.translations.TranslationBO;
 import biblivre.core.utils.Constants;
+import biblivre.core.utils.GeneratedScripts;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
@@ -273,9 +274,7 @@ public class SchemaServlet extends HttpServlet {
         final String realPath =
                 path.substring(path.lastIndexOf(path.contains("static/") ? "/static" : "/extra"));
 
-        if (realPath.endsWith(".i18n.js")
-                || realPath.endsWith(".form.js")
-                || realPath.endsWith(".user_fields.js")) {
+        if (GeneratedScripts.isGenerated(realPath)) {
             String filename = StringUtils.substringAfterLast(path, "/");
             String[] params = StringUtils.split(filename, ".");
 
