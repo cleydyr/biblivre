@@ -23,6 +23,12 @@ public final class StaticAssetUrl {
      */
     public static final String BASE_URL_ATTRIBUTE = "staticAssetBaseUrl";
 
+    /**
+     * Attribute (with its leading space) that script tags add when the file comes from another
+     * host.
+     */
+    public static final String CROSSORIGIN_ATTRIBUTE = " crossorigin=\"anonymous\"";
+
     private StaticAssetUrl() {}
 
     /**

@@ -20,7 +20,7 @@ public class ScriptTag extends SimpleTagSupport {
             // Without crossorigin the browser hides the details of errors thrown by scripts
             // from another host, and error monitoring would only see "Script error."
             String crossOrigin =
-                    StaticAssetUrl.isExternal(url) ? " crossorigin=\"anonymous\"" : "";
+                    StaticAssetUrl.isExternal(url) ? StaticAssetUrl.CROSSORIGIN_ATTRIBUTE : "";
 
             out.print(
                     new StringBuilder("<script type=\"text/javascript\"")

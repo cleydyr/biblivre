@@ -34,7 +34,7 @@ public class CultureScriptTag extends SimpleTagSupport {
 
             // Same rule as ScriptTag: without crossorigin, errors from another host are hidden
             String crossOrigin =
-                    StaticAssetUrl.isExternal(url) ? " crossorigin=\"anonymous\"" : "";
+                    StaticAssetUrl.isExternal(url) ? StaticAssetUrl.CROSSORIGIN_ATTRIBUTE : "";
 
             out.print(
                     new StringBuilder("<script type=\"text/javascript\"")
