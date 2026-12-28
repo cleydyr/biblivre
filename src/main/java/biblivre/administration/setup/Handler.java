@@ -47,8 +47,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -116,28 +116,41 @@ public class Handler extends AbstractHandler {
         MemoryFile submittedBackupFile =
                 request.getFile(mediaUpload ? "biblivre4backupmedia" : "biblivre4backup");
 
-        File serverBackupDestination = backupBO.getServerBackupDestination();
+        File serverBackupFile =
+                restoreBO.newUploadFile(getBackupFileExtension(submittedBackupFile));
 
-        String serverBackupFileName = getServerBackupFileName(submittedBackupFile);
-
-        File serverBackupFile = new File(serverBackupDestination, serverBackupFileName);
+        String serverBackupFileName = serverBackupFile.getName();
 
         try (OutputStream os = Files.newOutputStream(serverBackupFile.toPath())) {
             submittedBackupFile.copy(os);
 
             RestoreOperation restoreOperation = restoreBO.getRestoreOperation(serverBackupFileName);
 
+            if (!restoreOperation.isValid()) {
+                throw new ValidationException(
+                        "administration.maintenance.backup.error.corrupted_backup_file");
+            }
+
             put("success", true);
 
             put("file", serverBackupFileName);
 
             put("metadata", restoreOperation.toJSONObject());
+        } catch (ValidationException e) {
+            put("success", false);
+
+            setMessage(e);
         } catch (Exception e) {
             log.error(e.getMessage(), e);
 
             put("success", false);
 
             put("message", e.getMessage());
+        }
+
+        // A refused or unreadable file is of no use, and an unreadable one breaks the restore list.
+        if (!getJson().getBoolean("success")) {
+            FileUtils.deleteQuietly(serverBackupFile);
         }
     }
 
@@ -284,7 +297,9 @@ public class Handler extends AbstractHandler {
                 }
             }
         } catch (Exception e) {
+            this.setMessage(e);
             State.writeLog(ExceptionUtils.getStackTrace(e));
+            put("success", false);
         }
 
         return false;
@@ -406,12 +421,6 @@ public class Handler extends AbstractHandler {
         put("total", State.getSteps());
         put("secondary_current", State.getCurrentSecondaryStep());
         put("complete", !State.LOCKED.get());
-    }
-
-    private static String getServerBackupFileName(BiblivreFile submittedBackupFile) {
-        String extension = getBackupFileExtension(submittedBackupFile);
-
-        return UUID.randomUUID() + "." + extension;
     }
 
     private static String getBackupFileExtension(BiblivreFile submittedBackupFile) {

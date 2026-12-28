@@ -163,6 +163,8 @@ Administration.setup.biblivre4UploadBackup = function(mediaUpload) {
 						Administration.setup.confirmBiblivre4Restore(response.file);
 					}
 				}
+			} else if (response.message && response.message_level) {
+				Core.msg(response);
 			} else {
 				Administration.setup.showError('biblivre4restore');
 			}

@@ -27,10 +27,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 @Service
+@Slf4j
 public class BackupDAOImpl extends AbstractDAO implements BackupDAO {
 
     @Override
@@ -175,7 +177,12 @@ public class BackupDAOImpl extends AbstractDAO implements BackupDAO {
             ResultSet rs = pst.executeQuery();
 
             while (rs.next()) {
-                list.add(this.populateDTO(rs));
+                try {
+                    list.add(this.populateDTO(rs));
+                } catch (RuntimeException e) {
+                    // Login reads this list, so one unreadable row must not fail all of it.
+                    log.warn("skipping unreadable backup row {}", rs.getInt("id"), e);
+                }
             }
         } catch (Exception e) {
             throw new DAOException(e);

@@ -24,9 +24,9 @@ import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.enums.ActionResult;
-import biblivre.core.file.DiskFile;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.utils.Constants;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -60,7 +60,12 @@ public class Handler extends AbstractHandler {
         String schema = SchemaThreadLocal.get();
 
         ArrayList<String> list = new ArrayList<>();
-        list.add(Constants.GLOBAL_SCHEMA);
+
+        // The global schema holds the global administration's data, including its logins, so a
+        // library that shares the server with others doesn't get it.
+        if (backupScope != BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA) {
+            list.add(Constants.GLOBAL_SCHEMA);
+        }
 
         if (Constants.GLOBAL_SCHEMA.equals(schema)) {
             list.addAll(Arrays.asList(StringUtils.split(schemas, ",")));
@@ -128,9 +133,16 @@ public class Handler extends AbstractHandler {
             return;
         }
 
-        DiskFile diskFile = new DiskFile(dto.getBackup(), "application/zip");
+        try {
+            this.setFile(backupBO.getDownloadFile(dto));
+        } catch (IOException e) {
+            log.error("can't prepare backup {} for download", id, e);
 
-        this.setFile(diskFile);
+            this.setMessage(
+                    ActionResult.ERROR,
+                    "administration.maintenance.backup.error.couldnt_unzip_backup");
+            return;
+        }
 
         this.setCallback(() -> finishDownload(backupBO, dto));
     }
