@@ -55,6 +55,8 @@ public class DigitalMediaBO extends AbstractBO {
 
     private PendingUploadDAO pendingUploadDAO;
 
+    private MediaReferenceDAO mediaReferenceDAO;
+
     private DirectMediaStore directMediaStore;
 
     private RestrictedMediaRegistry restrictedMediaRegistry;
@@ -87,8 +89,21 @@ public class DigitalMediaBO extends AbstractBO {
         return this.digitalMediaDAO.load(id, name);
     }
 
-    public void delete(Integer fileId, String fileName) {
-        this.digitalMediaDAO.delete(fileId);
+    /** Deletes the media an encoded id names, if its id and name both match. */
+    public void delete(String encodedId) {
+        findByEncodedId(encodedId).ifPresent(media -> digitalMediaDAO.delete(media.id()));
+    }
+
+    /**
+     * Deletes the media an encoded id names, unless something still uses it: a report, a reader's
+     * photo or a record's attachment. An attachment can be made to point at any media, so having
+     * been attached to a record doesn't make the media that record's own.
+     */
+    public void deleteIfUnused(String encodedId) {
+        findByEncodedId(encodedId)
+                .filter(media -> !isRestricted(media.id(), media.name()))
+                .filter(media -> !mediaReferenceDAO.isReferenced(media.id(), media.name()))
+                .ifPresent(media -> digitalMediaDAO.delete(media.id()));
     }
 
     public List<DigitalMediaDTO> list() {
@@ -288,6 +303,11 @@ public class DigitalMediaBO extends AbstractBO {
     @Autowired
     public void setPendingUploadDAO(PendingUploadDAO pendingUploadDAO) {
         this.pendingUploadDAO = pendingUploadDAO;
+    }
+
+    @Autowired
+    public void setMediaReferenceDAO(MediaReferenceDAO mediaReferenceDAO) {
+        this.mediaReferenceDAO = mediaReferenceDAO;
     }
 
     /** Media the public download must not serve, such as generated reports. */

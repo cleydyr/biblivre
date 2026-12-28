@@ -147,6 +147,7 @@
 {"language":"es","key":"administration.configuration.title.general.title","text":"Nombre de la biblioteca","user_created":false}
 {"language":"es","key":"marc.bibliographic.datafield.013.subfield.e","text":"Estado de la patente","user_created":false}
 {"language":"es","key":"cataloging.error.record_not_found","text":"Registro no encontrado","user_created":false}
+{"language":"es","key":"cataloging.error.attachment_not_found","text":"Este registro no tiene ese archivo digital","user_created":false}
 {"language":"es","key":"marc.bibliographic.datafield.013.subfield.d","text":"Fecha","user_created":false}
 {"language":"es","key":"marc.bibliographic.datafield.013.subfield.f","text":"Parte de un documento","user_created":false}
 {"language":"es","key":"acquisition.order.confirm_cancel_editing.2","text":"Todas las alteraciones serán perdidas","user_created":false}
@@ -1938,6 +1939,7 @@
 {"language":"pt-BR","key":"marc.bibliographic.datafield.013.subfield.e","text":"Estado da patente","user_created":false}
 {"language":"pt-BR","key":"marc.bibliographic.datafield.013.subfield.d","text":"Data","user_created":false}
 {"language":"pt-BR","key":"cataloging.error.record_not_found","text":"Registro não encontrado","user_created":false}
+{"language":"pt-BR","key":"cataloging.error.attachment_not_found","text":"Este registro não possui esse arquivo digital","user_created":false}
 {"language":"pt-BR","key":"marc.bibliographic.datafield.013.subfield.f","text":"Parte de um documento","user_created":false}
 {"language":"pt-BR","key":"acquisition.order.confirm_cancel_editing.2","text":"Todas as alterações serão perdidas","user_created":false}
 {"language":"pt-BR","key":"acquisition.order.confirm_cancel_editing.1","text":"Você deseja cancelar a edição deste registro de Pedido?","user_created":false}
@@ -3999,6 +4001,7 @@
 {"language":"en-US","key":"administration.configuration.title.general.title","text":"Library title","user_created":false}
 {"language":"en-US","key":"marc.bibliographic.datafield.013.subfield.e","text":"Patent status","user_created":false}
 {"language":"en-US","key":"cataloging.error.record_not_found","text":"Record not found","user_created":false}
+{"language":"en-US","key":"cataloging.error.attachment_not_found","text":"This record does not have that digital file","user_created":false}
 {"language":"en-US","key":"marc.bibliographic.datafield.013.subfield.d","text":"Date","user_created":false}
 {"language":"en-US","key":"marc.bibliographic.datafield.013.subfield.f","text":"Part of a document","user_created":false}
 {"language":"en-US","key":"acquisition.order.confirm_cancel_editing.2","text":"Modifications will be lost","user_created":false}
@@ -6372,3 +6375,9 @@
 {"language":"es","key":"multi_schema.manage.initial_password.description","text":"Anote la contraseña inicial del login <strong>admin</strong> de esta biblioteca. No se mostrará de nuevo y debe cambiarse en el primer acceso:","user_created":false}
 {"language":"en-US","key":"multi_schema.manage.initial_password.title","text":"Initial administrator password","user_created":false}
 {"language":"en-US","key":"multi_schema.manage.initial_password.description","text":"Write down the initial password of the <strong>admin</strong> login of this library. It will not be shown again and must be changed on the first login:","user_created":false}
+{"language":"pt-BR","key":"administration.configurations.error.managed_by_server","text":"Esta configuração é controlada pelo administrador do servidor.","user_created":false}
+{"language":"en-US","key":"administration.configurations.error.managed_by_server","text":"This configuration is controlled by the server administrator.","user_created":false}
+{"language":"es","key":"administration.configurations.error.managed_by_server","text":"Esta configuración es controlada por el administrador del servidor.","user_created":false}
+{"language":"pt-BR","key":"administration.configurations.error.too_many_results_per_page","text":"O máximo é de 100 resultados por página.","user_created":false}
+{"language":"en-US","key":"administration.configurations.error.too_many_results_per_page","text":"The maximum is 100 results per page.","user_created":false}
+{"language":"es","key":"administration.configurations.error.too_many_results_per_page","text":"El máximo es de 100 resultados por página.","user_created":false}

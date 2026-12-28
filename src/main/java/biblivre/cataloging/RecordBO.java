@@ -27,23 +27,21 @@ import biblivre.core.AbstractBO;
 import biblivre.core.DTOCollection;
 import biblivre.core.auth.AuthorizationPoints;
 import biblivre.core.configurations.ConfigurationBO;
+import biblivre.core.exceptions.ValidationException;
 import biblivre.core.file.DiskFile;
 import biblivre.core.utils.TextUtils;
 import biblivre.digitalmedia.DigitalMediaBO;
+import biblivre.digitalmedia.DigitalMediaEncodingUtil;
 import biblivre.marc.Iso2709;
 import java.io.File;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.marc4j.MarcStreamWriter;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -59,8 +57,6 @@ public abstract class RecordBO extends AbstractBO {
     public static final int HOLDING_INFO = 1 << 2;
     public static final int HOLDING_LIST = 1 << 3;
     public static final int ATTACHMENTS_LIST = 1 << 6;
-
-    public static final Pattern ID_PATTERN = Pattern.compile("id=(.*?)(&|$)");
 
     public RecordDTO get(int id) {
         Set<Integer> ids = new HashSet<>();
@@ -247,8 +243,13 @@ public abstract class RecordBO extends AbstractBO {
                         "cataloging.bibliographic", "private_database_access");
     }
 
-    public void addAttachment(int recordId, String uri, String description, Integer userId) {
-        RecordDTO recordDTO = get(recordId);
+    public void addAttachment(
+            int recordId,
+            String uri,
+            String description,
+            Integer userId,
+            AuthorizationPoints authorizationPoints) {
+        RecordDTO recordDTO = getForAttachmentChange(recordId, authorizationPoints);
 
         recordDTO.addAttachment(uri, description);
 
@@ -257,32 +258,40 @@ public abstract class RecordBO extends AbstractBO {
         update(recordDTO);
     }
 
-    public void removeAttachment(Integer recordId, String uri, String description, Integer userId) {
-        RecordDTO dto = this.get(recordId);
+    /**
+     * Takes an attachment off a record, and deletes its file if nothing else uses it. Fails without
+     * changing anything if the record has no such attachment, since the URI comes from the request.
+     */
+    public void removeAttachment(
+            Integer recordId,
+            String uri,
+            String description,
+            Integer userId,
+            AuthorizationPoints authorizationPoints) {
+        RecordDTO dto = getForAttachmentChange(recordId, authorizationPoints);
 
-        dto.removeAttachment(uri, description);
+        if (!dto.removeAttachment(uri, description)) {
+            throw new ValidationException("cataloging.error.attachment_not_found");
+        }
 
         dto.setModifiedBy(userId);
 
         this.update(dto);
 
-        // Check if the file is in Biblivre's DB and try to delete it
-        Matcher matcher = RecordBO.ID_PATTERN.matcher(uri);
-        if (matcher.find()) {
-            String encodedId = matcher.group(1);
-            String fileId = "";
-            String fileName = "";
-            String decodedId =
-                    new String(Base64.getDecoder().decode(encodedId), StandardCharsets.UTF_8);
-            String[] splitId = decodedId.split(":");
-            if (splitId.length == 2 && StringUtils.isNumeric(splitId[0])) {
-                fileId = splitId[0];
-                fileName = splitId[1];
-            }
+        DigitalMediaEncodingUtil.findEncodedId(uri).ifPresent(digitalMediaBO::deleteIfUnused);
+    }
 
-            // Try to remove the file from Biblivre DB
-            digitalMediaBO.delete(Integer.valueOf(fileId), fileName);
+    private RecordDTO getForAttachmentChange(
+            int recordId, AuthorizationPoints authorizationPoints) {
+        RecordDTO dto = get(recordId);
+
+        if (dto == null) {
+            throw new ValidationException("cataloging.error.record_not_found");
         }
+
+        authorizeReading(dto.getRecordDatabase(), authorizationPoints);
+
+        return dto;
     }
 
     public abstract void populateDetails(RecordDTO record, int mask);

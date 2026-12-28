@@ -6,30 +6,23 @@ import java.util.Collection;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/** Message shown when a library uploads a backup that holds several libraries. */
 @Component
 public class Update extends TranslationCreatorUpdate {
-
-    static final String MULTIPLE_LIBRARIES_IN_UPLOAD =
-            "administration.maintenance.backup.error.multiple_libraries_in_upload";
 
     @Override
     public Collection<TranslationModel> getAdditionalTranslations() {
         return List.of(
                 new TranslationModel(
-                        MULTIPLE_LIBRARIES_IN_UPLOAD,
+                        "cataloging.error.attachment_not_found",
                         "pt-BR",
-                        "Este backup contém várias bibliotecas. Peça à administração geral que"
-                                + " restaure a sua."),
+                        "Este registro não possui esse arquivo digital"),
                 new TranslationModel(
-                        MULTIPLE_LIBRARIES_IN_UPLOAD,
+                        "cataloging.error.attachment_not_found",
                         "en-US",
-                        "This backup holds several libraries. Ask the global administration to"
-                                + " restore yours."),
+                        "This record does not have that digital file"),
                 new TranslationModel(
-                        MULTIPLE_LIBRARIES_IN_UPLOAD,
+                        "cataloging.error.attachment_not_found",
                         "es",
-                        "Este backup contiene varias bibliotecas. Pida a la administración general"
-                                + " que restaure la suya."));
+                        "Este registro no tiene ese archivo digital"));
     }
 }

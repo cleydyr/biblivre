@@ -150,14 +150,7 @@ public class Handler extends AbstractHandler {
                 user.setPhotoId(photoId);
 
                 if (StringUtils.isNotBlank(oldPhotoId)) {
-                    String decodedId = new String(Base64.getDecoder().decode(oldPhotoId));
-                    String[] splitId = decodedId.split(":");
-
-                    if (splitId.length == 2 && StringUtils.isNumeric(splitId[0])) {
-                        // Try to remove the file from Biblivre DB
-
-                        digitalMediaBO.delete(Integer.valueOf(splitId[0]), splitId[1]);
-                    }
+                    digitalMediaBO.delete(oldPhotoId);
                 }
             }
         }

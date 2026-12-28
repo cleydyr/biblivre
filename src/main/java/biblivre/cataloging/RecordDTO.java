@@ -35,7 +35,6 @@ import java.util.Date;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.commons.lang3.StringUtils;
 import org.json.JSONObject;
 import org.marc4j.marc.ControlField;
 import org.marc4j.marc.DataField;
@@ -186,65 +185,30 @@ public class RecordDTO extends AbstractDTO {
         this.record.addVariableField(field);
     }
 
-    public void removeAttachment(String uri, String name) {
-        int index = _getAttachmentIndex(uri, name);
+    /**
+     * @return whether the record had the attachment
+     */
+    public boolean removeAttachment(String uri, String name) {
+        List<VariableField> matching =
+                this.record.getVariableFields(MarcConstants.ELECTRONIC_LOCATION).stream()
+                        .filter(field -> isAttachment((DataField) field, uri, name))
+                        .toList();
 
-        if (index == this.attachments.size()) {
-            return;
+        if (matching.isEmpty()) {
+            return false;
         }
 
-        this.attachments.remove(index);
-
-        _removeEletronicResourceField(uri, name);
+        matching.forEach(this.record::removeVariableField);
 
         nullifyDerivedFields();
+
+        return true;
     }
 
-    private void _removeEletronicResourceField(String uri, String name) {
-        for (VariableField variablefield :
-                this.record.getVariableFields(MarcConstants.ELECTRONIC_LOCATION)) {
-            DataField datafield = (DataField) variablefield;
+    private static boolean isAttachment(DataField field, String uri, String name) {
+        RecordAttachmentDTO attachment = MarcDataReader.toAttachment(field);
 
-            for (Subfield subfield : datafield.getSubfields('y')) {
-                String itLinkText = subfield.getData();
-
-                if (StringUtils.isBlank(itLinkText)) {
-                    itLinkText = uri;
-                }
-
-                boolean found = false;
-
-                for (Subfield subfield2 : datafield.getSubfields('u')) {
-                    String itURI = subfield2.getData();
-
-                    if (itURI.equals(uri) && itLinkText.equals(name)) {
-                        record.removeVariableField(datafield);
-
-                        found = true;
-
-                        break;
-                    }
-                }
-
-                if (found) {
-                    break;
-                }
-            }
-        }
-    }
-
-    private int _getAttachmentIndex(String uri, String name) {
-        int index = 0;
-
-        for (RecordAttachmentDTO attachment : getAttachments()) {
-            if (attachment.getUri().equals(uri) && attachment.getName().equals(name)) {
-                break;
-            }
-
-            index++;
-        }
-
-        return index;
+        return uri.equals(attachment.getUri()) && name.equals(attachment.getName());
     }
 
     protected List<BriefTabFieldDTO> getFields() {
