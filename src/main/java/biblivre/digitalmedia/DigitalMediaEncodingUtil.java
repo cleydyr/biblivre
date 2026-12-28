@@ -18,11 +18,11 @@ public class DigitalMediaEncodingUtil {
 
     /** The encoded id in a link to this application's media, or empty for any other link. */
     public static Optional<String> findEncodedId(String uri) {
-        if (!StringUtils.substringBefore(uri, "?").contains("DigitalMediaController")) {
-            return Optional.empty();
+        if (StringUtils.substringBefore(uri, "?").contains("DigitalMediaController")) {
+            return findIdParameters(uri).stream().findFirst();
         }
 
-        return findIdParameters(uri).stream().findFirst();
+        return Optional.empty();
     }
 
     /**
