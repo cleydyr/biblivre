@@ -345,10 +345,6 @@ public abstract class RecordBO extends AbstractBO {
             authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);
         }
 
-        if (!recordDTO.isNew()) {
-            getAuthorized(recordDTO.getId(), authorizationPoints);
-        }
-
         boolean success;
 
         if (recordDTO.isNew()) {
@@ -356,6 +352,8 @@ public abstract class RecordBO extends AbstractBO {
 
             success = save(recordDTO);
         } else {
+            getAuthorized(recordDTO.getId(), authorizationPoints);
+
             recordDTO.setModifiedBy(loggedUserId);
 
             success = update(recordDTO);
