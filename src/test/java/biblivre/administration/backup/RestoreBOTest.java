@@ -23,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -145,7 +146,7 @@ class RestoreBOTest {
 
     private static class NoOpRestoreService extends RestoreService {
         @Override
-        public void processSchemaRenames(Map<String, String> renames) {}
+        public void processSchemaRenames(Map<String, String> renames) throws RestoreException {}
 
         @Override
         public void processSchemaRestores(
@@ -380,5 +381,62 @@ class RestoreBOTest {
                         restoreBO.list().stream()
                                 .map(operation -> operation.getBackup().getName())
                                 .collect(Collectors.toSet()));
+    }
+
+    @Test
+    void restore_whenMovingLibrariesAsideFails_dropsNoLibraryThatWasNotMoved() throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of("single", Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of("single", "gba"));
+
+        List<String> dropped = new ArrayList<>();
+        List<Map<String, String>> renames = new ArrayList<>();
+
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setBackupBO(
+                new BackupBO() {
+                    @Override
+                    public Set<String> listDatabaseSchemas() {
+                        return Set.of("global", "single", "gba");
+                    }
+                });
+        restoreBO.setRestoreService(
+                new NoOpRestoreService() {
+                    @Override
+                    public void processSchemaRenames(Map<String, String> names)
+                            throws RestoreException {
+                        if (names.containsKey("single")) {
+                            throw new RestoreException("lock timeout");
+                        }
+
+                        renames.add(new HashMap<>(names));
+                    }
+
+                    @Override
+                    public void dropSchemaIfExists(String schema) {
+                        dropped.add(schema);
+                    }
+                });
+        restoreBO.setSchemaDAO(mock(SchemaDAO.class));
+
+        State.start();
+
+        assertThrows(RestoreException.class, () -> restoreBO.restore(restoreOperation, null));
+
+        assertEquals(List.of(), dropped);
+
+        // Whatever was moved aside before the failure is moved back, and nothing else.
+        Set<String> away = new HashSet<>();
+        for (Map<String, String> rename : renames) {
+            rename.forEach(
+                    (from, to) -> {
+                        if (!away.remove(from)) {
+                            away.add(to);
+                        }
+                    });
+        }
+        assertEquals(Set.of(), away);
     }
 }

@@ -252,8 +252,14 @@ public class RestoreBO {
 
         boolean dataRestoreCompleted = false;
 
+        Map<String, String> completedPreRenames = new LinkedHashMap<>();
+
         try {
-            restoreService.processSchemaRenames(context.getPreRenameSchemas());
+            for (Map.Entry<String, String> rename : context.getPreRenameSchemas().entrySet()) {
+                restoreService.processSchemaRenames(Map.of(rename.getKey(), rename.getValue()));
+
+                completedPreRenames.put(rename.getKey(), rename.getValue());
+            }
 
             String extension = getExtension(dto);
 
@@ -289,7 +295,7 @@ public class RestoreBO {
             restoreService.removeNonExistingPGSchemaFromSchemasTable();
         } catch (Exception exception) {
             if (!dataRestoreCompleted) {
-                revertTemporarySchemaNames(context, restoreSchemas, exception);
+                revertTemporarySchemaNames(context, completedPreRenames, restoreSchemas, exception);
             }
 
             throw toRestoreException(exception);
@@ -302,12 +308,19 @@ public class RestoreBO {
 
     private void revertTemporarySchemaNames(
             RestoreContextHelper context,
+            Map<String, String> completedPreRenames,
             Map<String, String> restoreSchemas,
             Exception restoreFailure) {
         try {
             State.writeLog("Restore failed; reverting temporary schema names");
 
             for (String sourceSchemaName : restoreSchemas.keySet()) {
+                // Still the original library, not a partial restore: it was never moved aside.
+                if (context.getPreRenameSchemas().containsKey(sourceSchemaName)
+                        && !completedPreRenames.containsKey(sourceSchemaName)) {
+                    continue;
+                }
+
                 try {
                     restoreService.dropSchemaIfExists(sourceSchemaName);
                 } catch (Exception dropException) {
@@ -321,10 +334,9 @@ public class RestoreBO {
 
             Map<String, String> reverseRenames = new LinkedHashMap<>();
 
-            context.getPreRenameSchemas()
-                    .forEach(
-                            (originalSchemaName, temporarySchemaName) ->
-                                    reverseRenames.put(temporarySchemaName, originalSchemaName));
+            completedPreRenames.forEach(
+                    (originalSchemaName, temporarySchemaName) ->
+                            reverseRenames.put(temporarySchemaName, originalSchemaName));
 
             restoreService.processSchemaRenames(reverseRenames);
         } catch (Exception rollbackException) {

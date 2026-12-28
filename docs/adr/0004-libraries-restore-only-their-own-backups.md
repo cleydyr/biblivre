@@ -11,7 +11,7 @@ A library's backup no longer includes the `global` schema when multiple librarie
 - **Match `backup.meta` only**: a library could not restore its backup from another installation, where it had another name
 - **Let a library pick itself out of a backup of several libraries**: such a file holds the other libraries' data and names
 - **A backup folder per library**: moves existing backups, and custom `general.backup_path` values would still be shared
-- **Metadata, overridden by the uploader** (chosen): uploading proves the user already has the file, so restoring it exposes nothing new
+- **Metadata, overridden by the uploader** (chosen): whoever uploads a backup already has that file, so its name inside doesn't need to match
 
 ## Consequences
 

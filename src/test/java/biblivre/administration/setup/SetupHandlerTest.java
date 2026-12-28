@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -20,7 +22,9 @@ import biblivre.core.HandlerContext;
 import biblivre.core.HandlerContextThreadLocal;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
+import biblivre.core.file.MemoryFile;
 import java.io.File;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -310,5 +314,30 @@ class SetupHandlerTest {
             restoredMedia = mediaOperation;
             return true;
         }
+    }
+
+    @Test
+    void uploadBiblivre4_storesTheBackupUnderTheUploadingLibrary() throws Exception {
+        RecordingRestoreBO recorder = useBackupFolder();
+        writeBackup("source.zip", "full", "oldname");
+        Path source = tempDir.resolve("source.zip");
+
+        MemoryFile upload = mock(MemoryFile.class);
+        when(upload.getName()).thenReturn("My backup.b5bz");
+        doAnswer(invocation -> Files.copy(source, invocation.<OutputStream>getArgument(0)))
+                .when(upload)
+                .copy(any(OutputStream.class));
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getFile("biblivre4backup")).thenReturn(upload);
+
+        handler.uploadBiblivre4(request, mock(ExtendedResponse.class));
+
+        assertTrue(handler.getJson().getBoolean("success"));
+        String filename = handler.getJson().getString("file");
+        assertTrue(filename.startsWith("upload-gba-"), filename);
+        assertEquals(1, recorder.list().size());
+
+        SchemaThreadLocal.setSchema("oldname");
+        assertEquals(List.of(), recorder.list());
     }
 }

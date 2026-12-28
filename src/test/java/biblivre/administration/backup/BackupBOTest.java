@@ -675,4 +675,16 @@ class BackupBOTest {
         dto.setBackup(backup.toFile());
         return dto;
     }
+
+    @Test
+    void getLastBackup_onASingleLibraryInstallation_readsOnlyTheNewestRow() {
+        BackupDTO newest = historyRow(2, "global", "single");
+        BackupDAO backupDAO = mock(BackupDAO.class);
+        when(backupDAO.list(1)).thenReturn(List.of(newest));
+        when(backupDAO.list()).thenThrow(new DAOException(new SQLException("unreadable old row")));
+        BackupBO backupBO = backupBOWithHistory(false);
+        backupBO.setBackupDAO(backupDAO);
+
+        assertEquals(newest, SchemaThreadLocal.withSchema("single", backupBO::getLastBackup));
+    }
 }

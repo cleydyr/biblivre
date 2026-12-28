@@ -426,7 +426,10 @@ public class BackupBO extends AbstractBO {
     }
 
     public BackupDTO getLastBackup() {
-        return this.list().stream().findFirst().orElse(null);
+        // Login calls this: without a restriction one row is enough, so older ones aren't read.
+        List<BackupDTO> list = isRestrictedToOwnBackups() ? this.list() : this.backupDAO.list(1);
+
+        return list.stream().findFirst().orElse(null);
     }
 
     private boolean isAccessible(BackupDTO dto) {

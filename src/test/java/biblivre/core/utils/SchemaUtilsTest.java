@@ -29,4 +29,12 @@ class SchemaUtilsTest {
         assertEquals("title2", result.get("schema2").getLeft());
         assertEquals("subtitle2", result.get("schema2").getRight());
     }
+
+    @Test
+    void buildSchemasMapAcceptsAnEmptySubtitle() {
+        var result = SchemaUtils.buildSchemasMap("{\"schema1\":\"<title1,>\"}");
+
+        assertEquals("title1", result.get("schema1").getLeft());
+        assertEquals("", result.get("schema1").getRight());
+    }
 }

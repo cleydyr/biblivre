@@ -8,7 +8,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.json.JSONObject;
 
 public class SchemaUtils {
-    private static final Pattern pattern = Pattern.compile("<(?<left>[^,]+),(?<right>[^>]+)>");
+    private static final Pattern pattern = Pattern.compile("<(?<left>[^,]*),(?<right>[^>]*)>");
 
     public static Map<String, Pair<String, String>> buildSchemasMap(String schemasJson) {
         Map<String, Pair<String, String>> map = new HashMap<>();
