@@ -281,6 +281,7 @@
 			</div>
 		</fieldset>
 
+		<c:if test="${!requestScope.serverConfigurationsLocked}">
 		<fieldset>
 			<%
 				key = Constants.CONFIG_SEARCH_RESULT_LIMIT;
@@ -310,6 +311,7 @@
 				</div>
 			</div>
 		</fieldset>
+		</c:if>
 
 		<fieldset>
 			<%
@@ -352,6 +354,7 @@
 			</div>
 		</fieldset>
 
+		<c:if test="${!requestScope.serverConfigurationsLocked}">
 		<c:choose>
 			<c:when test="${!requestScope.isMultipleSchemasEnabled}">
 				<fieldset>
@@ -399,6 +402,8 @@
 				</fieldset>
 			</c:otherwise>
 		</c:choose>
+		</c:if>
+		<c:if test="${!requestScope.serverConfigurationsLocked}">
 		<fieldset>
 			<%
 				key = Constants.CONFIG_BACKUP_PATH;
@@ -429,6 +434,7 @@
 				</div>
 			</div>
 		</fieldset>
+		</c:if>
 
 		<fieldset>
 			<%

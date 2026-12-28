@@ -18,6 +18,7 @@ import biblivre.cataloging.search.SearchQueryDTO;
 import biblivre.core.auth.AuthorizationPoints;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.configurations.ConfigurationsDAO;
+import biblivre.core.configurations.ServerConfigurationsProperties;
 import biblivre.core.exceptions.AuthorizationException;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaDAO;
@@ -147,6 +148,11 @@ class RecordBOPrivateDatabaseCountTest {
         @Bean
         ConfigurationBO configurationBO() {
             return new ConfigurationBO();
+        }
+
+        @Bean
+        ServerConfigurationsProperties serverConfigurationsProperties() {
+            return new ServerConfigurationsProperties(false);
         }
 
         @Bean

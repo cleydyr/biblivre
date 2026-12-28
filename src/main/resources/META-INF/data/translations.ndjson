@@ -6372,3 +6372,9 @@
 {"language":"es","key":"multi_schema.manage.initial_password.description","text":"Anote la contraseña inicial del login <strong>admin</strong> de esta biblioteca. No se mostrará de nuevo y debe cambiarse en el primer acceso:","user_created":false}
 {"language":"en-US","key":"multi_schema.manage.initial_password.title","text":"Initial administrator password","user_created":false}
 {"language":"en-US","key":"multi_schema.manage.initial_password.description","text":"Write down the initial password of the <strong>admin</strong> login of this library. It will not be shown again and must be changed on the first login:","user_created":false}
+{"language":"pt-BR","key":"administration.configurations.error.managed_by_server","text":"Esta configuração é controlada pelo administrador do servidor.","user_created":false}
+{"language":"en-US","key":"administration.configurations.error.managed_by_server","text":"This configuration is controlled by the server administrator.","user_created":false}
+{"language":"es","key":"administration.configurations.error.managed_by_server","text":"Esta configuración es controlada por el administrador del servidor.","user_created":false}
+{"language":"pt-BR","key":"administration.configurations.error.too_many_results_per_page","text":"O máximo é de 100 resultados por página.","user_created":false}
+{"language":"en-US","key":"administration.configurations.error.too_many_results_per_page","text":"The maximum is 100 results per page.","user_created":false}
+{"language":"es","key":"administration.configurations.error.too_many_results_per_page","text":"El máximo es de 100 resultados por página.","user_created":false}

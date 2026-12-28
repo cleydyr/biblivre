@@ -22,6 +22,7 @@ package biblivre.core.configurations;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.exceptions.ValidationException;
 import biblivre.core.utils.Constants;
+import java.math.BigInteger;
 import java.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -32,7 +33,19 @@ import org.springframework.stereotype.Component;
 @Component
 @Slf4j
 public class ConfigurationBO {
+    /** Configurations that affect the whole server rather than one library. */
+    private static final Set<String> SERVER_CONFIGURATIONS =
+            Set.of(
+                    Constants.CONFIG_BACKUP_PATH,
+                    Constants.CONFIG_SEARCH_RESULT_LIMIT,
+                    Constants.CONFIG_MULTI_SCHEMA);
+
+    static final int MANAGED_MAX_RESULTS_PER_PAGE = 100;
+
     private ConfigurationsDAO configurationsDAO;
+
+    private ServerConfigurationsProperties serverConfigurationsProperties =
+            new ServerConfigurationsProperties(false);
 
     public String getString(String key) {
         return getValue(key);
@@ -139,18 +152,52 @@ public class ConfigurationBO {
         return SchemaThreadLocal.withGlobalSchema(() -> getBoolean(Constants.CONFIG_MULTI_SCHEMA));
     }
 
+    /** Whether the current library is kept from seeing and changing the server configurations. */
+    public boolean areServerConfigurationsLocked() {
+        return serverConfigurationsProperties.managed()
+                && !Constants.GLOBAL_SCHEMA.equals(SchemaThreadLocal.get());
+    }
+
+    private boolean isLocked(String key) {
+        return SERVER_CONFIGURATIONS.contains(key) && areServerConfigurationsLocked();
+    }
+
+    private boolean exceedsManagedResultsPerPage(ConfigurationsDTO config) {
+        if (!config.getKey().equals(Constants.CONFIG_SEARCH_RESULTS_PER_PAGE)
+                || !areServerConfigurationsLocked()
+                || !StringUtils.isNumeric(config.getValue())) {
+            return false;
+        }
+
+        return new BigInteger(config.getValue())
+                        .compareTo(BigInteger.valueOf(MANAGED_MAX_RESULTS_PER_PAGE))
+                > 0;
+    }
+
     public List<ConfigurationsDTO> validate(
             List<ConfigurationsDTO> configs,
             boolean multipleSchemasEnabled,
             long countEnabledSchemas)
             throws ValidationException {
         List<ConfigurationsDTO> validConfigs = new ArrayList<>(configs.size());
-        ValidationException e = new ValidationException("administration.error.invalid");
+        ValidationException e = new ValidationException("error.form_invalid_values");
         boolean errors = false;
 
         String schema = SchemaThreadLocal.get();
 
         for (ConfigurationsDTO config : configs) {
+            if (isLocked(config.getKey())) {
+                // A page opened before the lock still sends these, unchanged.
+                if (!getValue(config.getKey()).equals(config.getValue())) {
+                    errors = true;
+                    e.addError(
+                            config.getKey(),
+                            "administration.configurations.error.managed_by_server");
+                }
+
+                continue;
+            }
+
             if (config.getKey().equals(Constants.CONFIG_MULTI_SCHEMA)
                     && config.getValue().equals("false")) {
 
@@ -189,6 +236,11 @@ public class ConfigurationBO {
             if (validationError != null) {
                 errors = true;
                 e.addError(config.getKey(), validationError);
+            } else if (exceedsManagedResultsPerPage(config)) {
+                errors = true;
+                e.addError(
+                        config.getKey(),
+                        "administration.configurations.error.too_many_results_per_page");
             } else {
                 validConfigs.add(config);
             }
@@ -260,6 +312,11 @@ public class ConfigurationBO {
     private ConfigurationsDTO get(String key) {
         String schema = SchemaThreadLocal.requireSchema();
 
+        if (isLocked(key)) {
+            // Ignores a value the library saved before the lock or brought in with a backup.
+            return SchemaThreadLocal.withGlobalSchema(() -> get(key));
+        }
+
         Map<String, ConfigurationsDTO> map = getMap();
 
         ConfigurationsDTO config = map.get(key);
@@ -306,5 +363,11 @@ public class ConfigurationBO {
     @Autowired
     public void setConfigurationsDAO(ConfigurationsDAO configurationsDAO) {
         this.configurationsDAO = configurationsDAO;
+    }
+
+    @Autowired
+    public void setServerConfigurationsProperties(
+            ServerConfigurationsProperties serverConfigurationsProperties) {
+        this.serverConfigurationsProperties = serverConfigurationsProperties;
     }
 }

@@ -311,7 +311,13 @@ public class Handler extends AbstractHandler {
     }
 
     public void administrationConfigurations(ExtendedRequest request, ExtendedResponse response) {
-        request.setAttribute("backupPath", backupBO.getBackupPath());
+        boolean serverConfigurationsLocked = configurationBO.areServerConfigurationsLocked();
+
+        request.setAttribute("serverConfigurationsLocked", serverConfigurationsLocked);
+
+        if (!serverConfigurationsLocked) {
+            request.setAttribute("backupPath", backupBO.getBackupPath());
+        }
 
         request.setAttribute("languages", languageBO.getLanguages());
 
