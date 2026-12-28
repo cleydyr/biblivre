@@ -78,6 +78,10 @@ The following variables are used in Biblivre and can be set on the .env file:
 * `DATABASE_HOST_PORT` (database host port; default: 5432)
 * `DATABASE_HOST_NAME` (database hostname; default: "database", which is also the hostname of the container that hosts PostgreSQL)
 
+### Server configurations
+
+By default, the library administrator can change the backup folder, the search result limit and the multi-library option. When you host Biblivre for other people, set `BIBLIVRE_CONFIGURATIONS_MANAGED=true` to leave them to the global administration only. See [docs/deployment-managed-configurations.md](docs/deployment-managed-configurations.md).
+
 ### Legacy reports
 
 Dates and times printed on legacy PDF reports follow the server time zone. Set `BIBLIVRE_LEGACY_REPORTS_TIMEZONE` to an IANA time zone id, such as `America/Sao_Paulo`, to print them in that zone instead. Leave it empty to keep the server time zone. The same setting is `biblivre.legacy-reports.timezone`. Biblivre stops at startup when the value is not a time zone id.
