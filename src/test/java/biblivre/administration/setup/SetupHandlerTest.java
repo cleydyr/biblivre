@@ -216,7 +216,7 @@ class SetupHandlerTest {
     void restore_ofAnUploadTakenUnderAnotherName_restoresIntoTheUploadingLibrary()
             throws Exception {
         RecordingRestoreBO recorder = useBackupFolder();
-        String filename = recorder.newUploadFileName("b5bz");
+        String filename = recorder.newUploadFile("b5bz").getName();
         writeBackup(filename, "full", "oldname");
 
         handler.restore(restoreRequest(filename, null), mock(ExtendedResponse.class));
@@ -379,7 +379,7 @@ class SetupHandlerTest {
     @Test
     void restore_ofAnUploadOfSeveralLibraries_isRefusedForALibrary() throws Exception {
         RecordingRestoreBO recorder = useBackupFolder();
-        String filename = recorder.newUploadFileName("b5bz");
+        String filename = recorder.newUploadFile("b5bz").getName();
         writeBackup(filename, "full", "gba", "oldname");
 
         handler.restore(restoreRequest(filename, null), mock(ExtendedResponse.class));

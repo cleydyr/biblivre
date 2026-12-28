@@ -14,6 +14,7 @@ import biblivre.administration.setup.State;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.Updates;
 import biblivre.core.configurations.ConfigurationBO;
+import biblivre.core.exceptions.ValidationException;
 import biblivre.core.schemas.SchemaDAO;
 import biblivre.core.utils.Constants;
 import biblivre.login.InitialAdminPassword;
@@ -438,5 +439,22 @@ class RestoreBOTest {
                     });
         }
         assertEquals(Set.of(), away);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a/../../outside", "a/b", "/../../outside"})
+    void newUploadFile_neverLeavesTheBackupFolder(String schema) throws Exception {
+        Path folder = Files.createDirectory(tempDir.resolve("folder"));
+        SchemaThreadLocal.setSchema(schema);
+
+        assertThrows(
+                ValidationException.class, () -> restoreBO(true, folder).newUploadFile("b5bz"));
+    }
+
+    @Test
+    void newUploadFile_isDirectlyInsideTheBackupFolder() {
+        SchemaThreadLocal.setSchema("gba");
+
+        assertEquals(tempDir.toFile(), restoreBO(true).newUploadFile("b5bz").getParentFile());
     }
 }

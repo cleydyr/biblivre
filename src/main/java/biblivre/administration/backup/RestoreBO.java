@@ -38,6 +38,7 @@ import java.io.InputStream;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -184,13 +185,29 @@ public class RestoreBO {
     }
 
     /**
+     * The file to store an uploaded backup in, always directly inside the backup folder.
+     *
+     * @param extension {@code b4bz} or {@code b5bz}
+     */
+    public File newUploadFile(String extension) {
+        Path folder = getActualServerBackupDestionation().toPath().toAbsolutePath().normalize();
+        Path file = folder.resolve(newUploadFileName(extension)).normalize();
+
+        if (!file.startsWith(folder) || !folder.equals(file.getParent())) {
+            throw new ValidationException("administration.maintenance.backup.error.invalid_schema");
+        }
+
+        return file.toFile();
+    }
+
+    /**
      * The name to store an uploaded backup under. With multiple libraries enabled it carries the
      * uploading library, which then owns the file whatever library name the backup was taken under.
      * That is how a library restores its backup from another installation.
      *
      * @param extension {@code b4bz} or {@code b5bz}
      */
-    public String newUploadFileName(String extension) {
+    String newUploadFileName(String extension) {
         String schema = SchemaThreadLocal.requireSchema();
         String uniqueName = UUID.randomUUID() + "." + extension;
 

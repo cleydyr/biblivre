@@ -116,12 +116,10 @@ public class Handler extends AbstractHandler {
         MemoryFile submittedBackupFile =
                 request.getFile(mediaUpload ? "biblivre4backupmedia" : "biblivre4backup");
 
-        File serverBackupDestination = backupBO.getServerBackupDestination();
+        File serverBackupFile =
+                restoreBO.newUploadFile(getBackupFileExtension(submittedBackupFile));
 
-        String serverBackupFileName =
-                restoreBO.newUploadFileName(getBackupFileExtension(submittedBackupFile));
-
-        File serverBackupFile = new File(serverBackupDestination, serverBackupFileName);
+        String serverBackupFileName = serverBackupFile.getName();
 
         try (OutputStream os = Files.newOutputStream(serverBackupFile.toPath())) {
             submittedBackupFile.copy(os);
