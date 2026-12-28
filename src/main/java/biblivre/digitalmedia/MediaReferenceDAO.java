@@ -38,16 +38,7 @@ public class MediaReferenceDAO extends AbstractDAO {
                 ResultSet rs = pst.executeQuery()) {
             // Compared decoded, because the same id can be written in more than one way
             while (rs.next()) {
-                String uri = rs.getString("value");
-
-                boolean found =
-                        uri != null
-                                ? DigitalMediaEncodingUtil.findEncodedId(uri)
-                                        .filter(encodedId -> names(encodedId, media))
-                                        .isPresent()
-                                : names(rs.getString("photo_id"), media);
-
-                if (found) {
+                if (rowNames(rs.getString("value"), rs.getString("photo_id"), media)) {
                     return true;
                 }
             }
@@ -56,6 +47,17 @@ public class MediaReferenceDAO extends AbstractDAO {
         } catch (SQLException e) {
             throw new DAOException(e);
         }
+    }
+
+    /** A row holds either a record's link (value) or a reader's photo (photoId). */
+    private static boolean rowNames(String uri, String photoId, Pair<Integer, String> media) {
+        if (uri == null) {
+            return names(photoId, media);
+        }
+
+        return DigitalMediaEncodingUtil.findEncodedId(uri)
+                .filter(encodedId -> names(encodedId, media))
+                .isPresent();
     }
 
     private static boolean names(String encodedId, Pair<Integer, String> media) {
