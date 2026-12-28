@@ -151,15 +151,16 @@ public abstract class CatalogingHandler extends AbstractHandler {
 
         recordDTO.setMaterialType(materialType);
 
-        RecordDatabase recordDatabase = request.getEnum(RecordDatabase.class, "database");
+        boolean isNew = request.getInteger("id") == 0;
 
-        recordDTO.setRecordDatabase(recordDatabase);
+        // A stored record only changes database when it is moved
+        if (isNew) {
+            recordDTO.setRecordDatabase(request.getEnum(RecordDatabase.class, "database"));
+        }
 
         RecordConvertion recordConvertion = request.getEnum(RecordConvertion.class, "from");
 
         String recordData = request.getString("data");
-
-        boolean isNew = request.getInteger("id") == 0;
 
         RecordStatus recordStatus = RecordStatus.fromNewStatus(isNew);
 
