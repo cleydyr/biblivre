@@ -21,6 +21,7 @@ import biblivre.core.configurations.ConfigurationsDAO;
 import biblivre.core.exceptions.AuthorizationException;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaDAO;
+import biblivre.digitalmedia.MediaReferenceDAO;
 import biblivre.digitalmedia.PendingUploadDAO;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
@@ -126,6 +127,11 @@ class RecordBOPrivateDatabaseCountTest {
         @Bean
         PendingUploadDAO pendingUploadDAO() {
             return mock(PendingUploadDAO.class);
+        }
+
+        @Bean
+        MediaReferenceDAO mediaReferenceDAO() {
+            return mock(MediaReferenceDAO.class);
         }
 
         // Spring still runs the inherited @Autowired setDataSource on the PendingUploadDAO mock.

@@ -96,21 +96,20 @@ public final class MarcDataReader {
     public List<RecordAttachmentDTO> getAttachments() {
         List<DataField> fields = this.getDataFields(MarcConstants.ELECTRONIC_LOCATION);
 
-        return fields.stream()
-                .map(
-                        field -> {
-                            RecordAttachmentDTO recordAttachmentDTO =
-                                    new RecordAttachmentDTO(
-                                            getFirstSubfieldData(field, 'f'),
-                                            getFirstSubfieldData(field, 'y'),
-                                            getFirstSubfieldData(field, 'd'),
-                                            getFirstSubfieldData(field, 'u'));
+        return fields.stream().map(MarcDataReader::toAttachment).toList();
+    }
 
-                            recordAttachmentDTO.normalizeFileAndName();
+    public static RecordAttachmentDTO toAttachment(DataField field) {
+        RecordAttachmentDTO recordAttachmentDTO =
+                new RecordAttachmentDTO(
+                        getFirstSubfieldData(field, 'f'),
+                        getFirstSubfieldData(field, 'y'),
+                        getFirstSubfieldData(field, 'd'),
+                        getFirstSubfieldData(field, 'u'));
 
-                            return recordAttachmentDTO;
-                        })
-                .toList();
+        recordAttachmentDTO.normalizeFileAndName();
+
+        return recordAttachmentDTO;
     }
 
     public String getAuthor(boolean listAll) {
@@ -291,7 +290,7 @@ public final class MarcDataReader {
         return sf != null ? sf.getData() : "";
     }
 
-    public String getFirstSubfieldData(DataField datafield, char subfield) {
+    public static String getFirstSubfieldData(DataField datafield, char subfield) {
         // Get a single subfield value
         if (datafield == null) {
             return "";
