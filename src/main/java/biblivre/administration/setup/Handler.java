@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -118,7 +117,8 @@ public class Handler extends AbstractHandler {
 
         File serverBackupDestination = backupBO.getServerBackupDestination();
 
-        String serverBackupFileName = getServerBackupFileName(submittedBackupFile);
+        String serverBackupFileName =
+                restoreBO.newUploadFileName(getBackupFileExtension(submittedBackupFile));
 
         File serverBackupFile = new File(serverBackupDestination, serverBackupFileName);
 
@@ -284,7 +284,9 @@ public class Handler extends AbstractHandler {
                 }
             }
         } catch (Exception e) {
+            this.setMessage(e);
             State.writeLog(ExceptionUtils.getStackTrace(e));
+            put("success", false);
         }
 
         return false;
@@ -406,12 +408,6 @@ public class Handler extends AbstractHandler {
         put("total", State.getSteps());
         put("secondary_current", State.getCurrentSecondaryStep());
         put("complete", !State.LOCKED.get());
-    }
-
-    private static String getServerBackupFileName(BiblivreFile submittedBackupFile) {
-        String extension = getBackupFileExtension(submittedBackupFile);
-
-        return UUID.randomUUID() + "." + extension;
     }
 
     private static String getBackupFileExtension(BiblivreFile submittedBackupFile) {

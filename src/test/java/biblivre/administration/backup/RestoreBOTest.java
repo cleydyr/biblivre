@@ -1,29 +1,41 @@
 package biblivre.administration.backup;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import biblivre.administration.backup.exception.RestoreException;
 import biblivre.administration.setup.State;
+import biblivre.core.SchemaThreadLocal;
 import biblivre.core.Updates;
+import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.schemas.SchemaDAO;
+import biblivre.core.utils.Constants;
 import biblivre.login.InitialAdminPassword;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.tuple.Pair;
+import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
 class RestoreBOTest {
@@ -131,7 +143,7 @@ class RestoreBOTest {
         }
     }
 
-    private static final class NoOpRestoreService extends RestoreService {
+    private static class NoOpRestoreService extends RestoreService {
         @Override
         public void processSchemaRenames(Map<String, String> renames) {}
 
@@ -175,5 +187,198 @@ class RestoreBOTest {
                 throws RestoreException {
             throw new RestoreException("simulated restore failure");
         }
+    }
+
+    @AfterEach
+    void unbindSchema() {
+        SchemaThreadLocal.remove();
+    }
+
+    @Test
+    void list_fromALibrary_returnsOnlyItsOwnBackups() throws Exception {
+        createSharedFolder();
+
+        assertEquals(Set.of("gba.b5bz"), listedFrom(restoreBO(true), "gba"));
+        assertEquals(Set.of("bckv.b5bz", "bckv-media.b5bz"), listedFrom(restoreBO(true), "bckv"));
+    }
+
+    @Test
+    void list_fromTheGlobalAdministration_returnsEveryBackup() throws Exception {
+        createSharedFolder();
+
+        assertEquals(
+                Set.of("gba.b5bz", "bckv.b5bz", "bckv-media.b5bz", "all.b5bz", "global.b5bz"),
+                listedFrom(restoreBO(true), Constants.GLOBAL_SCHEMA));
+    }
+
+    @Test
+    void list_onASingleLibraryInstallation_returnsEveryBackup() throws Exception {
+        createSharedFolder();
+
+        assertEquals(
+                Set.of("gba.b5bz", "bckv.b5bz", "bckv-media.b5bz", "all.b5bz", "global.b5bz"),
+                listedFrom(restoreBO(false), "single"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bckv.b5bz", "bckv-media.b5bz", "all.b5bz", "global.b5bz"})
+    void getRestoreOperation_ofABackupThatIsNotTheLibrarys_answersAsIfItDidNotExist(String filename)
+            throws Exception {
+        createSharedFolder();
+        SchemaThreadLocal.setSchema("gba");
+
+        RestoreException refused =
+                assertThrows(
+                        RestoreException.class,
+                        () -> restoreBO(true).getRestoreOperation(filename));
+        RestoreException missing =
+                assertThrows(
+                        RestoreException.class,
+                        () -> restoreBO(true).getRestoreOperation("missing.b5bz"));
+
+        assertEquals(missing.getMessage(), refused.getMessage());
+    }
+
+    @Test
+    void getRestoreOperation_acceptsOwnBackupsAndAnyFromGlobalOrSingleLibrary() throws Exception {
+        createSharedFolder();
+
+        SchemaThreadLocal.setSchema("gba");
+        assertEquals(
+                "gba.b5bz", restoreBO(true).getRestoreOperation("gba.b5bz").getBackup().getName());
+
+        SchemaThreadLocal.setSchema(Constants.GLOBAL_SCHEMA);
+        assertTrue(restoreBO(true).getRestoreOperation("bckv.b5bz").isValid());
+
+        SchemaThreadLocal.setSchema("single");
+        assertTrue(restoreBO(false).getRestoreOperation("bckv.b5bz").isValid());
+    }
+
+    @Test
+    void getRestoreOperation_outsideTheBackupFolder_isRefused() throws Exception {
+        createBackup("gba.b5bz", "full", "global", "gba");
+        Path folder = Files.createDirectory(tempDir.resolve("folder"));
+        SchemaThreadLocal.setSchema("gba");
+
+        assertThrows(
+                RestoreException.class,
+                () -> restoreBO(true, folder).getRestoreOperation("../gba.b5bz"));
+    }
+
+    @Test
+    void upload_ofABackupTakenUnderAnotherName_belongsOnlyToTheUploadingLibrary() throws Exception {
+        RestoreBO restoreBO = restoreBO(true);
+        SchemaThreadLocal.setSchema("gba");
+        String filename = restoreBO.newUploadFileName("b5bz");
+        createBackup(filename, "full", "global", "bckv");
+
+        assertTrue(restoreBO.getRestoreOperation(filename).getSchemas().containsKey("bckv"));
+        assertEquals(Set.of(filename), listedFrom(restoreBO, "gba"));
+        assertEquals(Set.of(filename), listedFrom(restoreBO, Constants.GLOBAL_SCHEMA));
+
+        // Not even the library the backup is named after: it may come from another installation.
+        assertEquals(Set.of(), listedFrom(restoreBO, "bckv"));
+        SchemaThreadLocal.setSchema("bckv");
+        assertThrows(RestoreException.class, () -> restoreBO.getRestoreOperation(filename));
+    }
+
+    @Test
+    void upload_fromTheGlobalAdministration_isNotVisibleToLibraries() throws Exception {
+        RestoreBO restoreBO = restoreBO(true);
+        SchemaThreadLocal.setSchema(Constants.GLOBAL_SCHEMA);
+        String filename = restoreBO.newUploadFileName("b5bz");
+        createBackup(filename, "full", "global", "gba");
+
+        assertEquals(Set.of(), listedFrom(restoreBO, "gba"));
+        assertEquals(Set.of(filename), listedFrom(restoreBO, Constants.GLOBAL_SCHEMA));
+    }
+
+    @Test
+    void restore_ofABackupNamedAfterAnotherLibrary_keepsThatLibraryRegistered() throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of("single", Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of("single", "gba"));
+
+        List<String> unregistered = new ArrayList<>();
+
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setInitialAdminPassword(mock(InitialAdminPassword.class));
+        restoreBO.setBackupBO(new StubBackupBO());
+        restoreBO.setRestoreService(
+                new NoOpRestoreService() {
+                    @Override
+                    public void deleteSchemaFromSchemasTable(String schema) {
+                        unregistered.add(schema);
+                    }
+                });
+        restoreBO.setSchemaDAO(mock(SchemaDAO.class));
+        restoreBO.setUpdates(mock(Updates.class));
+
+        State.start();
+
+        assertTrue(restoreBO.restore(restoreOperation, null));
+        assertFalse(unregistered.contains("single"));
+    }
+
+    private void createSharedFolder() throws Exception {
+        createBackup("gba.b5bz", "full", "global", "gba");
+        createBackup("bckv.b5bz", "exclude_digital_media", "global", "bckv");
+        createBackup("bckv-media.b5bz", "digital_media_only", "global", "bckv");
+        createBackup("all.b5bz", "full", "global", "gba", "bckv");
+        createBackup("global.b5bz", "full", "global");
+    }
+
+    private void createBackup(String filename, String type, String... schemas) throws Exception {
+        JSONObject schemasJson = new JSONObject();
+
+        for (String schema : schemas) {
+            schemasJson.put(schema, new JSONObject(Map.of("left", schema, "right", "")));
+        }
+
+        JSONObject metadata =
+                new JSONObject()
+                        .put("schemas", schemasJson)
+                        .put("type", type)
+                        .put("backup_scope", "single_schema_from_multi_schema");
+
+        try (ZipOutputStream zip =
+                new ZipOutputStream(Files.newOutputStream(tempDir.resolve(filename)))) {
+            zip.putNextEntry(new ZipEntry("backup.meta"));
+            zip.write(metadata.toString().getBytes());
+            zip.closeEntry();
+        }
+    }
+
+    private RestoreBO restoreBO(boolean multipleSchemas) {
+        return restoreBO(multipleSchemas, tempDir);
+    }
+
+    private static RestoreBO restoreBO(boolean multipleSchemas, Path folder) {
+        ConfigurationBO configurationBO = mock(ConfigurationBO.class);
+        when(configurationBO.isMultipleSchemasEnabled()).thenReturn(multipleSchemas);
+
+        BackupBO backupBO =
+                new BackupBO() {
+                    @Override
+                    public File getServerBackupDestination() {
+                        return folder.toFile();
+                    }
+                };
+        backupBO.setConfigurationBO(configurationBO);
+
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setBackupBO(backupBO);
+        return restoreBO;
+    }
+
+    private static Set<String> listedFrom(RestoreBO restoreBO, String schema) {
+        return SchemaThreadLocal.withSchema(
+                schema,
+                () ->
+                        restoreBO.list().stream()
+                                .map(operation -> operation.getBackup().getName())
+                                .collect(Collectors.toSet()));
     }
 }

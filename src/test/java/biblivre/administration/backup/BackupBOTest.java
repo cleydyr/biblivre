@@ -30,6 +30,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -495,5 +496,74 @@ class BackupBOTest {
         media.setId(id);
         media.setName(name);
         return media;
+    }
+
+    @Test
+    void backupHistory_fromALibrary_leavesOutRowsOfOtherLibraries() {
+        BackupDTO foreign = historyRow(1, "global", "bckv");
+        BackupDTO everyLibrary = historyRow(2, "global", "gba", "bckv");
+        BackupDTO own = historyRow(3, "global", "gba");
+        BackupBO backupBO = backupBOWithHistory(true, foreign, everyLibrary, own);
+
+        SchemaThreadLocal.withSchema(
+                "gba",
+                () -> {
+                    assertEquals(List.of(own), backupBO.list());
+                    assertEquals(own, backupBO.getLastBackup());
+                    assertEquals(own, backupBO.get(3));
+                    assertNull(backupBO.get(1));
+                    assertNull(backupBO.get(2));
+                    assertNull(backupBO.get(99));
+                });
+    }
+
+    @Test
+    void backupHistory_fromGlobalOrASingleLibraryInstallation_isComplete() {
+        BackupDTO first = historyRow(1, "global", "bckv");
+        BackupDTO second = historyRow(2, "global", "gba", "bckv");
+
+        SchemaThreadLocal.withSchema(
+                Constants.GLOBAL_SCHEMA,
+                () ->
+                        assertEquals(
+                                List.of(first, second),
+                                backupBOWithHistory(true, first, second).list()));
+        SchemaThreadLocal.withSchema(
+                "single",
+                () -> {
+                    BackupBO backupBO = backupBOWithHistory(false, first, second);
+
+                    assertEquals(List.of(first, second), backupBO.list());
+                    assertEquals(first, backupBO.get(1));
+                });
+    }
+
+    private static BackupBO backupBOWithHistory(boolean multipleSchemas, BackupDTO... rows) {
+        ConfigurationBO configurationBO = mock(ConfigurationBO.class);
+        when(configurationBO.isMultipleSchemasEnabled()).thenReturn(multipleSchemas);
+
+        BackupDAO backupDAO = mock(BackupDAO.class);
+        when(backupDAO.list()).thenReturn(List.of(rows));
+
+        for (BackupDTO row : rows) {
+            when(backupDAO.get(row.getId())).thenReturn(row);
+        }
+
+        BackupBO backupBO = new BackupBO();
+        backupBO.setConfigurationBO(configurationBO);
+        backupBO.setBackupDAO(backupDAO);
+        return backupBO;
+    }
+
+    private static BackupDTO historyRow(int id, String... schemas) {
+        Map<String, Pair<String, String>> map = new HashMap<>();
+
+        for (String schema : schemas) {
+            map.put(schema, Pair.of("Library", ""));
+        }
+
+        BackupDTO dto = new BackupDTO(map, BackupType.FULL, BackupScope.MULTI_SCHEMA);
+        dto.setId(id);
+        return dto;
     }
 }

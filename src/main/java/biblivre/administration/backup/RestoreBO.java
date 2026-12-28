@@ -24,6 +24,7 @@ import static biblivre.core.SchemaThreadLocal.withSchema;
 
 import biblivre.administration.backup.exception.RestoreException;
 import biblivre.administration.setup.State;
+import biblivre.core.SchemaThreadLocal;
 import biblivre.core.Updates;
 import biblivre.core.exceptions.ValidationException;
 import biblivre.core.schemas.SchemaDAO;
@@ -38,10 +39,15 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -58,26 +64,31 @@ public class RestoreBO {
 
     private static final String[] ALLOWED_BACKUP_EXTENSIONS = new String[] {"b4bz", "b5bz"};
 
+    // Schema names have no hyphen, so the owner can't be confused with the rest of the name.
+    private static final Pattern OWNED_UPLOAD_PATTERN =
+            Pattern.compile("upload-(?<owner>[a-zA-Z0-9_]+)-[0-9a-f-]{36}\\.b[45]bz");
+
     private BackupBO backupBO;
 
     private RestoreService restoreService;
 
     /**
-     * List all the backup files in the server backup destination.
+     * List the backup files in the server backup destination that the current library may restore.
      *
      * @return a list of RestoreOperation objects.
      * @throws RestoreException if the backup files' integrity is compromised.
      */
     public List<RestoreOperation> list() throws RestoreException {
-        File serverBackupDestionation = getActualServerBackupDestionation();
-
         List<RestoreOperation> list = new ArrayList<>();
 
-        for (File backupFile :
-                FileUtils.listFiles(serverBackupDestionation, ALLOWED_BACKUP_EXTENSIONS, false)) {
+        for (File backupFile : listBackupFiles()) {
+            if (isUploadOfAnotherLibrary(backupFile)) {
+                continue;
+            }
+
             RestoreOperation restoreOperation = RestoreBO.fromBackupMetadata(backupFile);
 
-            if (restoreOperation.isValid()) {
+            if (restoreOperation.isValid() && isAccessible(restoreOperation)) {
                 list.add(restoreOperation);
             }
         }
@@ -137,21 +148,79 @@ public class RestoreBO {
     /**
      * Get a restore operation from a backup file.
      *
+     * <p>Only the files {@link #list} looks at are accepted, so {@code filename} can't point
+     * outside the backup folder. A backup of another library is reported as not found, so the
+     * answer doesn't reveal that it exists.
+     *
      * @param filename the backup file name.
      * @return a RestoreOperation object from the backup file.
-     * @throws RestoreException if the backup file is not found.
+     * @throws RestoreException if the backup file is not found or the current library may not
+     *     restore it.
      */
     public RestoreOperation getRestoreOperation(String filename) throws RestoreException {
-        File serverBackupDestionation = getActualServerBackupDestionation();
+        File backup =
+                listBackupFiles().stream()
+                        .filter(file -> file.getName().equals(filename))
+                        .findFirst()
+                        .orElseThrow(RestoreBO::backupFileNotFound);
 
-        File backup = new File(serverBackupDestionation, filename);
-
-        if (!backup.exists()) {
-            throw new RestoreException(
-                    "administration.maintenance.backup.error.backup_file_not_found");
+        if (isUploadOfAnotherLibrary(backup)) {
+            throw backupFileNotFound();
         }
 
-        return fromBackupMetadata(backup);
+        RestoreOperation restoreOperation = fromBackupMetadata(backup);
+
+        if (!isAccessible(restoreOperation)) {
+            throw backupFileNotFound();
+        }
+
+        return restoreOperation;
+    }
+
+    /**
+     * The name to store an uploaded backup under. With multiple libraries enabled it carries the
+     * uploading library, which then owns the file whatever library name the backup was taken under.
+     * That is how a library restores its backup from another installation.
+     *
+     * @param extension {@code b4bz} or {@code b5bz}
+     */
+    public String newUploadFileName(String extension) {
+        String schema = SchemaThreadLocal.requireSchema();
+        String uniqueName = UUID.randomUUID() + "." + extension;
+
+        if (backupBO.getBackupScope(schema) == BackupScope.SINGLE_SCHEMA) {
+            return uniqueName;
+        }
+
+        return "upload-" + schema + "-" + uniqueName;
+    }
+
+    private boolean isAccessible(RestoreOperation restoreOperation) {
+        // Files of other owners were already refused, so an owner here is the current library.
+        return uploadOwner(restoreOperation.getBackup()) != null
+                || backupBO.isAccessible(restoreOperation.getSchemas().keySet());
+    }
+
+    private boolean isUploadOfAnotherLibrary(File backup) {
+        String owner = uploadOwner(backup);
+
+        return owner != null && !backupBO.isAccessible(Set.of(owner));
+    }
+
+    private static String uploadOwner(File backup) {
+        Matcher matcher = OWNED_UPLOAD_PATTERN.matcher(backup.getName());
+
+        return matcher.matches() ? matcher.group("owner") : null;
+    }
+
+    private static RestoreException backupFileNotFound() {
+        return new RestoreException(
+                "administration.maintenance.backup.error.backup_file_not_found");
+    }
+
+    private Collection<File> listBackupFiles() {
+        return FileUtils.listFiles(
+                getActualServerBackupDestionation(), ALLOWED_BACKUP_EXTENSIONS, false);
     }
 
     private File getActualServerBackupDestionation() {
@@ -215,7 +284,7 @@ public class RestoreBO {
 
             postProcessDeletes(context.getDeleteSchemas());
 
-            postProcessRenames(dto, restoreSchemas);
+            postProcessRenames(dto, restoreSchemas, context);
 
             restoreService.removeNonExistingPGSchemaFromSchemasTable();
         } catch (Exception exception) {
@@ -293,7 +362,9 @@ public class RestoreBO {
     }
 
     private void postProcessRenames(
-            RestoreOperation restoreOperation, Map<String, String> restoreSchemas)
+            RestoreOperation restoreOperation,
+            Map<String, String> restoreSchemas,
+            RestoreContextHelper context)
             throws RestoreException {
 
         for (Map.Entry<String, String> entry : restoreSchemas.entrySet()) {
@@ -307,7 +378,15 @@ public class RestoreBO {
 
             String escapedSchemaTitle = getEscapedSchemaTitle(restoreOperation, sourceSchemaName);
 
-            restoreService.deleteSchemaFromSchemasTable(sourceSchemaName);
+            // A library of this server may have the name the backup was taken under. It was only
+            // moved aside during the restore, so it stays registered.
+            boolean belongsToExistingLibrary =
+                    !restoreSchemas.containsKey(Constants.GLOBAL_SCHEMA)
+                            && context.getRestoreRenamedSchemas().containsValue(sourceSchemaName);
+
+            if (!belongsToExistingLibrary) {
+                restoreService.deleteSchemaFromSchemasTable(sourceSchemaName);
+            }
 
             restoreService.addSchemaToSchemaTable(targetSchemaName, escapedSchemaTitle);
         }

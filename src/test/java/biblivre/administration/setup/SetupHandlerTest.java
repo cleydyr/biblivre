@@ -2,10 +2,13 @@ package biblivre.administration.setup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import biblivre.administration.backup.BackupBO;
 import biblivre.administration.backup.BackupScope;
 import biblivre.administration.backup.BackupType;
 import biblivre.administration.backup.RestoreBO;
@@ -15,16 +18,26 @@ import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.HandlerContext;
 import biblivre.core.HandlerContextThreadLocal;
+import biblivre.core.SchemaThreadLocal;
+import biblivre.core.configurations.ConfigurationBO;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.tuple.Pair;
 import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class SetupHandlerTest {
+
+    @TempDir Path tempDir;
 
     private Handler handler;
     private RestoreBO restoreBO;
@@ -41,6 +54,7 @@ class SetupHandlerTest {
     @AfterEach
     void tearDown() {
         HandlerContextThreadLocal.remove();
+        SchemaThreadLocal.remove();
     }
 
     @Test
@@ -169,5 +183,132 @@ class SetupHandlerTest {
         restoreOperation.setBackupScope(BackupScope.SINGLE_SCHEMA);
         restoreOperation.setBackup(new File(fileName));
         return restoreOperation;
+    }
+
+    @Test
+    void restore_ofAnotherLibrarysBackup_isRefusedBeforeAnythingIsRestored() throws Exception {
+        writeBackup("bckv.b5bz", "full", "bckv");
+        RecordingRestoreBO recorder = useBackupFolder();
+
+        handler.restore(restoreRequest("bckv.b5bz", null), mock(ExtendedResponse.class));
+
+        assertFalse(handler.getJson().getBoolean("success"));
+        assertNull(recorder.restored);
+    }
+
+    @Test
+    void restore_ofTheLibrarysOwnBackup_restoresIntoIt() throws Exception {
+        writeBackup("gba.b5bz", "full", "gba");
+        RecordingRestoreBO recorder = useBackupFolder();
+
+        handler.restore(restoreRequest("gba.b5bz", null), mock(ExtendedResponse.class));
+
+        assertTrue(handler.getJson().getBoolean("success"));
+        assertEquals(Map.of("gba", "gba"), recorder.restored.getRestoreSchemas());
+    }
+
+    @Test
+    void restore_ofAnUploadTakenUnderAnotherName_restoresIntoTheUploadingLibrary()
+            throws Exception {
+        RecordingRestoreBO recorder = useBackupFolder();
+        String filename = recorder.newUploadFileName("b5bz");
+        writeBackup(filename, "full", "oldname");
+
+        handler.restore(restoreRequest(filename, null), mock(ExtendedResponse.class));
+
+        assertTrue(handler.getJson().getBoolean("success"));
+        assertEquals(Map.of("oldname", "gba"), recorder.restored.getRestoreSchemas());
+    }
+
+    @Test
+    void restore_withAnotherLibrarysMediaBackup_isRefused() throws Exception {
+        writeBackup("gba.b5bz", "exclude_digital_media", "gba");
+        writeBackup("gba-full.b5bz", "full", "gba");
+        writeBackup("bckv-media.b5bz", "digital_media_only", "bckv");
+        RecordingRestoreBO recorder = useBackupFolder();
+
+        // The media file is looked up at different points depending on the main backup's type.
+        for (String filename : List.of("gba.b5bz", "gba-full.b5bz")) {
+            HandlerContextThreadLocal.setHandlerContext(new HandlerContext());
+
+            handler.restore(
+                    restoreRequest(filename, "bckv-media.b5bz"), mock(ExtendedResponse.class));
+
+            assertFalse(handler.getJson().getBoolean("success"), filename);
+            assertNull(recorder.restored, filename);
+        }
+    }
+
+    @Test
+    void restore_withTheLibrarysOwnMediaBackup_usesIt() throws Exception {
+        writeBackup("gba.b5bz", "exclude_digital_media", "gba");
+        writeBackup("gba-media.b5bz", "digital_media_only", "gba");
+        RecordingRestoreBO recorder = useBackupFolder();
+
+        handler.restore(restoreRequest("gba.b5bz", "gba-media.b5bz"), mock(ExtendedResponse.class));
+
+        assertTrue(handler.getJson().getBoolean("success"));
+        assertEquals("gba-media.b5bz", recorder.restoredMedia.getBackup().getName());
+    }
+
+    /** Multiple libraries enabled, request made from library {@code gba}. */
+    private RecordingRestoreBO useBackupFolder() {
+        ConfigurationBO configurationBO = mock(ConfigurationBO.class);
+        when(configurationBO.isMultipleSchemasEnabled()).thenReturn(true);
+
+        BackupBO backupBO =
+                new BackupBO() {
+                    @Override
+                    public File getServerBackupDestination() {
+                        return tempDir.toFile();
+                    }
+                };
+        backupBO.setConfigurationBO(configurationBO);
+
+        RecordingRestoreBO recorder = new RecordingRestoreBO();
+        recorder.setBackupBO(backupBO);
+
+        handler.setRestoreBO(recorder);
+        handler.setBackupBO(backupBO);
+        handler.setConfigurationBO(configurationBO);
+        SchemaThreadLocal.setSchema("gba");
+        return recorder;
+    }
+
+    private static ExtendedRequest restoreRequest(String filename, String mediaFilename) {
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getString("filename")).thenReturn(filename);
+        when(request.getString("mediaFileBackup")).thenReturn(mediaFilename);
+        when(request.getString("type", "partial")).thenReturn("partial");
+        when(request.getLocalizedText(anyString())).thenReturn("text");
+        return request;
+    }
+
+    private void writeBackup(String filename, String type, String schema) throws Exception {
+        JSONObject title = new JSONObject(Map.of("left", "Library", "right", ""));
+        JSONObject metadata =
+                new JSONObject()
+                        .put("schemas", new JSONObject().put("global", title).put(schema, title))
+                        .put("type", type)
+                        .put("backup_scope", "single_schema_from_multi_schema");
+
+        try (ZipOutputStream zip =
+                new ZipOutputStream(Files.newOutputStream(tempDir.resolve(filename)))) {
+            zip.putNextEntry(new ZipEntry("backup.meta"));
+            zip.write(metadata.toString().getBytes());
+            zip.closeEntry();
+        }
+    }
+
+    private static final class RecordingRestoreBO extends RestoreBO {
+        private RestoreOperation restored;
+        private RestoreOperation restoredMedia;
+
+        @Override
+        public boolean restore(RestoreOperation operation, RestoreOperation mediaOperation) {
+            restored = operation;
+            restoredMedia = mediaOperation;
+            return true;
+        }
     }
 }

@@ -394,22 +394,52 @@ public class BackupBO extends AbstractBO {
         }
     }
 
+    /**
+     * @return the backup, or null if it doesn't exist or belongs to another library
+     */
     public BackupDTO get(Integer id) {
-        return this.backupDAO.get(id);
+        BackupDTO dto = this.backupDAO.get(id);
+
+        return dto != null && isAccessible(dto) ? dto : null;
     }
 
+    /**
+     * Each library has its own backups table, but restoring a backup taken under another library
+     * name brings that library's rows along, and they point to its files in the shared folder.
+     */
     public List<BackupDTO> list() {
-        return this.backupDAO.list();
+        return this.backupDAO.list().stream().filter(this::isAccessible).toList();
     }
 
     public BackupDTO getLastBackup() {
-        List<BackupDTO> list = this.backupDAO.list(1);
+        return this.list().stream().findFirst().orElse(null);
+    }
 
-        if (list.size() == 0) {
-            return null;
+    private boolean isAccessible(BackupDTO dto) {
+        return isAccessible(dto.getSchemas().keySet());
+    }
+
+    /**
+     * Whether the library bound to this thread may use a backup of {@code schemas}. With multiple
+     * libraries enabled, a library may only use backups of itself alone: one that also holds other
+     * libraries belongs to the global administration. The {@code global} schema is in every backup,
+     * so it doesn't count. The global administration and single-library installations may use any
+     * backup.
+     */
+    boolean isAccessible(Set<String> schemas) {
+        if (!isRestrictedToOwnBackups()) {
+            return true;
         }
 
-        return list.get(0);
+        Set<String> libraries = new HashSet<>(schemas);
+        libraries.remove(Constants.GLOBAL_SCHEMA);
+
+        return libraries.equals(Set.of(SchemaThreadLocal.requireSchema()));
+    }
+
+    private boolean isRestrictedToOwnBackups() {
+        return getBackupScope(SchemaThreadLocal.requireSchema())
+                == BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA;
     }
 
     public boolean save(BackupDTO dto) {
