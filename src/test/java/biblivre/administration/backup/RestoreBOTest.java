@@ -514,4 +514,84 @@ class RestoreBOTest {
         assertEquals(1, unpacked.size());
         assertFalse(unpacked.getFirst().exists());
     }
+
+    @Test
+    void restore_whenARenameTakesEffectButReportsAFailure_isStillReverted() throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of("single", Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of("single", "single"));
+
+        Set<String> database = new HashSet<>(Set.of("global", "single"));
+
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setBackupBO(
+                new BackupBO() {
+                    @Override
+                    public Set<String> listDatabaseSchemas() {
+                        return Set.copyOf(database);
+                    }
+                });
+        restoreBO.setRestoreService(
+                new NoOpRestoreService() {
+                    @Override
+                    public void processSchemaRenames(Map<String, String> names)
+                            throws RestoreException {
+                        for (Map.Entry<String, String> name : names.entrySet()) {
+                            database.remove(name.getKey());
+                            database.add(name.getValue());
+
+                            if (name.getKey().equals("single")) {
+                                throw new RestoreException("connection lost during commit");
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void dropSchemaIfExists(String schema) {
+                        database.remove(schema);
+                    }
+                });
+        restoreBO.setSchemaDAO(mock(SchemaDAO.class));
+
+        State.start();
+
+        assertThrows(RestoreException.class, () -> restoreBO.restore(restoreOperation, null));
+
+        assertEquals(Set.of("global", "single"), database);
+    }
+
+    @Test
+    void list_ordersByDateWithUndatedBackupsLast() throws Exception {
+        writeDatedBackup("b.b5bz", null);
+        writeDatedBackup("a.b5bz", "2020-01-01T00:00:00");
+        writeDatedBackup("c.b5bz", "2021-01-01T00:00:00");
+
+        List<String> names =
+                SchemaThreadLocal.withSchema(
+                        Constants.GLOBAL_SCHEMA,
+                        () ->
+                                restoreBO(true).list().stream()
+                                        .map(operation -> operation.getBackup().getName())
+                                        .toList());
+
+        assertEquals(List.of("c.b5bz", "a.b5bz", "b.b5bz"), names);
+    }
+
+    private void writeDatedBackup(String filename, String created) throws Exception {
+        JSONObject metadata =
+                new JSONObject()
+                        .put("schemas", new JSONObject())
+                        .put("type", "full")
+                        .put("backup_scope", "single_schema")
+                        .putOpt("created", created);
+
+        try (ZipOutputStream zip =
+                new ZipOutputStream(new FileOutputStream(tempDir.resolve(filename).toFile()))) {
+            zip.putNextEntry(new ZipEntry("backup.meta"));
+            zip.write(metadata.toString().getBytes());
+            zip.closeEntry();
+        }
+    }
 }

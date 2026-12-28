@@ -483,7 +483,8 @@ public class BackupBO extends AbstractBO {
             return new DiskFile(backup, BACKUP_CONTENT_TYPE);
         }
 
-        File copy = File.createTempFile("biblivre-download-", ".partial");
+        // Unlike File.createTempFile, readable by the server's own account only.
+        File copy = Files.createTempFile("biblivre-download-", ".partial").toFile();
 
         try {
             copyWithoutGlobalSchema(backup, copy);

@@ -408,4 +408,26 @@ class SetupHandlerTest {
             return files.map(file -> file.getFileName().toString()).toList();
         }
     }
+
+    @Test
+    void uploadBiblivre4_ofABackupThatCannotBeRestored_isRefusedAndNotKept() throws Exception {
+        useBackupFolder();
+        JSONObject metadata =
+                new JSONObject()
+                        .put("schemas", new JSONObject())
+                        .put("type", "full")
+                        .put("backup_scope", "single_schema")
+                        .put("created", "yesterday");
+        try (ZipOutputStream zip =
+                new ZipOutputStream(Files.newOutputStream(tempDir.resolve("source.zip")))) {
+            zip.putNextEntry(new ZipEntry("backup.meta"));
+            zip.write(metadata.toString().getBytes());
+            zip.closeEntry();
+        }
+
+        handler.uploadBiblivre4(uploadRequest("source.zip"), mock(ExtendedResponse.class));
+
+        assertFalse(handler.getJson().getBoolean("success"));
+        assertEquals(List.of("source.zip"), filesInBackupFolder());
+    }
 }

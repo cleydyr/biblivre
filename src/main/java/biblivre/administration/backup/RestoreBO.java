@@ -41,6 +41,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -355,6 +356,8 @@ public class RestoreBO {
         try {
             State.writeLog("Restore failed; reverting temporary schema names");
 
+            addUnconfirmedRenames(context, completedPreRenames, restoreFailure);
+
             for (String sourceSchemaName : restoreSchemas.keySet()) {
                 // Still the original library, not a partial restore: it was never moved aside.
                 if (context.getPreRenameSchemas().containsKey(sourceSchemaName)
@@ -385,6 +388,36 @@ public class RestoreBO {
                     "Failed to revert temporary schema names after restore failure",
                     rollbackException);
             restoreFailure.addSuppressed(rollbackException);
+        }
+    }
+
+    /**
+     * A rename can take effect and still fail, when the connection drops while the commit is being
+     * confirmed. Temporary names are unique to this restore, so finding one in the database proves
+     * the library was moved aside.
+     */
+    private void addUnconfirmedRenames(
+            RestoreContextHelper context,
+            Map<String, String> completedPreRenames,
+            Exception restoreFailure) {
+        if (completedPreRenames.size() == context.getPreRenameSchemas().size()) {
+            return;
+        }
+
+        try {
+            Set<String> databaseSchemas = backupBO.listDatabaseSchemas();
+
+            context.getPreRenameSchemas()
+                    .forEach(
+                            (originalSchemaName, temporarySchemaName) -> {
+                                if (databaseSchemas.contains(temporarySchemaName)) {
+                                    completedPreRenames.put(
+                                            originalSchemaName, temporarySchemaName);
+                                }
+                            });
+        } catch (RuntimeException e) {
+            log.error("Failed to check which schemas were renamed before the failure", e);
+            restoreFailure.addSuppressed(e);
         }
     }
 
@@ -582,23 +615,10 @@ public class RestoreBO {
 
     private static void sortRestores(List<RestoreOperation> list) {
         list.sort(
-                (restore1, restore2) -> {
-                    if (restore2 == null) {
-                        return -1;
-                    }
-
-                    if (restore1.getCreated() != null && restore2.getCreated() != null) {
-                        return restore2.getCreated().compareTo(restore1.getCreated()); // Order Desc
-                    }
-
-                    if (restore1.getBackup() != null && restore2.getBackup() != null) {
-                        return restore1.getBackup()
-                                .getName()
-                                .compareTo(restore2.getBackup().getName());
-                    }
-
-                    return 0;
-                });
+                Comparator.comparing(
+                                RestoreOperation::getCreated,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(operation -> operation.getBackup().getName()));
     }
 
     private static boolean isInvalid(RestoreOperation dto) {

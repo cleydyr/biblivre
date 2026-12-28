@@ -126,6 +126,11 @@ public class Handler extends AbstractHandler {
 
             RestoreOperation restoreOperation = restoreBO.getRestoreOperation(serverBackupFileName);
 
+            if (!restoreOperation.isValid()) {
+                throw new ValidationException(
+                        "administration.maintenance.backup.error.corrupted_backup_file");
+            }
+
             put("success", true);
 
             put("file", serverBackupFileName);
