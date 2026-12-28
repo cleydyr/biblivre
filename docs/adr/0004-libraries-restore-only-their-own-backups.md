@@ -2,7 +2,9 @@
 
 Libraries of one installation share the backup folder, so with multiple libraries enabled a library may list, restore, download or follow only backups that belong to it. The server enforces this for data and media files; a refused file is answered as "not found". The global administration sees every backup, and single-library installations are not restricted.
 
-A backup belongs to a library when that library is the only one in its `backup.meta`, not counting `global`, which every backup has. An uploaded file instead belongs to the library that uploaded it, whatever name it was taken under: the server stores it as `upload-<library>-<uuid>`.
+A backup belongs to a library when that library is the only one in its `backup.meta`, not counting `global`, which older library backups also have. An uploaded file instead belongs to the library that uploaded it, whatever name it was taken under: the server stores it as `upload-<library>-<uuid>`.
+
+A library's backup no longer includes the `global` schema when multiple libraries are enabled: it holds the global administration's data, including its logins. Backups taken before this are downloaded by a library without it. Backups taken by the global administration or by a single-library installation still include it.
 
 ## Considered Options
 
@@ -16,4 +18,5 @@ A backup belongs to a library when that library is the only one in its `backup.m
 - To restore a backup taken under another library name, a library uploads it, or the global administration restores it into that library
 - A library can't restore from a backup of several libraries that is in the folder; the global administration can
 - Ownership goes by library name, so a new library that reuses a deleted library's name sees the old one's backups
+- A library backup restored into a single-library installation keeps that installation's own global settings
 - Files uploaded before this decision have no owner in their name and follow `backup.meta`

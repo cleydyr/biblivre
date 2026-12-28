@@ -1,5 +1,6 @@
 package biblivre.administration.backup;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -18,11 +19,14 @@ import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.exceptions.DAOException;
 import biblivre.core.file.BiblivreFile;
+import biblivre.core.file.DiskFile;
 import biblivre.core.utils.Constants;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaDTO;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -33,12 +37,17 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.tuple.Pair;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -564,6 +573,106 @@ class BackupBOTest {
 
         BackupDTO dto = new BackupDTO(map, BackupType.FULL, BackupScope.MULTI_SCHEMA);
         dto.setId(id);
+        return dto;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // schema + data for each schema, media for each library, zip
+        "FULL, gba, 4",
+        "FULL, global;gba, 6",
+        "EXCLUDE_DIGITAL_MEDIA, gba, 3",
+        "EXCLUDE_DIGITAL_MEDIA, global;gba, 5",
+        "DIGITAL_MEDIA_ONLY, gba, 2",
+        "DIGITAL_MEDIA_ONLY, global;gba, 2"
+    })
+    void prepare_countsTheStepsTheBackupWillTake(BackupType type, String schemas, int steps) {
+        BackupDAO backupDAO = mock(BackupDAO.class);
+        when(backupDAO.save(any())).thenReturn(true);
+        BackupBO backupBO = new BackupBO();
+        backupBO.setBackupDAO(backupDAO);
+
+        BackupDTO dto =
+                backupBO.prepare(
+                        historyRow(1, schemas.split(";")).getSchemas(),
+                        type,
+                        BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA);
+
+        assertEquals(steps, dto.getSteps());
+    }
+
+    @Test
+    void getDownloadFile_ofAnOldLibraryBackup_leavesTheGlobalSchemaOut() throws Exception {
+        BackupDTO dto = oldLibraryBackup();
+        BackupBO backupBO = backupBOWithHistory(true, dto);
+
+        DiskFile file = SchemaThreadLocal.withSchema("gba", () -> backupBO.getDownloadFile(dto));
+        Path received = tempDir.resolve("received.zip");
+
+        try (file;
+                OutputStream out = Files.newOutputStream(received)) {
+            file.copy(out);
+        }
+
+        assertEquals("old.b5bz", file.getName());
+        assertEquals(dto.getBackup().lastModified(), file.getLastModified());
+        assertFalse(file.exists(), "the temporary copy must be deleted once sent");
+
+        try (ZipFile zip = new ZipFile(received.toFile())) {
+            Set<String> names = new TreeSet<>();
+            zip.stream().forEach(entry -> names.add(entry.getName()));
+
+            assertEquals(Set.of("backup.meta", "gba.data.b5b", "gba/1_a.pdf"), names);
+            assertEquals(
+                    "content of gba.data.b5b",
+                    new String(zip.getInputStream(zip.getEntry("gba.data.b5b")).readAllBytes()));
+
+            JSONObject metadata =
+                    new JSONObject(
+                            new String(
+                                    zip.getInputStream(zip.getEntry("backup.meta"))
+                                            .readAllBytes()));
+            assertEquals(Set.of("gba"), metadata.getJSONObject("schemas").keySet());
+            assertTrue(new RestoreOperation(metadata).isValid());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, global", "false, single"})
+    void getDownloadFile_fromGlobalOrASingleLibraryInstallation_sendsTheOriginal(
+            boolean multipleSchemas, String schema) throws Exception {
+        BackupDTO dto = oldLibraryBackup();
+        BackupBO backupBO = backupBOWithHistory(multipleSchemas, dto);
+        ByteArrayOutputStream received = new ByteArrayOutputStream();
+
+        try (DiskFile file =
+                SchemaThreadLocal.withSchema(schema, () -> backupBO.getDownloadFile(dto))) {
+            file.copy(received);
+        }
+
+        assertArrayEquals(Files.readAllBytes(dto.getBackup().toPath()), received.toByteArray());
+    }
+
+    private BackupDTO oldLibraryBackup() throws IOException {
+        BackupDTO dto = historyRow(1, "global", "gba");
+        Path backup = tempDir.resolve("old.b5bz");
+
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(backup))) {
+            zip.putNextEntry(new ZipEntry("backup.meta"));
+            zip.write(new RestoreOperation(dto).toJSONString().getBytes());
+
+            for (String name :
+                    List.of(
+                            "global.schema.b5b",
+                            "global.data.b5b",
+                            "gba.data.b5b",
+                            "gba/1_a.pdf")) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(("content of " + name).getBytes());
+            }
+        }
+
+        dto.setBackup(backup.toFile());
         return dto;
     }
 }
