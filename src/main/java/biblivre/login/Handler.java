@@ -35,10 +35,8 @@ import biblivre.core.utils.TextUtils;
 import biblivre.login.audit.SuccessfulLoginNotifier;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.util.Collection;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
@@ -143,17 +141,10 @@ public class Handler extends AbstractHandler {
     public void logout(ExtendedRequest request, ExtendedResponse response) {
 
         String language = request.getLanguage();
-        HttpSession session = request.getSession();
 
-        Enumeration<String> attributes = session.getAttributeNames();
-
-        while (attributes.hasMoreElements()) {
-            String attribute = attributes.nextElement();
-
-            if (attribute != null && attribute.startsWith(SchemaThreadLocal.get() + ".")) {
-                session.removeAttribute(attribute);
-            }
-        }
+        // Ends the login in every library, since they share the session.
+        request.getSession().invalidate();
+        SecurityContextHolder.clearContext();
 
         request.setScopedSessionAttribute("language", language);
 
@@ -194,6 +185,9 @@ public class Handler extends AbstractHandler {
             ExtendedResponse response,
             LoginDTO user,
             boolean passwordChangeRequired) {
+        // A session id known before the login must not become an authenticated one.
+        request.changeSessionId();
+
         AuthorizationPoints atps = permissionBO.getUserAuthorizationPoints(user);
 
         atps.setPasswordChangeRequired(passwordChangeRequired);
