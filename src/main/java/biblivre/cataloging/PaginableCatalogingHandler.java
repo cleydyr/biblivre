@@ -370,7 +370,8 @@ public abstract class PaginableCatalogingHandler extends CatalogingHandler {
 
         Integer userId = request.getLoggedUserId();
 
-        paginableRecordBO.addAttachment(recordId, uri, description, userId);
+        paginableRecordBO.addAttachment(
+                recordId, uri, description, userId, request.getAuthorizationPoints());
     }
 
     public void removeAttachment(ExtendedRequest request, ExtendedResponse response) {
@@ -382,7 +383,8 @@ public abstract class PaginableCatalogingHandler extends CatalogingHandler {
 
         Integer userId = request.getLoggedUserId();
 
-        paginableRecordBO.removeAttachment(recordId, uri, description, userId);
+        paginableRecordBO.removeAttachment(
+                recordId, uri, description, userId, request.getAuthorizationPoints());
     }
 
     public void listBriefFormats(ExtendedRequest request, ExtendedResponse response) {
