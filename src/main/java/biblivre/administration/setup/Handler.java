@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -132,12 +133,21 @@ public class Handler extends AbstractHandler {
             put("file", serverBackupFileName);
 
             put("metadata", restoreOperation.toJSONObject());
+        } catch (ValidationException e) {
+            put("success", false);
+
+            setMessage(e);
         } catch (Exception e) {
             log.error(e.getMessage(), e);
 
             put("success", false);
 
             put("message", e.getMessage());
+        }
+
+        // A refused or unreadable file is of no use, and an unreadable one breaks the restore list.
+        if (!getJson().getBoolean("success")) {
+            FileUtils.deleteQuietly(serverBackupFile);
         }
     }
 

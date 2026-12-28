@@ -156,6 +156,7 @@ public class RestoreBO {
      * @return a RestoreOperation object from the backup file.
      * @throws RestoreException if the backup file is not found or the current library may not
      *     restore it.
+     * @throws ValidationException if a library uploaded a backup of several libraries.
      */
     public RestoreOperation getRestoreOperation(String filename) throws RestoreException {
         File backup =
@@ -172,6 +173,11 @@ public class RestoreBO {
 
         if (!isAccessible(restoreOperation)) {
             throw backupFileNotFound();
+        }
+
+        if (isAmbiguousForCurrentLibrary(restoreOperation)) {
+            throw new ValidationException(
+                    "administration.maintenance.backup.error.multiple_libraries_in_upload");
         }
 
         return restoreOperation;
@@ -199,6 +205,21 @@ public class RestoreBO {
         // Files of other owners were already refused, so an owner here is the current library.
         return uploadOwner(restoreOperation.getBackup()) != null
                 || backupBO.isAccessible(restoreOperation.getSchemas().keySet());
+    }
+
+    /**
+     * A library restores into itself, so it can't take a backup of several libraries: nothing says
+     * which one should replace its data. The global administration chooses them one by one.
+     */
+    private boolean isAmbiguousForCurrentLibrary(RestoreOperation restoreOperation) {
+        long libraries =
+                restoreOperation.getSchemas().keySet().stream()
+                        .filter(schema -> !Constants.GLOBAL_SCHEMA.equals(schema))
+                        .count();
+
+        return libraries > 1
+                && backupBO.getBackupScope(SchemaThreadLocal.requireSchema())
+                        == BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA;
     }
 
     private boolean isUploadOfAnotherLibrary(File backup) {

@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.tuple.Pair;
@@ -288,11 +289,17 @@ class SetupHandlerTest {
         return request;
     }
 
-    private void writeBackup(String filename, String type, String schema) throws Exception {
+    private void writeBackup(String filename, String type, String... libraries) throws Exception {
         JSONObject title = new JSONObject(Map.of("left", "Library", "right", ""));
+        JSONObject schemas = new JSONObject().put("global", title);
+
+        for (String library : libraries) {
+            schemas.put(library, title);
+        }
+
         JSONObject metadata =
                 new JSONObject()
-                        .put("schemas", new JSONObject().put("global", title).put(schema, title))
+                        .put("schemas", schemas)
                         .put("type", type)
                         .put("backup_scope", "single_schema_from_multi_schema");
 
@@ -320,17 +327,8 @@ class SetupHandlerTest {
     void uploadBiblivre4_storesTheBackupUnderTheUploadingLibrary() throws Exception {
         RecordingRestoreBO recorder = useBackupFolder();
         writeBackup("source.zip", "full", "oldname");
-        Path source = tempDir.resolve("source.zip");
 
-        MemoryFile upload = mock(MemoryFile.class);
-        when(upload.getName()).thenReturn("My backup.b5bz");
-        doAnswer(invocation -> Files.copy(source, invocation.<OutputStream>getArgument(0)))
-                .when(upload)
-                .copy(any(OutputStream.class));
-        ExtendedRequest request = mock(ExtendedRequest.class);
-        when(request.getFile("biblivre4backup")).thenReturn(upload);
-
-        handler.uploadBiblivre4(request, mock(ExtendedResponse.class));
+        handler.uploadBiblivre4(uploadRequest("source.zip"), mock(ExtendedResponse.class));
 
         assertTrue(handler.getJson().getBoolean("success"));
         String filename = handler.getJson().getString("file");
@@ -339,5 +337,75 @@ class SetupHandlerTest {
 
         SchemaThreadLocal.setSchema("oldname");
         assertEquals(List.of(), recorder.list());
+    }
+
+    @Test
+    void uploadBiblivre4_ofSeveralLibraries_isRefusedForALibraryAndNotKept() throws Exception {
+        useBackupFolder();
+        writeBackup("source.zip", "full", "gba", "oldname");
+
+        handler.uploadBiblivre4(uploadRequest("source.zip"), mock(ExtendedResponse.class));
+
+        assertFalse(handler.getJson().getBoolean("success"));
+        assertEquals(
+                "administration.maintenance.backup.error.multiple_libraries_in_upload",
+                handler.getMessage().getText());
+        assertEquals(List.of("source.zip"), filesInBackupFolder());
+    }
+
+    @Test
+    void uploadBiblivre4_ofSeveralLibraries_isAcceptedForTheGlobalAdministration()
+            throws Exception {
+        useBackupFolder();
+        SchemaThreadLocal.setSchema("global");
+        writeBackup("source.zip", "full", "gba", "oldname");
+
+        handler.uploadBiblivre4(uploadRequest("source.zip"), mock(ExtendedResponse.class));
+
+        assertTrue(handler.getJson().getBoolean("success"));
+    }
+
+    @Test
+    void uploadBiblivre4_ofAnUnreadableFile_isNotKept() throws Exception {
+        useBackupFolder();
+        Files.writeString(tempDir.resolve("source.zip"), "not a zip");
+
+        handler.uploadBiblivre4(uploadRequest("source.zip"), mock(ExtendedResponse.class));
+
+        assertFalse(handler.getJson().getBoolean("success"));
+        assertEquals(List.of("source.zip"), filesInBackupFolder());
+    }
+
+    @Test
+    void restore_ofAnUploadOfSeveralLibraries_isRefusedForALibrary() throws Exception {
+        RecordingRestoreBO recorder = useBackupFolder();
+        String filename = recorder.newUploadFileName("b5bz");
+        writeBackup(filename, "full", "gba", "oldname");
+
+        handler.restore(restoreRequest(filename, null), mock(ExtendedResponse.class));
+
+        assertFalse(handler.getJson().getBoolean("success"));
+        assertNull(recorder.restored);
+    }
+
+    private ExtendedRequest uploadRequest(String source) throws Exception {
+        MemoryFile upload = mock(MemoryFile.class);
+        when(upload.getName()).thenReturn("My backup.b5bz");
+        doAnswer(
+                        invocation ->
+                                Files.copy(
+                                        tempDir.resolve(source),
+                                        invocation.<OutputStream>getArgument(0)))
+                .when(upload)
+                .copy(any(OutputStream.class));
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getFile("biblivre4backup")).thenReturn(upload);
+        return request;
+    }
+
+    private List<String> filesInBackupFolder() throws Exception {
+        try (Stream<Path> files = Files.list(tempDir)) {
+            return files.map(file -> file.getFileName().toString()).toList();
+        }
     }
 }

@@ -18,5 +18,6 @@ A library's backup no longer includes the `global` schema when multiple librarie
 - To restore a backup taken under another library name, a library uploads it, or the global administration restores it into that library
 - A library can't restore from a backup of several libraries that is in the folder; the global administration can
 - Ownership goes by library name, so a new library that reuses a deleted library's name sees the old one's backups
+- A library can't upload a backup of several libraries, since nothing says which one should replace its data; the global administration can restore it
 - A library backup restored into a single-library installation keeps that installation's own global settings
 - Files uploaded before this decision have no owner in their name and follow `backup.meta`
