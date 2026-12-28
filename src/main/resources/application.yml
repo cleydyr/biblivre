@@ -13,6 +13,11 @@ biblivre:
   # Blank generates a random one and writes it to the server log. Libraries created later always
   # get a random one. Override with env BIBLIVRE_INITIAL_ADMIN_PASSWORD
   initial-admin-password: ${BIBLIVRE_INITIAL_ADMIN_PASSWORD:}
+  configurations:
+    # true keeps the libraries from seeing or changing the server configurations (backup folder,
+    # search result limit, multi-library): see docs/deployment-managed-configurations.md.
+    # Override with env BIBLIVRE_CONFIGURATIONS_MANAGED
+    managed: ${BIBLIVRE_CONFIGURATIONS_MANAGED:false}
   proxy:
     # Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto headers are believed (IP addresses
     # or CIDR blocks). Each must append to X-Forwarded-For (see docs/deployment-reverse-proxy.md).
