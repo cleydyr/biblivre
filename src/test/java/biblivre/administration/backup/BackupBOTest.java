@@ -687,4 +687,48 @@ class BackupBOTest {
 
         assertEquals(newest, SchemaThreadLocal.withSchema("single", backupBO::getLastBackup));
     }
+
+    @Test
+    void getDownloadFile_whenTheRowPointsToAnotherLibrarysFile_treatsItAsMissing()
+            throws Exception {
+        BackupDTO row = historyRow(1, "bckv");
+        row.setBackup(oldLibraryBackup().getBackup());
+
+        DiskFile file =
+                SchemaThreadLocal.withSchema(
+                        "bckv", () -> backupBOWithHistory(true, row).getDownloadFile(row));
+
+        assertFalse(file.exists());
+    }
+
+    @Test
+    void getDownloadFile_whenTheRowPointsToSomethingElse_fails() throws Exception {
+        BackupDTO row = historyRow(1, "gba");
+        row.setBackup(Files.writeString(tempDir.resolve("other.txt"), "not a backup").toFile());
+        BackupBO backupBO = backupBOWithHistory(true, row);
+
+        SchemaThreadLocal.withSchema(
+                "gba",
+                () -> {
+                    assertThrows(IOException.class, () -> backupBO.getDownloadFile(row));
+                });
+    }
+
+    @Test
+    void getDownloadFile_whenTheRowOmitsTheGlobalSchema_stillLeavesItOut() throws Exception {
+        BackupDTO row = historyRow(1, "gba");
+        row.setBackup(oldLibraryBackup().getBackup());
+        BackupBO backupBO = backupBOWithHistory(true, row);
+        Path received = tempDir.resolve("received.zip");
+
+        try (DiskFile file =
+                        SchemaThreadLocal.withSchema("gba", () -> backupBO.getDownloadFile(row));
+                OutputStream out = Files.newOutputStream(received)) {
+            file.copy(out);
+        }
+
+        try (ZipFile zip = new ZipFile(received.toFile())) {
+            assertNull(zip.getEntry("global.data.b5b"));
+        }
+    }
 }

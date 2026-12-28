@@ -115,8 +115,10 @@ public class RestoreBO {
                     "administration.maintenance.backup.error." + "corrupted_backup_file");
         }
 
+        File tempExplodedBackup = null;
+
         try {
-            File tempExplodedBackup = FileIOUtils.unzip(restoreOperation.getBackup());
+            tempExplodedBackup = FileIOUtils.unzip(restoreOperation.getBackup());
 
             String extension = getExtension(restoreOperation);
 
@@ -136,13 +138,14 @@ public class RestoreBO {
                 schemaDAO.invalidateCache();
             }
 
-            FileUtils.deleteQuietly(tempExplodedBackup);
-
             tryUpdates();
 
             return restoreBackup;
         } catch (IOException e) {
             throw new RestoreException(e);
+        } finally {
+            // Also after a failure: it holds the library's data, logins included.
+            FileUtils.deleteQuietly(tempExplodedBackup);
         }
     }
 
@@ -554,8 +557,10 @@ public class RestoreBO {
     }
 
     private static void movePartialFiles(RestoreOperation partial, File tmpDir) {
+        File explodedBackupDir = null;
+
         try {
-            File explodedBackupDir = FileIOUtils.unzip(partial.getBackup());
+            explodedBackupDir = FileIOUtils.unzip(partial.getBackup());
 
             for (File partialFile : Objects.requireNonNull(explodedBackupDir.listFiles())) {
                 if ("backup.meta".equals(partialFile.getName())) {
@@ -567,10 +572,11 @@ public class RestoreBO {
                 }
             }
 
-            FileUtils.deleteQuietly(explodedBackupDir);
         } catch (IOException ioException) {
             throw new ValidationException(
                     "administration.maintenance.backup.error.couldnt_unzip_backup", ioException);
+        } finally {
+            FileUtils.deleteQuietly(explodedBackupDir);
         }
     }
 

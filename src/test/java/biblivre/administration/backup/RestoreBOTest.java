@@ -457,4 +457,61 @@ class RestoreBOTest {
 
         assertEquals(tempDir.toFile(), restoreBO(true).newUploadFile("b5bz").getParentFile());
     }
+
+    @Test
+    void restoreOperation_readsTheDateWithOrWithoutATimeZone() {
+        JSONObject metadata =
+                new JSONObject()
+                        .put("schemas", new JSONObject())
+                        .put("type", "full")
+                        .put("backup_scope", "single_schema");
+
+        for (String created : List.of("2026-12-28T21:20:57", "2026-12-28T21:20:57.000+0000")) {
+            RestoreOperation operation = new RestoreOperation(metadata.put("created", created));
+
+            assertTrue(operation.isValid());
+            assertTrue(operation.getCreated().getTime() > 0, created);
+        }
+
+        assertFalse(new RestoreOperation(metadata.put("created", "yesterday")).isValid());
+    }
+
+    @Test
+    void restore_whenItFails_deletesTheUnpackedBackup() throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of("single", Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of("single", "single"));
+
+        List<File> unpacked = new ArrayList<>();
+
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setBackupBO(new StubBackupBO());
+        restoreBO.setSchemaDAO(mock(SchemaDAO.class));
+        restoreBO.setRestoreService(
+                new RestoreService() {
+                    @Override
+                    public void processSchemaRenames(Map<String, String> renames) {}
+
+                    @Override
+                    public void dropSchemaIfExists(String schema) {}
+
+                    @Override
+                    public void processSchemaRestores(
+                            File path, String extension, String schema, String targetSchema)
+                            throws RestoreException {
+                        assertTrue(path.exists());
+                        unpacked.add(path);
+                        throw new RestoreException("bad SQL");
+                    }
+                });
+
+        State.start();
+
+        assertThrows(RestoreException.class, () -> restoreBO.restore(restoreOperation, null));
+
+        assertEquals(1, unpacked.size());
+        assertFalse(unpacked.getFirst().exists());
+    }
 }

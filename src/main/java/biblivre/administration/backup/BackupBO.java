@@ -50,6 +50,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.output.FileWriterWithEncoding;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -458,14 +459,27 @@ public class BackupBO extends AbstractBO {
      * The file to send when the backup is downloaded. Library backups used to include the global
      * schema, so for a library that shares the server with others it is left out of those: the file
      * sent is then a temporary copy, deleted once closed.
+     *
+     * <p>For such a library the file's own metadata decides, not the row in the backups table: a
+     * restore replaces that table, so its paths may lead anywhere. A file of another library is
+     * treated as missing.
      */
     public DiskFile getDownloadFile(BackupDTO dto) throws IOException {
         File backup = dto.getBackup();
 
-        if (backup == null
-                || !backup.exists()
-                || !isRestrictedToOwnBackups()
-                || !dto.getSchemas().containsKey(Constants.GLOBAL_SCHEMA)) {
+        if (backup == null || !backup.exists() || !isRestrictedToOwnBackups()) {
+            return new DiskFile(backup, BACKUP_CONTENT_TYPE);
+        }
+
+        Set<String> schemas = readSchemas(backup);
+
+        if (!isAccessible(schemas)) {
+            log.warn("backup {} points to a file of another library: {}", dto.getId(), backup);
+
+            return new DiskFile(null, BACKUP_CONTENT_TYPE);
+        }
+
+        if (!schemas.contains(Constants.GLOBAL_SCHEMA)) {
             return new DiskFile(backup, BACKUP_CONTENT_TYPE);
         }
 
@@ -494,6 +508,26 @@ public class BackupBO extends AbstractBO {
         return file;
     }
 
+    private static Set<String> readSchemas(File backup) throws IOException {
+        try (ZipFile zip = ZipFile.builder().setFile(backup).get()) {
+            ZipArchiveEntry entry = zip.getEntry(METADATA_FILE);
+
+            if (entry == null) {
+                throw new IOException("no " + METADATA_FILE + " in " + backup);
+            }
+
+            return Set.copyOf(readMetadata(zip, entry).getJSONObject("schemas").keySet());
+        } catch (JSONException e) {
+            throw new IOException("unreadable " + METADATA_FILE + " in " + backup, e);
+        }
+    }
+
+    private static JSONObject readMetadata(ZipFile zip, ZipArchiveEntry entry) throws IOException {
+        try (InputStream input = zip.getInputStream(entry)) {
+            return new JSONObject(new String(input.readAllBytes(), Constants.DEFAULT_CHARSET));
+        }
+    }
+
     private static void copyWithoutGlobalSchema(File backup, File copy) throws IOException {
         try (ZipFile source = ZipFile.builder().setFile(backup).get();
                 ZipArchiveOutputStream target = new ZipArchiveOutputStream(copy.toPath())) {
@@ -511,19 +545,15 @@ public class BackupBO extends AbstractBO {
                     continue;
                 }
 
-                try (InputStream input = source.getInputStream(entry)) {
-                    JSONObject metadata =
-                            new JSONObject(
-                                    new String(input.readAllBytes(), Constants.DEFAULT_CHARSET));
-                    metadata.getJSONObject("schemas").remove(Constants.GLOBAL_SCHEMA);
+                JSONObject metadata = readMetadata(source, entry);
+                metadata.getJSONObject("schemas").remove(Constants.GLOBAL_SCHEMA);
 
-                    ZipArchiveEntry metadataEntry = new ZipArchiveEntry(METADATA_FILE);
-                    metadataEntry.setTime(entry.getTime());
+                ZipArchiveEntry metadataEntry = new ZipArchiveEntry(METADATA_FILE);
+                metadataEntry.setTime(entry.getTime());
 
-                    target.putArchiveEntry(metadataEntry);
-                    target.write(metadata.toString().getBytes(Constants.DEFAULT_CHARSET));
-                    target.closeArchiveEntry();
-                }
+                target.putArchiveEntry(metadataEntry);
+                target.write(metadata.toString().getBytes(Constants.DEFAULT_CHARSET));
+                target.closeArchiveEntry();
             }
         }
     }
