@@ -24,7 +24,7 @@ public class MediaReferenceDAO extends AbstractDAO {
     private static final String REFERENCES_QUERY =
             """
             SELECT value, NULL AS photo_id FROM record_data
-            WHERE field = '856' AND subfield = 'u' AND value LIKE '%DigitalMediaController%'
+            WHERE field = '856' AND subfield = 'u' AND value LIKE '%id=%'
             UNION ALL
             SELECT NULL, photo_id FROM users WHERE photo_id <> ''
             """;
@@ -55,9 +55,8 @@ public class MediaReferenceDAO extends AbstractDAO {
             return names(photoId, media);
         }
 
-        return DigitalMediaEncodingUtil.findEncodedId(uri)
-                .filter(encodedId -> names(encodedId, media))
-                .isPresent();
+        return DigitalMediaEncodingUtil.findIdParameters(uri).stream()
+                .anyMatch(encodedId -> names(encodedId, media));
     }
 
     private static boolean names(String encodedId, Pair<Integer, String> media) {

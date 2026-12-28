@@ -15,6 +15,7 @@ import biblivre.core.auth.AuthorizationPoints;
 import biblivre.core.exceptions.AuthorizationException;
 import biblivre.core.exceptions.ValidationException;
 import biblivre.core.file.MemoryFile;
+import biblivre.core.translations.TranslationBO;
 import biblivre.core.utils.Constants;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
@@ -53,6 +54,7 @@ class RecordAttachmentTest extends AbstractContainerDatabaseTest {
     @Autowired private BiblioRecordBO biblioRecordBO;
     @Autowired private DigitalMediaDAO digitalMediaDAO;
     @Autowired private DataSource dataSource;
+    @Autowired private TranslationBO translationBO;
 
     private final List<RecordDTO> records = new ArrayList<>();
     private final List<Integer> media = new ArrayList<>();
@@ -187,6 +189,34 @@ class RecordAttachmentTest extends AbstractContainerDatabaseTest {
         remove(second, windowsUri);
 
         assertFalse(exists(file, name));
+    }
+
+    /** Other addresses the same file is served under. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/single/media/?id=%s",
+                "single/?controller=media&id=%s",
+                "DigitalMediaController/?id=%s&id=other",
+                "DigitalMediaController/?id=\n%s"
+            })
+    void keepsAFileAnotherRecordLinksInAnotherWay(String link) {
+        int file = saveMedia("capa.jpg");
+        add(
+                saveRecord(RecordDatabase.MAIN),
+                link.formatted(DigitalMediaEncodingUtil.getEncodedId(file, "capa.jpg")));
+
+        addAndRemove(uri(file, "capa.jpg"));
+
+        assertTrue(exists(file, "capa.jpg"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pt-BR", "en-US", "es"})
+    void theRefusalHasATextInEveryLanguage(String language) {
+        String key = "cataloging.error.attachment_not_found";
+
+        assertFalse(translationBO.get(language).getText(key).contains(key));
     }
 
     @ParameterizedTest

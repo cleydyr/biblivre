@@ -15,7 +15,8 @@ class DigitalMediaEncodingUtilTest {
                 "DigitalMediaController/?id=MTph+w==",
                 "/biblivre3/DigitalMediaController/?id=MTph+w==",
                 "DigitalMediaController/?id=MTph%2Bw%3D%3D",
-                "DigitalMediaController?x=1&id=MTph+w==&y=2#top"
+                "DigitalMediaController?x=1&id=MTph+w==&y=2#top",
+                "DigitalMediaController/?id=MTph+w==&id=other"
             })
     void findsTheIdOfAMediaLink(String uri) {
         assertEquals(Optional.of("MTph+w=="), DigitalMediaEncodingUtil.findEncodedId(uri));
@@ -26,6 +27,7 @@ class DigitalMediaEncodingUtilTest {
             strings = {
                 "",
                 "https://example.org/open?id=MTphLnBkZg==",
+                "https://example.org/?id=MTphLnBkZg==&from=DigitalMediaController",
                 "DigitalMediaController/?grid=MTphLnBkZg==",
                 "DigitalMediaController/?id=%zz"
             })
