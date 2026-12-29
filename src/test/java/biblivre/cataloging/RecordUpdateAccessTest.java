@@ -46,7 +46,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import utils.MarcUtils;
 
-/** Saves over stored records, through the handlers, with a request that says what it likes. */
+/** Changes stored records, through the handlers, with a request that says what it likes. */
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Import({TestDatasourceConfiguration.class})
@@ -236,6 +236,50 @@ class RecordUpdateAccessTest extends AbstractContainerDatabaseTest {
         assertEquals(ActionResult.SUCCESS, context.getMessage().getLevel());
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = RecordDatabase.class,
+            names = {"MAIN", "PRIVATE"})
+    void aHoldingOfAPrivateRecordCannotBeDeletedWithoutThePermission(RecordDatabase stored)
+            throws SQLException {
+        moveTo(RecordDatabase.PRIVATE);
+        HoldingDTO holding = createHolding(recordId);
+        execute(
+                "UPDATE biblio_holdings SET database = '%s' WHERE id = %d"
+                        .formatted(stored, holding.getId()));
+
+        assertThrows(
+                AuthorizationException.class,
+                () -> deleteHolding(holding, employee("CATALOGING_BIBLIOGRAPHIC_DELETE")));
+
+        assertEquals(1, holdingBO.count(recordId));
+    }
+
+    @Test
+    void aHoldingOfAPrivateRecordCanBeDeletedWithThePermission() {
+        moveTo(RecordDatabase.PRIVATE);
+
+        deleteHolding(
+                createHolding(recordId),
+                employee(
+                        "CATALOGING_BIBLIOGRAPHIC_DELETE",
+                        "CATALOGING_BIBLIOGRAPHIC_PRIVATE_DATABASE_ACCESS"));
+
+        assertEquals(0, holdingBO.count(recordId));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = RecordDatabase.class,
+            names = {"MAIN", "WORK", "TRASH"})
+    void holdingsOfOtherRecordsCanStillBeDeleted(RecordDatabase database) {
+        moveTo(database);
+
+        deleteHolding(createHolding(recordId), employee("CATALOGING_BIBLIOGRAPHIC_DELETE"));
+
+        assertEquals(0, holdingBO.count(recordId));
+    }
+
     @Test
     void aHoldingNeedsARecordThatExists() {
         HandlerContext context = save(holdingHandler, request(0, 2_000_000_018, null, CATALOGER));
@@ -283,6 +327,19 @@ class RecordUpdateAccessTest extends AbstractContainerDatabaseTest {
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
             statement.executeUpdate(sql);
+        }
+    }
+
+    private void deleteHolding(HoldingDTO holding, AuthorizationPoints authorizationPoints) {
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getInteger("id", null)).thenReturn(holding.getId());
+        when(request.getAuthorizationPoints()).thenReturn(authorizationPoints);
+        HandlerContextThreadLocal.setHandlerContext(new HandlerContext());
+
+        try {
+            holdingHandler.delete(request, mock(ExtendedResponse.class));
+        } finally {
+            HandlerContextThreadLocal.remove();
         }
     }
 

@@ -150,6 +150,9 @@ public class Handler extends CatalogingHandler {
             return;
         }
 
+        authorizeReadingHoldingsOf(biblioRecordBO.get(((HoldingDTO) dto).getRecordId()), request);
+        holdingBO.authorizeReading(dto.getRecordDatabase(), request.getAuthorizationPoints());
+
         boolean success = holdingBO.delete(dto);
 
         if (success) {
