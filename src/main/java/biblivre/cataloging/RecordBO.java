@@ -249,7 +249,7 @@ public abstract class RecordBO extends AbstractBO {
             String description,
             Integer userId,
             AuthorizationPoints authorizationPoints) {
-        RecordDTO recordDTO = getForAttachmentChange(recordId, authorizationPoints);
+        RecordDTO recordDTO = getAuthorized(recordId, authorizationPoints);
 
         recordDTO.addAttachment(uri, description);
 
@@ -268,7 +268,7 @@ public abstract class RecordBO extends AbstractBO {
             String description,
             Integer userId,
             AuthorizationPoints authorizationPoints) {
-        RecordDTO dto = getForAttachmentChange(recordId, authorizationPoints);
+        RecordDTO dto = getAuthorized(recordId, authorizationPoints);
 
         if (!dto.removeAttachment(uri, description)) {
             throw new ValidationException("cataloging.error.attachment_not_found");
@@ -281,8 +281,8 @@ public abstract class RecordBO extends AbstractBO {
         DigitalMediaEncodingUtil.findEncodedId(uri).ifPresent(digitalMediaBO::deleteIfUnused);
     }
 
-    private RecordDTO getForAttachmentChange(
-            int recordId, AuthorizationPoints authorizationPoints) {
+    /** The stored record, if there is one and its database may be accessed. */
+    private RecordDTO getAuthorized(int recordId, AuthorizationPoints authorizationPoints) {
         RecordDTO dto = get(recordId);
 
         if (dto == null) {
@@ -329,8 +329,18 @@ public abstract class RecordBO extends AbstractBO {
         return dto;
     }
 
+    /**
+     * Saves a new record, or updates the stored one with the same id. What the record says about
+     * itself comes from the request, so an update is authorized by the database the stored record
+     * is in, and a record of another catalog, which would be written to that catalog's table, is
+     * refused.
+     */
     public boolean saveOrUpdate(
             RecordDTO recordDTO, int loggedUserId, AuthorizationPoints authorizationPoints) {
+        if (recordDTO.getRecordType() != getRecordType()) {
+            throw new ValidationException("error.invalid_parameters");
+        }
+
         if (recordDTO.getRecordDatabase() == RecordDatabase.PRIVATE) {
             authorize("cataloging.bibliographic", "private_database_access", authorizationPoints);
         }
@@ -342,6 +352,8 @@ public abstract class RecordBO extends AbstractBO {
 
             success = save(recordDTO);
         } else {
+            getAuthorized(recordDTO.getId(), authorizationPoints);
+
             recordDTO.setModifiedBy(loggedUserId);
 
             success = update(recordDTO);

@@ -23,7 +23,6 @@ import biblivre.cataloging.CatalogingHandler;
 import biblivre.cataloging.RecordDTO;
 import biblivre.cataloging.bibliographic.BiblioRecordBO;
 import biblivre.cataloging.enums.HoldingAvailability;
-import biblivre.cataloging.enums.RecordDatabase;
 import biblivre.core.DTOCollection;
 import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
@@ -92,6 +91,27 @@ public class Handler extends CatalogingHandler {
         }
     }
 
+    /** Needs access to the record the holding is in, and to the one the request puts it in. */
+    @Override
+    public void save(ExtendedRequest request, ExtendedResponse response) {
+        RecordDTO parent = biblioRecordBO.get(request.getInteger("record_id"));
+
+        if (parent == null) {
+            this.setMessage(ActionResult.WARNING, "cataloging.error.record_not_found");
+            return;
+        }
+
+        authorizeReadingHoldingsOf(parent, request);
+
+        HoldingDTO stored = (HoldingDTO) holdingBO.get(request.getInteger("id"));
+
+        if (stored != null) {
+            authorizeReadingHoldingsOf(biblioRecordBO.get(stored.getRecordId()), request);
+        }
+
+        super.save(request, response);
+    }
+
     /** Holdings are as restricted as the record they belong to. */
     private void authorizeReadingHoldingsOf(RecordDTO parent, ExtendedRequest request) {
         if (parent != null) {
@@ -130,6 +150,9 @@ public class Handler extends CatalogingHandler {
             return;
         }
 
+        authorizeReadingHoldingsOf(biblioRecordBO.get(((HoldingDTO) dto).getRecordId()), request);
+        holdingBO.authorizeReading(dto.getRecordDatabase(), request.getAuthorizationPoints());
+
         boolean success = holdingBO.delete(dto);
 
         if (success) {
@@ -158,6 +181,7 @@ public class Handler extends CatalogingHandler {
 
         AutomaticHoldingDTO autoDto = this.createAutomaticHoldingDto(request);
         autoDto.setBiblioRecordDto(rdto);
+        autoDto.setDatabase(rdto.getRecordDatabase());
 
         if (autoDto.getHoldingCount() <= 0) {
             this.setMessage(ActionResult.WARNING, "cataloging.record.error.save");
@@ -181,7 +205,13 @@ public class Handler extends CatalogingHandler {
 
         hdto.setAvailability(availability);
 
-        hdto.setRecordId(request.getInteger("record_id"));
+        RecordDTO parent = biblioRecordBO.get(request.getInteger("record_id"));
+
+        hdto.setRecordId(parent.getId());
+
+        if (hdto.isNew()) {
+            hdto.setRecordDatabase(parent.getRecordDatabase());
+        }
     }
 
     private AutomaticHoldingDTO createAutomaticHoldingDto(ExtendedRequest request) {
@@ -193,7 +223,6 @@ public class Handler extends CatalogingHandler {
         dto.setLibraryName(request.getString("holding_library"));
         dto.setAcquisitionType(request.getString("holding_acquisition_type"));
         dto.setAcquisitionDate(request.getString("holding_acquisition_date"));
-        dto.setDatabase(request.getEnum(RecordDatabase.class, "database"));
         dto.setCreatedBy(request.getLoggedUserId());
 
         return dto;
