@@ -208,10 +208,7 @@ public class Handler extends CatalogingHandler {
         RecordDTO parent = biblioRecordBO.get(request.getInteger("record_id"));
 
         hdto.setRecordId(parent.getId());
-
-        if (hdto.isNew()) {
-            hdto.setRecordDatabase(parent.getRecordDatabase());
-        }
+        hdto.setRecordDatabase(parent.getRecordDatabase());
     }
 
     private AutomaticHoldingDTO createAutomaticHoldingDto(ExtendedRequest request) {

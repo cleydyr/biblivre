@@ -226,6 +226,37 @@ class RecordUpdateAccessTest extends AbstractContainerDatabaseTest {
         assertEquals(RecordDatabase.PRIVATE, createHolding(recordId).getRecordDatabase());
     }
 
+    /** Otherwise those who may open the holding in its new record could not edit or delete it. */
+    @Test
+    void aHoldingMovedToAPublicRecordLeavesThePrivateDatabase() {
+        int publicRecordId = createPublicRecord();
+        moveTo(RecordDatabase.PRIVATE);
+        int holdingId = createHolding(recordId).getId();
+
+        save(holdingHandler, request(holdingId, publicRecordId, null, PRIVATE_CATALOGER));
+
+        HoldingDTO moved = (HoldingDTO) holdingBO.get(holdingId);
+        assertEquals(publicRecordId, moved.getRecordId());
+        assertEquals(RecordDatabase.MAIN, moved.getRecordDatabase());
+
+        HandlerContext context =
+                save(holdingHandler, request(holdingId, publicRecordId, null, CATALOGER));
+        assertEquals(ActionResult.SUCCESS, context.getMessage().getLevel());
+
+        deleteHolding(moved, employee("CATALOGING_BIBLIOGRAPHIC_DELETE"));
+        assertEquals(0, holdingBO.count(publicRecordId));
+    }
+
+    @Test
+    void aHoldingMovedToAPrivateRecordJoinsThePrivateDatabase() {
+        int holdingId = createHolding(createPublicRecord()).getId();
+        moveTo(RecordDatabase.PRIVATE);
+
+        save(holdingHandler, request(holdingId, recordId, null, PRIVATE_CATALOGER));
+
+        assertEquals(RecordDatabase.PRIVATE, holdingBO.get(holdingId).getRecordDatabase());
+    }
+
     @Test
     void holdingsOfAPublicRecordCanStillBeEdited() {
         HoldingDTO holding = createHolding(recordId);
