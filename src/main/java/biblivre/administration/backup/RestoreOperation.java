@@ -76,7 +76,7 @@ public final class RestoreOperation extends AbstractDTO {
             }
         } catch (ParseException e) {
             try {
-                this.setCreated(DEFAULT_DATE_FORMAT.parse(created));
+                parsedDate = DEFAULT_DATE_FORMAT.parse(created);
             } catch (ParseException e2) {
                 this.setValid(false);
             }

@@ -23,6 +23,7 @@ import biblivre.core.AbstractBO;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.file.BiblivreFile;
+import biblivre.core.file.DiskFile;
 import biblivre.core.schemas.SchemaBO;
 import biblivre.core.utils.*;
 import biblivre.core.utils.PgDumpCommand.Format;
@@ -42,10 +43,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.output.FileWriterWithEncoding;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.json.JSONException;
+import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -58,6 +64,8 @@ public class BackupBO extends AbstractBO {
     private ConfigurationBO configurationBO;
 
     private static final String BACKUP_EXTENSION = ".b5bz";
+    private static final String BACKUP_CONTENT_TYPE = "application/zip";
+    private static final String METADATA_FILE = "backup.meta";
 
     // Hidden, and not a .b5bz, so the restore list skips backups still being written.
     private static final String PARTIAL_BACKUP_PREFIX = ".biblivre-backup-";
@@ -167,7 +175,10 @@ public class BackupBO extends AbstractBO {
         BackupScope backupScope = this.getBackupScope(SchemaThreadLocal.get());
 
         ArrayList<String> list = new ArrayList<>();
-        list.add(Constants.GLOBAL_SCHEMA);
+
+        if (backupScope != BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA) {
+            list.add(Constants.GLOBAL_SCHEMA);
+        }
 
         String schema = SchemaThreadLocal.get();
 
@@ -210,19 +221,23 @@ public class BackupBO extends AbstractBO {
 
         int steps;
         int schemasCount = dto.getSchemas().size();
+        int schemasWithMedia =
+                (int)
+                        dto.getSchemas().keySet().stream()
+                                .filter(schema -> shouldDumpMedia(schema, type))
+                                .count();
 
         steps =
                 switch (dto.getType()) {
                     case FULL ->
-                            // schema, data and media for each schema (except media for global) +
-                            // zip
-                            schemasCount * 3;
+                            // schema and data for each schema, media for each library + zip
+                            (schemasCount * 2) + schemasWithMedia + 1;
                     case EXCLUDE_DIGITAL_MEDIA ->
                             // schema and data for each schema + zip
                             (schemasCount * 2) + 1;
                     case DIGITAL_MEDIA_ONLY ->
-                            // media for each schema (except for global) + zip
-                            schemasCount;
+                            // media for each library + zip
+                            schemasWithMedia + 1;
                 };
 
         dto.setSteps(steps);
@@ -382,7 +397,7 @@ public class BackupBO extends AbstractBO {
     }
 
     private static void writeBackupMetadata(BackupDTO dto, File tmpDir) throws IOException {
-        File meta = new File(tmpDir, "backup.meta");
+        File meta = new File(tmpDir, METADATA_FILE);
 
         try (Writer writer =
                 FileWriterWithEncoding.builder()
@@ -394,22 +409,159 @@ public class BackupBO extends AbstractBO {
         }
     }
 
+    /**
+     * @return the backup, or null if it doesn't exist or belongs to another library
+     */
     public BackupDTO get(Integer id) {
-        return this.backupDAO.get(id);
+        BackupDTO dto = this.backupDAO.get(id);
+
+        return dto != null && isAccessible(dto) ? dto : null;
     }
 
+    /**
+     * Each library has its own backups table, but restoring a backup taken under another library
+     * name brings that library's rows along, and they point to its files in the shared folder.
+     */
     public List<BackupDTO> list() {
-        return this.backupDAO.list();
+        return this.backupDAO.list().stream().filter(this::isAccessible).toList();
     }
 
     public BackupDTO getLastBackup() {
-        List<BackupDTO> list = this.backupDAO.list(1);
+        // Login calls this: without a restriction one row is enough, so older ones aren't read.
+        List<BackupDTO> list = isRestrictedToOwnBackups() ? this.list() : this.backupDAO.list(1);
 
-        if (list.size() == 0) {
-            return null;
+        return list.stream().findFirst().orElse(null);
+    }
+
+    private boolean isAccessible(BackupDTO dto) {
+        return isAccessible(dto.getSchemas().keySet());
+    }
+
+    /**
+     * Whether the library bound to this thread may use a backup of {@code schemas}. With multiple
+     * libraries enabled, a library may only use backups of itself alone: one that also holds other
+     * libraries belongs to the global administration. The {@code global} schema doesn't count:
+     * older library backups have it too. The global administration and single-library installations
+     * may use any backup.
+     */
+    boolean isAccessible(Set<String> schemas) {
+        if (!isRestrictedToOwnBackups()) {
+            return true;
         }
 
-        return list.get(0);
+        Set<String> libraries = new HashSet<>(schemas);
+        libraries.remove(Constants.GLOBAL_SCHEMA);
+
+        return libraries.equals(Set.of(SchemaThreadLocal.requireSchema()));
+    }
+
+    /**
+     * The file to send when the backup is downloaded. Library backups used to include the global
+     * schema, so for a library that shares the server with others it is left out of those: the file
+     * sent is then a temporary copy, deleted once closed.
+     *
+     * <p>For such a library the file's own metadata decides, not the row in the backups table: a
+     * restore replaces that table, so its paths may lead anywhere. A file of another library is
+     * treated as missing.
+     */
+    public DiskFile getDownloadFile(BackupDTO dto) throws IOException {
+        File backup = dto.getBackup();
+
+        if (backup == null || !backup.exists() || !isRestrictedToOwnBackups()) {
+            return new DiskFile(backup, BACKUP_CONTENT_TYPE);
+        }
+
+        Set<String> schemas = readSchemas(backup);
+
+        if (!isAccessible(schemas)) {
+            log.warn("backup {} points to a file of another library: {}", dto.getId(), backup);
+
+            return new DiskFile(null, BACKUP_CONTENT_TYPE);
+        }
+
+        if (!schemas.contains(Constants.GLOBAL_SCHEMA)) {
+            return new DiskFile(backup, BACKUP_CONTENT_TYPE);
+        }
+
+        // Unlike File.createTempFile, readable by the server's own account only.
+        File copy = Files.createTempFile("biblivre-download-", ".partial").toFile();
+
+        try {
+            copyWithoutGlobalSchema(backup, copy);
+        } catch (IOException | RuntimeException e) {
+            FileUtils.deleteQuietly(copy);
+
+            throw e;
+        }
+
+        DiskFile file =
+                new DiskFile(copy, BACKUP_CONTENT_TYPE) {
+                    @Override
+                    public void close() {
+                        FileUtils.deleteQuietly(copy);
+                    }
+                };
+
+        // Same name and date on every request, so an interrupted download can resume.
+        file.setName(backup.getName());
+        file.setLastModified(backup.lastModified());
+
+        return file;
+    }
+
+    private static Set<String> readSchemas(File backup) throws IOException {
+        try (ZipFile zip = ZipFile.builder().setFile(backup).get()) {
+            ZipArchiveEntry entry = zip.getEntry(METADATA_FILE);
+
+            if (entry == null) {
+                throw new IOException("no " + METADATA_FILE + " in " + backup);
+            }
+
+            return Set.copyOf(readMetadata(zip, entry).getJSONObject("schemas").keySet());
+        } catch (JSONException e) {
+            throw new IOException("unreadable " + METADATA_FILE + " in " + backup, e);
+        }
+    }
+
+    private static JSONObject readMetadata(ZipFile zip, ZipArchiveEntry entry) throws IOException {
+        try (InputStream input = zip.getInputStream(entry)) {
+            return new JSONObject(new String(input.readAllBytes(), Constants.DEFAULT_CHARSET));
+        }
+    }
+
+    private static void copyWithoutGlobalSchema(File backup, File copy) throws IOException {
+        try (ZipFile source = ZipFile.builder().setFile(backup).get();
+                ZipArchiveOutputStream target = new ZipArchiveOutputStream(copy.toPath())) {
+            for (ZipArchiveEntry entry : Collections.list(source.getEntries())) {
+                String name = entry.getName();
+
+                if (name.startsWith(Constants.GLOBAL_SCHEMA + ".")
+                        || name.startsWith(Constants.GLOBAL_SCHEMA + "/")) {
+                    continue;
+                }
+
+                if (!METADATA_FILE.equals(name)) {
+                    // Raw: the media in a backup can be large, so it isn't compressed again.
+                    target.addRawArchiveEntry(entry, source.getRawInputStream(entry));
+                    continue;
+                }
+
+                JSONObject metadata = readMetadata(source, entry);
+                metadata.getJSONObject("schemas").remove(Constants.GLOBAL_SCHEMA);
+
+                ZipArchiveEntry metadataEntry = new ZipArchiveEntry(METADATA_FILE);
+                metadataEntry.setTime(entry.getTime());
+
+                target.putArchiveEntry(metadataEntry);
+                target.write(metadata.toString().getBytes(Constants.DEFAULT_CHARSET));
+                target.closeArchiveEntry();
+            }
+        }
+    }
+
+    private boolean isRestrictedToOwnBackups() {
+        return getBackupScope(SchemaThreadLocal.requireSchema())
+                == BackupScope.SINGLE_SCHEMA_FROM_MULTI_SCHEMA;
     }
 
     public boolean save(BackupDTO dto) {

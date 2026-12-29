@@ -11,13 +11,20 @@ import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.HandlerContext;
 import biblivre.core.HandlerContextThreadLocal;
+import biblivre.core.SchemaThreadLocal;
+import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.enums.ActionResult;
+import biblivre.core.schemas.SchemaBO;
 import java.util.Map;
+import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 
 class BackupHandlerTest {
 
@@ -130,5 +137,38 @@ class BackupHandlerTest {
         dto.setCurrentStep(0);
         dto.setSteps(3);
         return dto;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "gba, SINGLE_SCHEMA_FROM_MULTI_SCHEMA, gba",
+        "single, SINGLE_SCHEMA, global;single",
+        "global, MULTI_SCHEMA, global;gba;bckv"
+    })
+    @SuppressWarnings("unchecked")
+    void prepare_leavesTheGlobalSchemaOutOfALibrarysBackupOnly(
+            String schema, BackupScope scope, String expected) {
+        ConfigurationBO configurationBO = mock(ConfigurationBO.class);
+        when(configurationBO.getString(org.mockito.ArgumentMatchers.anyString())).thenReturn("t");
+        handler.setConfigurationBO(configurationBO);
+        handler.setSchemaBO(mock(SchemaBO.class));
+
+        ArgumentCaptor<Map<String, Pair<String, String>>> schemas =
+                ArgumentCaptor.forClass(Map.class);
+        when(backupBO.getBackupScope(schema)).thenReturn(scope);
+        when(backupBO.prepare(
+                        schemas.capture(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(backupDto());
+
+        ExtendedRequest request = mock(ExtendedRequest.class);
+        when(request.getString("type")).thenReturn("full");
+        when(request.getString("schemas")).thenReturn("gba,bckv");
+
+        SchemaThreadLocal.withSchema(
+                schema, () -> handler.prepare(request, mock(ExtendedResponse.class)));
+
+        assertEquals(Set.of(expected.split(";")), schemas.getValue().keySet());
     }
 }

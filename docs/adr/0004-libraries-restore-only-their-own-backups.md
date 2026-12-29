@@ -1,0 +1,23 @@
+# Libraries restore only their own backups
+
+Libraries of one installation share the backup folder, so with multiple libraries enabled a library may list, restore, download or follow only backups that belong to it. The server enforces this for data and media files; a refused file is answered as "not found". The global administration sees every backup, and single-library installations are not restricted.
+
+A backup belongs to a library when that library is the only one in its `backup.meta`, not counting `global`, which older library backups also have. An uploaded file instead belongs to the library that uploaded it, whatever name it was taken under: the server stores it as `upload-<library>-<uuid>`.
+
+A library's backup no longer includes the `global` schema when multiple libraries are enabled: it holds the global administration's data, including its logins. Backups taken before this are downloaded by a library without it. Backups taken by the global administration or by a single-library installation still include it.
+
+## Considered Options
+
+- **Match `backup.meta` only**: a library could not restore its backup from another installation, where it had another name
+- **Let a library pick itself out of a backup of several libraries**: such a file holds the other libraries' data and names
+- **A backup folder per library**: moves existing backups, and custom `general.backup_path` values would still be shared
+- **Metadata, overridden by the uploader** (chosen): whoever uploads a backup already has that file, so its name inside doesn't need to match
+
+## Consequences
+
+- To restore a backup taken under another library name, a library uploads it, or the global administration restores it into that library
+- A library can't restore from a backup of several libraries that is in the folder; the global administration can
+- Ownership goes by library name, so a new library that reuses a deleted library's name sees the old one's backups
+- A library can't upload a backup of several libraries, since nothing says which one should replace its data; the global administration can restore it
+- A library backup restored into a single-library installation keeps that installation's own global settings
+- Files uploaded before this decision have no owner in their name and follow `backup.meta`
