@@ -58,6 +58,9 @@
 			patched in jackson-databind 3.1.10 and 2.21.10. Drop once Boot manages these versions. -->
 		<jackson-bom.version>3.1.10</jackson-bom.version>
 		<jackson-2-bom.version>2.21.10</jackson-2-bom.version>
+		<!-- CVE-2026-135460, CVE-2026-135461: Boot 4.2.1 manages httpclient5 5.6.5 (arrives via
+			s3 → apache5-client). Fixed in 5.6.6. Drop once Boot manages >= 5.6.6. -->
+		<httpclient5.version>5.6.6</httpclient5.version>
 		<skip.yarn>false</skip.yarn>
 	</properties>
 	<dependencyManagement>
