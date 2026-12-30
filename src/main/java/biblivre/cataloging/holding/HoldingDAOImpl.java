@@ -243,7 +243,7 @@ public class HoldingDAOImpl extends RecordDAOImpl implements HoldingDAO {
                     String sql =
                             """
                                     UPDATE biblio_holdings
-                                    SET record_id = ?, iso2709 = ?, availability = ?, accession_number = ?, location_d = ?, modified_by = ?
+                                    SET record_id = ?, database = ?, iso2709 = ?, availability = ?, accession_number = ?, location_d = ?, modified_by = ?
                                     WHERE id = ?
                                     """;
 
@@ -252,6 +252,7 @@ public class HoldingDAOImpl extends RecordDAOImpl implements HoldingDAO {
                     PreparedStatementUtil.setAllParameters(
                             pst,
                             holding.getRecordId(),
+                            holding.getRecordDatabase().toString(),
                             holding.getUTF8Iso2709(),
                             holding.getAvailability().toString(),
                             holding.getAccessionNumber(),
