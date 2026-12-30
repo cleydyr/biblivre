@@ -10,6 +10,7 @@ import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.HandlerContext;
 import biblivre.core.HandlerContextThreadLocal;
+import biblivre.core.SchemaThreadLocal;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.controllers.SchemaUtil;
 import biblivre.core.schemas.SchemaBO;
@@ -71,6 +72,36 @@ class MultiSchemaListHandlerTest {
 
         assertEquals(Set.of("temp"), listedSchemas());
         assertTrue(handlerContext.getJson().getBoolean("bound"));
+    }
+
+    @Test
+    void list_returnsTheConfiguredTitleOfEachLibrary() {
+        when(configurationBO.getString(Constants.CONFIG_TITLE))
+                .thenAnswer(invocation -> "Renamed " + SchemaThreadLocal.get());
+
+        handler.list(mock(ExtendedRequest.class), mock(ExtendedResponse.class));
+
+        assertEquals("Renamed temp", listedName("temp"));
+        assertEquals("Renamed other", listedName("other"));
+    }
+
+    @Test
+    void list_whenTitleIsBlank_returnsTheRegisteredName() {
+        when(configurationBO.getString(Constants.CONFIG_TITLE)).thenReturn(" ");
+
+        handler.list(mock(ExtendedRequest.class), mock(ExtendedResponse.class));
+
+        assertEquals("Temp Library", listedName("temp"));
+    }
+
+    private String listedName(String schema) {
+        JSONArray data = handlerContext.getJson().getJSONArray("data");
+        for (int i = 0; i < data.length(); i++) {
+            if (schema.equals(data.getJSONObject(i).getString("schema"))) {
+                return data.getJSONObject(i).getString("name");
+            }
+        }
+        throw new AssertionError("Library not listed: " + schema);
     }
 
     private Set<String> listedSchemas() {
