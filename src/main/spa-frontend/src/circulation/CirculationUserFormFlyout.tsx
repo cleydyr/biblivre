@@ -3,6 +3,7 @@ import {
   EuiButtonEmpty,
   EuiCallOut,
   EuiConfirmModal,
+  EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
@@ -72,7 +73,11 @@ const CirculationUserFormFlyout: FC<Props> = ({
   const translator = useLegacyTranslator()
   const { showToast } = useToasts()
 
-  const { data: loadedUserFields, isLoading: isFieldsLoading } = useUserFields()
+  const {
+    data: loadedUserFields,
+    isLoading: isFieldsLoading,
+    refetch: refetchUserFields,
+  } = useUserFields()
   const userFields = loadedUserFields ?? []
   const { data: userTypes = [], isLoading: isTypesLoading } = useUserTypes()
   const { data: addressLookupEnabled = false } = useAddressLookupEnabled()
@@ -130,6 +135,10 @@ const CirculationUserFormFlyout: FC<Props> = ({
   }
 
   const isLoading = isFieldsLoading || isTypesLoading
+
+  // Without the field types, the user's dates would be sent in a format the
+  // server rejects, and the fields themselves would be missing from the form.
+  const isMissingFields = !isLoading && loadedUserFields === undefined
 
   const handleCloseRequest = () => {
     if (areFormValuesDirty(values, initialValues)) {
@@ -298,6 +307,41 @@ const CirculationUserFormFlyout: FC<Props> = ({
     )
   }, [mode])
 
+  const missingFieldsPrompt = (
+    <EuiEmptyPrompt
+      actions={
+        <EuiButton
+          color='danger'
+          iconType='refresh'
+          onClick={() => refetchUserFields()}
+        >
+          <FormattedMessage
+            defaultMessage='Tentar novamente'
+            id='circulation.user.form.load_error.retry'
+          />
+        </EuiButton>
+      }
+      body={
+        <p>
+          <FormattedMessage
+            defaultMessage='Verifique sua conexão e tente novamente.'
+            id='circulation.user.form.load_error.body'
+          />
+        </p>
+      }
+      color='danger'
+      iconType='error'
+      title={
+        <h3>
+          <FormattedMessage
+            defaultMessage='Não foi possível carregar os campos do formulário'
+            id='circulation.user.form.load_error'
+          />
+        </h3>
+      }
+    />
+  )
+
   return (
     <Fragment>
       <EuiFlyout
@@ -311,9 +355,9 @@ const CirculationUserFormFlyout: FC<Props> = ({
           </EuiTitle>
         </EuiFlyoutHeader>
         <EuiFlyoutBody>
-          {isLoading ? (
-            <LoadingState />
-          ) : (
+          {isLoading && <LoadingState />}
+          {isMissingFields && missingFieldsPrompt}
+          {!isLoading && !isMissingFields && (
             <Fragment>
               {saveErrorMessage ? (
                 <Fragment>
@@ -353,7 +397,7 @@ const CirculationUserFormFlyout: FC<Props> = ({
                   />
                 </EuiButtonEmpty>
               </EuiFlexItem>
-              {mode === 'edit' ? (
+              {mode === 'edit' && !isMissingFields ? (
                 <EuiFlexItem grow={false}>
                   <EuiButton
                     isLoading={isSaving}
@@ -366,15 +410,20 @@ const CirculationUserFormFlyout: FC<Props> = ({
                   </EuiButton>
                 </EuiFlexItem>
               ) : null}
-              <EuiFlexItem grow={false}>
-                <EuiButton
-                  fill
-                  isLoading={isSaving}
-                  onClick={() => handleSave(false)}
-                >
-                  <FormattedMessage defaultMessage='Salvar' id='common.save' />
-                </EuiButton>
-              </EuiFlexItem>
+              {!isMissingFields ? (
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    fill
+                    isLoading={isSaving}
+                    onClick={() => handleSave(false)}
+                  >
+                    <FormattedMessage
+                      defaultMessage='Salvar'
+                      id='common.save'
+                    />
+                  </EuiButton>
+                </EuiFlexItem>
+              ) : null}
             </EuiFlexGroup>
           </EuiFlyoutFooter>
         ) : null}

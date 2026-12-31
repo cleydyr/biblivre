@@ -20,7 +20,11 @@ const addressLookupMock = vi.hoisted(() => ({
 
 const saveUserMock = vi.hoisted(() => vi.fn())
 
-const userFieldsMock = vi.hoisted(() => ({ isLoading: false }))
+const userFieldsMock = vi.hoisted(() => ({
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+}))
 
 const editUserFixture: User = {
   id: 10,
@@ -116,8 +120,12 @@ const addressFields = [
 
 vi.mock('../api-helpers/user-fields/hooks', () => ({
   useUserFields: () => ({
-    data: userFieldsMock.isLoading ? undefined : addressFields,
+    data:
+      userFieldsMock.isLoading || userFieldsMock.isError
+        ? undefined
+        : addressFields,
     isLoading: userFieldsMock.isLoading,
+    refetch: userFieldsMock.refetch,
   }),
 }))
 
@@ -224,6 +232,8 @@ describe('CirculationUserFormFlyout', () => {
     addressLookupMock.mutate.mockReset()
     saveUserMock.mockReset()
     userFieldsMock.isLoading = false
+    userFieldsMock.isError = false
+    userFieldsMock.refetch.mockReset()
   })
 
   it('renders create mode actions', () => {
@@ -282,6 +292,28 @@ describe('CirculationUserFormFlyout', () => {
       )
     },
   )
+
+  it('cannot be saved until the field types load', async () => {
+    userFieldsMock.isError = true
+    const user = userEvent.setup()
+    const { rerender } = renderFlyout({ mode: 'edit', user: editUserFixture })
+
+    expect(
+      screen.getByText('Não foi possível carregar os campos do formulário'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Salvar/i }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(userFieldsMock.refetch).toHaveBeenCalled()
+
+    userFieldsMock.isError = false
+    rerender()
+
+    expect(screen.getByLabelText('Nome')).toHaveValue('Maria Silva')
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeInTheDocument()
+  })
 
   it('asks for confirmation when canceling a dirty form', async () => {
     const user = userEvent.setup()
