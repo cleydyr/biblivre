@@ -119,6 +119,12 @@
 
 		<div id=notifications>
 			<div id=messages>
+				<div role="alert" aria-live="assertive" aria-atomic="false">
+					<div><div class="message_body"><span></span></div></div>
+				</div>
+				<div role="status" aria-live="polite" aria-atomic="false">
+					<div><div class="message_body"><span></span></div></div>
+				</div>
 
 				<% String schema = SchemaThreadLocal.get(); %>
 
