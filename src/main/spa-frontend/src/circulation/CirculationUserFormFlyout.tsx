@@ -42,6 +42,7 @@ import {
   createEmptyUserFormValues,
   isAcceptedPhotoType,
   parseServerFieldErrors,
+  userFieldsToFormValues,
   userToFormValues,
   validateUserFormValues,
 } from './circulationUserFormLogic'
@@ -71,7 +72,8 @@ const CirculationUserFormFlyout: FC<Props> = ({
   const translator = useLegacyTranslator()
   const { showToast } = useToasts()
 
-  const { data: userFields = [], isLoading: isFieldsLoading } = useUserFields()
+  const { data: loadedUserFields, isLoading: isFieldsLoading } = useUserFields()
+  const userFields = loadedUserFields ?? []
   const { data: userTypes = [], isLoading: isTypesLoading } = useUserTypes()
   const { data: addressLookupEnabled = false } = useAddressLookupEnabled()
   const { mutate: lookupAddressByCep, isPending: isAddressLookupLoading } =
@@ -84,10 +86,13 @@ const CirculationUserFormFlyout: FC<Props> = ({
 
   const [values, setValues] = useState<CirculationUserFormValues>(() =>
     mode === 'edit' && user
-      ? userToFormValues(user)
+      ? userToFormValues(user, userFields)
       : createEmptyUserFormValues(defaultTypeId),
   )
   const [initialValues, setInitialValues] = useState(values)
+  const [areFieldTypesApplied, setAreFieldTypesApplied] = useState(
+    loadedUserFields !== undefined,
+  )
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null)
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
@@ -109,6 +114,19 @@ const CirculationUserFormFlyout: FC<Props> = ({
     const nextValues = createEmptyUserFormValues(defaultTypeId)
     setValues(nextValues)
     setInitialValues(nextValues)
+  }
+
+  // Likewise, the user's dates can only be told apart from other values once
+  // the field types arrive. No field is on screen before that, so there are no
+  // edits to lose.
+  if (!areFieldTypesApplied && loadedUserFields !== undefined) {
+    setAreFieldTypesApplied(true)
+
+    if (mode === 'edit' && user) {
+      const fields = userFieldsToFormValues(user, loadedUserFields)
+      setValues((currentValues) => ({ ...currentValues, fields }))
+      setInitialValues((currentValues) => ({ ...currentValues, fields }))
+    }
   }
 
   const isLoading = isFieldsLoading || isTypesLoading

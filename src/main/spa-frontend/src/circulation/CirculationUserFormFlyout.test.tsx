@@ -18,6 +18,10 @@ const addressLookupMock = vi.hoisted(() => ({
   mutate: vi.fn(),
 }))
 
+const saveUserMock = vi.hoisted(() => vi.fn())
+
+const userFieldsMock = vi.hoisted(() => ({ isLoading: false }))
+
 const editUserFixture: User = {
   id: 10,
   name: 'Maria Silva',
@@ -67,6 +71,13 @@ const addressFields = [
     sortOrder: 9,
   },
   {
+    key: 'address_number',
+    type: 'string',
+    required: false,
+    maxLength: 100,
+    sortOrder: 10,
+  },
+  {
     key: 'address_zip',
     type: 'string',
     required: false,
@@ -94,12 +105,19 @@ const addressFields = [
     maxLength: 100,
     sortOrder: 15,
   },
+  {
+    key: 'birthday',
+    type: 'date',
+    required: false,
+    maxLength: 0,
+    sortOrder: 16,
+  },
 ]
 
 vi.mock('../api-helpers/user-fields/hooks', () => ({
   useUserFields: () => ({
-    data: addressFields,
-    isLoading: false,
+    data: userFieldsMock.isLoading ? undefined : addressFields,
+    isLoading: userFieldsMock.isLoading,
   }),
 }))
 
@@ -123,7 +141,7 @@ vi.mock('../api-helpers/address-lookup/hooks', () => ({
 
 vi.mock('../api-helpers/circulation/hooks', () => ({
   useSaveCirculationUserMutation: () => ({
-    mutate: vi.fn(),
+    mutate: saveUserMock,
     isPending: false,
   }),
 }))
@@ -147,26 +165,32 @@ const incompleteLookupResult: AddressLookupResult = {
 const renderFlyout = (
   props: Partial<React.ComponentProps<typeof CirculationUserFormFlyout>> = {},
 ) => {
+  const onClose = vi.fn()
+  const onSaved = vi.fn()
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
     },
   })
 
-  return render(
+  const getUi = () => (
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale='pt-BR' messages={{}}>
         <ToastProvider>
           <CirculationUserFormFlyout
             mode='create'
-            onClose={vi.fn()}
-            onSaved={vi.fn()}
+            onClose={onClose}
+            onSaved={onSaved}
             {...props}
           />
         </ToastProvider>
       </IntlProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+
+  const { rerender } = render(getUi())
+
+  return { rerender: () => rerender(getUi()) }
 }
 
 const typeCepAndSearch = async (
@@ -198,6 +222,8 @@ describe('CirculationUserFormFlyout', () => {
     addressLookupMock.enabled = false
     addressLookupMock.isPending = false
     addressLookupMock.mutate.mockReset()
+    saveUserMock.mockReset()
+    userFieldsMock.isLoading = false
   })
 
   it('renders create mode actions', () => {
@@ -219,6 +245,43 @@ describe('CirculationUserFormFlyout', () => {
       screen.getByRole('button', { name: /Salvar como Novo/i }),
     ).toBeInTheDocument()
   })
+
+  it.each([
+    { name: 'already loaded', isLoading: false },
+    { name: 'loaded after the form opens', isLoading: true },
+  ])(
+    'saves untouched fields as they were, with field types $name',
+    async ({ isLoading }) => {
+      userFieldsMock.isLoading = isLoading
+      const user = userEvent.setup()
+      const { rerender } = renderFlyout({
+        mode: 'edit',
+        user: {
+          ...editUserFixture,
+          fields: {
+            ...editUserFixture.fields,
+            address_number: '1500',
+            birthday: '1990-05-10T00:00:00' as User['fields']['birthday'],
+          },
+        },
+      })
+
+      userFieldsMock.isLoading = false
+      rerender()
+
+      await user.type(screen.getByLabelText('Nome'), ' Souza')
+      await user.click(screen.getByRole('button', { name: 'Salvar' }))
+
+      expect(saveUserMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Maria Silva Souza',
+          address_number: '1500',
+          birthday: '10/05/1990',
+        }),
+        expect.anything(),
+      )
+    },
+  )
 
   it('asks for confirmation when canceling a dirty form', async () => {
     const user = userEvent.setup()
