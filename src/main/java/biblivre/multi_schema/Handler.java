@@ -139,11 +139,10 @@ public class Handler extends AbstractHandler {
                 }
                 JSONObject o = new JSONObject();
                 o.put("schema", dto.getSchema());
-                o.put("name", dto.getName());
-                String subtitle =
-                        SchemaThreadLocal.withSchema(
-                                dto.getSchema(),
-                                () -> configurationBO.getString(Constants.CONFIG_SUBTITLE));
+                // Renaming a library changes only its title configuration, not the schemas table.
+                String title = getConfiguration(dto, Constants.CONFIG_TITLE);
+                o.put("name", StringUtils.defaultIfBlank(title, dto.getName()));
+                String subtitle = getConfiguration(dto, Constants.CONFIG_SUBTITLE);
                 if (StringUtils.isNotBlank(subtitle)) {
                     o.put("subtitle", subtitle);
                 }
@@ -155,6 +154,10 @@ public class Handler extends AbstractHandler {
         } catch (JSONException e) {
             setMessage(ActionResult.WARNING, ERROR_INVALID_JSON);
         }
+    }
+
+    private String getConfiguration(SchemaDTO dto, String key) {
+        return SchemaThreadLocal.withSchema(dto.getSchema(), () -> configurationBO.getString(key));
     }
 
     @Autowired
