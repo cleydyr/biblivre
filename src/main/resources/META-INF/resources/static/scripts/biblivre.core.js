@@ -373,13 +373,24 @@ Core.fixResize = function () {
 	}
 };
 
+Core.restoreMessageFocus = function (messages) {
+	// Keep focus on an older sticky notice if possible. It may have closed first.
+	var previous = messages.find('button.close:focus').data('previousFocus');
+	while (previous) {
+		var control = previous.control;
+		if (control.is(':visible:not(:disabled)') && !control.closest('[inert]').length) {
+			control.focus();
+			if (control.is(':focus')) {
+				return;
+			}
+		}
+		previous = previous.fallback;
+	}
+};
+
 Core.clearTransientMessages = function () {
 	var messages = $('#messages .message:not(.sticky)');
-	// A new notice can replace one while its close button has focus.
-	var previous = messages.find('button.close:focus').data('previousFocus');
-	if (previous) {
-		previous.focus();
-	}
+	Core.restoreMessageFocus(messages);
 	messages.remove();
 };
 
@@ -434,8 +445,17 @@ Core.msg = function (o, level) {
 	message.after(message.clone());
 	var lastFocus = $(':focus');
 	var close = $('<button type="button" class="close" aria-live="off"></button>')
-		.data('previousFocus', lastFocus)
+		.data('previousFocus', {
+			control: lastFocus,
+			fallback: lastFocus.filter('#messages button.close').data('previousFocus')
+		})
 		.attr('aria-label', Translations.get('common.close'))
+		.on('keydown', function (e) {
+			// Let Enter activate this button without also submitting Core.popup.
+			if (e.keyCode == 10 || e.keyCode == 13) {
+				e.stopPropagation();
+			}
+		})
 		.append('<span aria-hidden="true">&times;</span>');
 
 	var body = message.children('.message_body').append(close);
@@ -443,9 +463,7 @@ Core.msg = function (o, level) {
 		.addClass('message')
 		.addClass(config.message_level)
 		.one('click', function () {
-			if (close.is(':focus')) {
-				lastFocus.focus();
-			}
+			Core.restoreMessageFocus(message);
 			// Remove the notice from focus and speech while it fades away.
 			message.attr('inert', '').fadeOut(config.animate ? 'normal' : 0, function () {
 				Core.removeMsg(message);

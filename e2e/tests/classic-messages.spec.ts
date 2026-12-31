@@ -51,8 +51,50 @@ test('classic messages use live regions and support keyboard dismissal', async (
     await expect(link).toBeFocused()
   }
 
+  const stickyClose = messages
+    .locator('.sticky')
+    .getByRole('button', { name: 'Fechar' })
+  const statusClose = status.getByRole('button', { name: 'Fechar' })
+
+  await stickyClose.focus()
   await show({ message: 'Aguarde.', message_level: 'normal' })
-  await status.getByRole('button', { name: 'Fechar' }).focus()
+  await statusClose.press('Space')
+  await expect(stickyClose).toBeFocused()
+
+  // This time, close the older notice first.
+  await show({ message: 'Aguarde.', message_level: 'normal' })
+  await stickyClose.press('Space')
+  await expect(stickyClose).toHaveCount(0)
+  await statusClose.focus()
   await show({ message: 'Falha ao salvar.', message_level: 'error' })
   await expect(link).toBeFocused()
+})
+
+test('Enter on a notice dismisses it without confirming an open popup', async ({
+  page,
+}) => {
+  await login(page)
+  await navigateToClassicCirculationUsers(page)
+
+  await page.evaluate(() => {
+    const { Core } = window as unknown as {
+      Core: {
+        msg: (message: ClassicMessage) => void
+        popup: (options: { title: string; okHandler: () => boolean }) => void
+      }
+    }
+    Core.msg({ message: 'Verifique o endereço.', message_level: 'error' })
+    Core.popup({ title: 'Confirmar alteração?', okHandler: () => true })
+  })
+
+  const popup = page.locator('.popup').filter({ hasText: 'Confirmar alteração?' })
+  const close = page
+    .locator('#messages')
+    .getByRole('button', { name: 'Fechar' })
+  await expect(popup).toBeVisible()
+  await close.press('Enter')
+  await expect(popup).toBeVisible()
+  await expect(close).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
 })
