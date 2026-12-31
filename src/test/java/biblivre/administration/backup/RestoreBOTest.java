@@ -7,9 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import biblivre.administration.backup.exception.RestoreException;
+import biblivre.administration.backup.exception.RestoreStatementRefusedException;
 import biblivre.administration.setup.State;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.Updates;
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
@@ -151,7 +154,8 @@ class RestoreBOTest {
 
         @Override
         public void processSchemaRestores(
-                File path, String extension, String schema, String targetSchema) {}
+                File path, String extension, String schema, String targetSchema)
+                throws RestoreException {}
 
         @Override
         public void deleteSchemaFromSchemasTable(String schema) {}
@@ -593,5 +597,101 @@ class RestoreBOTest {
             zip.write(metadata.toString().getBytes());
             zip.closeEntry();
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "'a\"; DROP SCHEMA other; --', gba",
+        "../x, gba",
+        "single, 'a\"; DROP SCHEMA other; --'",
+        "single, information_schema",
+        "single, pg_catalog",
+        "single, public",
+        "global, gba",
+        "single, global"
+    })
+    void restore_refusesUnsafeSchemaNames(String source, String target) throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of(source, Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of(source, target));
+
+        RestoreService restoreService = mock(RestoreService.class);
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setBackupBO(new StubBackupBO());
+        restoreBO.setSchemaDAO(mock(SchemaDAO.class));
+        restoreBO.setRestoreService(restoreService);
+
+        assertThrows(ValidationException.class, () -> restoreBO.restore(restoreOperation, null));
+
+        verifyNoInteractions(restoreService);
+    }
+
+    @Test
+    void restore_refusesASchemaThatIsNotInTheBackup() throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of("single", Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of("other", "single"));
+
+        assertThrows(
+                ValidationException.class, () -> new RestoreBO().restore(restoreOperation, null));
+    }
+
+    @Test
+    void getRestoreOperation_ofABackupWithAnUnsafeSchemaName_isNotValid() throws Exception {
+        createBackup("bad.b5bz", "full", "../x");
+
+        RestoreOperation operation =
+                SchemaThreadLocal.withSchema(
+                        Constants.GLOBAL_SCHEMA,
+                        () -> restoreBO(true).getRestoreOperation("bad.b5bz"));
+
+        assertFalse(operation.isValid());
+    }
+
+    @Test
+    void restore_whenAStatementIsRefused_putsTheLibraryBackAndSaysTheFileIsInvalid()
+            throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of("single", Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of("single", "single"));
+
+        List<Map<String, String>> renames = new ArrayList<>();
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setBackupBO(new StubBackupBO());
+        restoreBO.setSchemaDAO(mock(SchemaDAO.class));
+        restoreBO.setRestoreService(
+                new NoOpRestoreService() {
+                    @Override
+                    public void processSchemaRenames(Map<String, String> names) {
+                        renames.add(new HashMap<>(names));
+                    }
+
+                    @Override
+                    public void dropSchemaIfExists(String schema) {}
+
+                    @Override
+                    public void processSchemaRestores(
+                            File path, String extension, String schema, String targetSchema)
+                            throws RestoreException {
+                        throw new RestoreStatementRefusedException("DROP SCHEMA other;");
+                    }
+                });
+
+        State.start();
+
+        ValidationException refusal =
+                assertThrows(
+                        ValidationException.class, () -> restoreBO.restore(restoreOperation, null));
+
+        assertEquals(
+                "administration.maintenance.backup.error.corrupted_backup_file",
+                refusal.getMessage());
+        assertTrue(renames.stream().anyMatch(RestoreBOTest::renamesTemporarySchemasBackToOriginal));
     }
 }

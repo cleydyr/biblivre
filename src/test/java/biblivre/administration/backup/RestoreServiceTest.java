@@ -21,6 +21,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.Statement;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ class RestoreServiceTest {
         RestoreService service = new RestoreService();
         service.setDataSource(dataSource);
 
-        Path dump = tempDir.resolve("global.schema.b5b");
+        Path dump = tempDir.resolve("single.schema.b5b");
         Files.writeString(
                 dump,
                 """
@@ -72,7 +73,7 @@ class RestoreServiceTest {
 
         State.start();
 
-        service.processRestore(dump.toFile());
+        service.processRestore(dump.toFile(), "single");
 
         verify(statement).execute("SET statement_timeout = 0;");
         verify(statement, never()).execute(argThat(sql -> sql.startsWith("\\")));
@@ -116,7 +117,7 @@ class RestoreServiceTest {
 
         State.start();
 
-        service.processRestore(dump.toFile());
+        service.processRestore(dump.toFile(), "single");
 
         verify(statement).execute("CREATE SCHEMA single;");
         verify(statement).execute(contains("CREATE TABLE single.users"));
@@ -256,5 +257,26 @@ class RestoreServiceTest {
         service.dropSchemaIfExists("single");
 
         verify(statement).execute(contains("DROP SCHEMA IF EXISTS \"single\" CASCADE"));
+    }
+
+    @Test
+    void addSchemaToSchemaTable_passesTheTitleAsAParameter() throws Exception {
+        String title = "x\\'); DROP SCHEMA other; --";
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(argThat(sql -> !sql.contains("DROP"))))
+                .thenReturn(statement);
+
+        RestoreService service = new RestoreService();
+        service.setDataSource(dataSource);
+
+        service.addSchemaToSchemaTable("single", title);
+
+        verify(statement).setString(2, title);
+        verify(statement).executeUpdate();
+        verify(connection).commit();
     }
 }

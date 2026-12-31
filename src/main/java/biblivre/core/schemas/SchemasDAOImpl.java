@@ -164,7 +164,7 @@ public class SchemasDAOImpl extends AbstractDAO implements SchemaDAO {
 
             State.writeLog("Creating schema for '" + dto.getSchema() + "'");
 
-            restoreService.processRestore(databaseTemplate.getFile());
+            restoreService.processTrustedScript(databaseTemplate.getFile());
 
             State.writeLog("Renaming schema bib4template to " + dto.getSchema());
 
