@@ -373,6 +373,27 @@ Core.fixResize = function () {
 	}
 };
 
+Core.restoreMessageFocus = function (messages) {
+	// Keep focus on an older sticky notice if possible. It may have closed first.
+	var previous = messages.find('button.close:focus').data('previousFocus');
+	while (previous) {
+		var control = previous.control;
+		if (control.is(':visible:not(:disabled)') && !control.closest('[inert]').length) {
+			control.focus();
+			if (control.is(':focus')) {
+				return;
+			}
+		}
+		previous = previous.fallback;
+	}
+};
+
+Core.clearTransientMessages = function () {
+	var messages = $('#messages .message:not(.sticky)');
+	Core.restoreMessageFocus(messages);
+	messages.remove();
+};
+
 Core.msg = function (o, level) {
 	var defaults = {
 		message_level: 'normal',
@@ -407,16 +428,44 @@ Core.msg = function (o, level) {
 		window.BiblivreMonitoring.breadcrumb('ui.message', config.message);
 	}
 
-	$('#messages .message:not(.sticky)').remove();
+	Core.clearTransientMessages();
 
-	var message = $('<div class="message"></div>');
+	// Keep older sticky messages below the new one and out of both live regions.
+	var regions = $('#messages > [aria-live]');
+	var sticky = regions.children('.sticky');
+	if (sticky.length) {
+		var focused = sticky.find(':focus');
+		sticky.insertAfter(regions.last());
+		focused.focus();
+	}
 
+	var region = regions.filter(config.message_level == 'error' ? '[role=alert]' : '[role=status]');
+	// Keep an empty row in each live region so screen readers can observe the next text change.
+	var message = region.children().first();
+	message.after(message.clone());
+	var lastFocus = $(':focus');
+	var close = $('<button type="button" class="close" aria-live="off"></button>')
+		.data('previousFocus', {
+			control: lastFocus,
+			fallback: lastFocus.filter('#messages button.close').data('previousFocus')
+		})
+		.attr('aria-label', Translations.get('common.close'))
+		.on('keydown', function (e) {
+			// Let Enter activate this button without also submitting Core.popup.
+			if (e.keyCode == 10 || e.keyCode == 13) {
+				e.stopPropagation();
+			}
+		})
+		.append('<span aria-hidden="true">&times;</span>');
+
+	var body = message.children('.message_body').append(close);
 	message
+		.addClass('message')
 		.addClass(config.message_level)
-		.append($('<div></div>').text(config.message))
-		.prependTo('#messages')
-		.click(function () {
-			message.fadeOut(config.animate ? 'normal' : 0, function () {
+		.one('click', function () {
+			Core.restoreMessageFocus(message);
+			// Remove the notice from focus and speech while it fades away.
+			message.attr('inert', '').fadeOut(config.animate ? 'normal' : 0, function () {
 				Core.removeMsg(message);
 				message = null;
 			});
@@ -424,6 +473,8 @@ Core.msg = function (o, level) {
 		.hide()
 		.stop()
 		.fadeIn(config.animate ? 'normal' : 0);
+
+	body.children('span').text(config.message);
 
 	if (config.sticky) {
 		message.addClass('sticky');
@@ -487,7 +538,7 @@ Core.removeMsg = function (message) {
 	if (message) {
 		message.remove();
 	} else {
-		$('#messages .message:not(.sticky)').remove();
+		Core.clearTransientMessages();
 	}
 
 	Core.fixResize();

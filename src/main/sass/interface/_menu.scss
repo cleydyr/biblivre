@@ -420,6 +420,7 @@ $notifications-border-color: #bdbdbd;
 
 #messages {
   width: biblivre.$content-width;
+  max-width: 100%;
   margin: 0 auto;
 
   %message-border {
@@ -434,6 +435,35 @@ $notifications-border-color: #bdbdbd;
     > div {
       @extend %message-border;
       padding: 6px 8px;
+    }
+
+    .message_body {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 4px 2px 8px;
+      overflow-wrap: anywhere;
+    }
+
+    &.error .message_body,
+    &.success .message_body {
+      color: #111;
+    }
+
+    button.close {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid currentColor;
+      }
     }
 
     @include message(normal, #92a4b3, #e2e2e2);
