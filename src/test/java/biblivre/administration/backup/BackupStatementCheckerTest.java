@@ -76,6 +76,13 @@ class BackupStatementCheckerTest {
                         + " nextval(('gba.s'::text)::regclass);",
                 "select pg_catalog.lo_create('4242');",
                 "SELECT  pg_catalog . lo_create('4242');",
+                "SELECT pg_catalog.lo_CREATE('4242');",
+                "SELECT pg_catalog.lo_OPEN('4242', 131072);",
+                "SELECT pg_catalog.\"lo_open\"('4242', 131072);",
+                "SELECT pg_catalog.lo_open ('4242', 131072);",
+                "SELECT pg_catalog.lo_open(4242, 131072);",
+                "SELECT pg_catalog.lo_create(4242);",
+                "SELECT pg_catalog.lo_create();",
                 // Other statements
                 "DROP SCHEMA bckv CASCADE;",
                 "DELETE FROM gba.users;",

@@ -73,9 +73,17 @@ final class BackupStatementChecker implements AutoCloseable {
     private static final Pattern SKIPPED =
             Pattern.compile("^(?:COMMENT ON\\s|ALTER LARGE OBJECT\\s|BEGIN;|COMMIT;)");
 
-    /** Not parsed, as it can hold a whole file: it is enough that it has only hexadecimal data. */
-    private static final Pattern LARGE_OBJECT_DATA =
-            Pattern.compile("SELECT pg_catalog\\.lowrite\\([0-9]++, '\\\\x[0-9a-fA-F]*+'\\);\\s*+");
+    /**
+     * The exact text {@code pg_dump} writes for large objects. The restore replaces the object ids
+     * by finding them in the text, so no other spelling of the same statement is safe. The data can
+     * be a whole file, so it is not parsed either.
+     */
+    private static final Pattern LARGE_OBJECT =
+            Pattern.compile(
+                    "SELECT pg_catalog\\.(?:lo_create\\('[0-9]{1,10}'\\)"
+                            + "|lo_open\\('[0-9]{1,10}', [0-9]{1,10}\\)"
+                            + "|lo_close\\([0-9]{1,10}\\)"
+                            + "|lowrite\\([0-9]{1,10}, '\\\\x[0-9a-fA-F]*+'\\));\\s*+");
 
     /**
      * The fields that may be set in each type of node, as {@code field} or, to limit its values,
@@ -269,7 +277,7 @@ final class BackupStatementChecker implements AutoCloseable {
             return Action.SKIP;
         }
 
-        if (LARGE_OBJECT_DATA.matcher(statement).matches()) {
+        if (LARGE_OBJECT.matcher(statement).matches()) {
             return Action.LARGE_OBJECT;
         }
 
@@ -300,7 +308,7 @@ final class BackupStatementChecker implements AutoCloseable {
                 checkSetting(setting);
                 yield Action.EXECUTE;
             }
-            case SelectStmt select -> checkSelect(select, statement);
+            case SelectStmt select -> checkSelect(select);
             case CreateSchemaStmt create -> {
                 checkTree(create);
                 require(create.schemaname().equals(schema));
@@ -528,7 +536,7 @@ final class BackupStatementChecker implements AutoCloseable {
                                 .equals(SETTINGS.get(setting.name())));
     }
 
-    private Action checkSelect(SelectStmt select, String statement) {
+    private Action checkSelect(SelectStmt select) {
         checkFields(select);
         require(
                 select.targetList().size() == 1
@@ -555,14 +563,6 @@ final class BackupStatementChecker implements AutoCloseable {
             case "setval" -> {
                 require(arguments.size() == 3);
                 checkOwnObject(arguments.getFirst());
-            }
-            case "lo_create", "lo_open", "lo_close" -> {
-                require(arguments.stream().allMatch(StringUtils::isNumeric));
-
-                // The restore finds the object ids in these by their text, so it must be the usual.
-                require(statement.startsWith("SELECT pg_catalog.lo_"));
-
-                return Action.LARGE_OBJECT;
             }
             default -> throw new RefusedException();
         }
