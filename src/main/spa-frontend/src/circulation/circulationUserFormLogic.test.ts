@@ -68,7 +68,7 @@ describe('circulationUserForm', () => {
 
   describe('userToFormValues', () => {
     it('maps user data into form values', () => {
-      expect(userToFormValues(sampleUser)).toEqual({
+      expect(userToFormValues(sampleUser, userFieldsFixture)).toEqual({
         id: 42,
         name: 'Maria Silva',
         enrollment: '00042',
@@ -82,6 +82,22 @@ describe('circulationUserForm', () => {
         photoData: null,
         photoPreviewUrl: null,
       })
+    })
+
+    it('keeps text values that also read as ISO 8601 dates', () => {
+      const fields = {
+        address_number: '1500',
+        address_zip: '20211130',
+        phone_work_extension: '4321',
+        obs: '2021-11-30',
+      }
+
+      expect(
+        userToFormValues(
+          { ...sampleUser, fields: { ...sampleUser.fields, ...fields } },
+          userFieldsFixture,
+        ).fields,
+      ).toMatchObject({ ...fields, birthday: '10/05/1990' })
     })
   })
 
@@ -106,7 +122,7 @@ describe('circulationUserForm', () => {
 
     it('builds save-as-new payload with id 0', () => {
       const values = {
-        ...userToFormValues(sampleUser),
+        ...userToFormValues(sampleUser, userFieldsFixture),
         photoData: null,
       }
 

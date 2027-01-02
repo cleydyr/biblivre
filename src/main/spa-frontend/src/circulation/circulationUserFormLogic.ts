@@ -52,27 +52,50 @@ export function createEmptyUserFormValues(
   }
 }
 
-export function userToFormValues(user: User): CirculationUserFormValues {
-  const fields: Partial<Record<string, string>> = {}
-
-  for (const [key, value] of Object.entries(user.fields)) {
-    if (value === '') {
-      continue
-    }
-
-    fields[key] = formatFieldValueForForm(String(value))
-  }
-
+export function userToFormValues(
+  user: User,
+  userFields: UserSearchableField[],
+): CirculationUserFormValues {
   return {
     id: user.id,
     name: user.name.trim(),
     enrollment: user.enrollment || String(user.id),
     type: user.type,
     status: user.status,
-    fields,
+    fields: userFieldsToFormValues(user, userFields),
     photoData: null,
     photoPreviewUrl: user.photo_id ?? null,
   }
+}
+
+/**
+ * Only date fields are reformatted. A house number such as "1500" also reads
+ * as an ISO 8601 date, so the value alone cannot tell whether it is one.
+ */
+export function userFieldsToFormValues(
+  user: User,
+  userFields: UserSearchableField[],
+): CirculationUserFormValues['fields'] {
+  const dateFieldKeys = new Set(
+    userFields.filter(isDateField).map((field) => field.key),
+  )
+  const values: CirculationUserFormValues['fields'] = {}
+
+  for (const [key, value] of Object.entries(user.fields)) {
+    if (value === '') {
+      continue
+    }
+
+    values[key] = dateFieldKeys.has(key)
+      ? formatDateFieldValue(String(value))
+      : String(value)
+  }
+
+  return values
+}
+
+function isDateField({ type }: UserSearchableField): boolean {
+  return type === 'date' || type === 'datetime'
 }
 
 export function buildSavePayload(
@@ -134,7 +157,7 @@ export function validateUserFormValues(
     }
 
     if (
-      (field.type === 'date' || field.type === 'datetime') &&
+      isDateField(field) &&
       value.trim() &&
       !moment(value, DAY_FIRST_DATE_FORMAT, true).isValid()
     ) {
@@ -188,7 +211,7 @@ export function areFormValuesDirty(
   return JSON.stringify(currentValues) !== JSON.stringify(initialValues)
 }
 
-export function formatFieldValueForForm(value: string): string {
+function formatDateFieldValue(value: string): string {
   if (moment(value, moment.ISO_8601, true).isValid()) {
     return moment(value).format(DAY_FIRST_DATE_FORMAT)
   }
@@ -214,7 +237,7 @@ export function formatFieldValueForDisplay(
         : translator.getLegacyTranslation('common.no')
     case 'date':
     case 'datetime':
-      return formatFieldValueForForm(value)
+      return formatDateFieldValue(value)
     default:
       return value
   }
