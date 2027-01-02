@@ -1,5 +1,6 @@
 package biblivre.administration.reports.v2.service;
 
+import static biblivre.administration.reports.v2.service.ReportFillService.MAX_RECORDS;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -479,10 +480,26 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         return fontsByText;
     }
 
-    @Test
-    void fill_limitsTheRowsOfSubDatasetQueries() throws Exception {
-        SchemaThreadLocal.setSchema("single");
+    /** A report that prints every row of its main query and then the number of rows. */
+    private static JasperReport listing(int rows) throws Exception {
+        String jrxml =
+                template("SELECT 'a' AS valor FROM generate_series(1, %d)".formatted(rows))
+                        .replace(
+                                "</detail>",
+                                """
+                                </detail>
+                                <summary height="20">
+                                    <element kind="textField" x="0" y="0" width="555" height="20">
+                                        <expression><![CDATA["total=" + $V{REPORT_COUNT}]]></expression>
+                                    </element>
+                                </summary>
+                                """);
 
+        return compile(jrxml);
+    }
+
+    /** A report whose only data is a crosstab that counts the rows of a sub-dataset. */
+    private static JasperReport crosstab(int rows) throws Exception {
         String jrxml =
                 """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -523,19 +540,65 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
                     </summary>
                 </jasperReport>
                 """
-                        .formatted(ReportFillService.MAX_RECORDS * 2);
+                        .formatted(rows);
 
-        JasperReport jasperReport =
-                JasperCompileManager.compileReport(
-                        new ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8)));
+        return compile(jrxml);
+    }
 
-        byte[] pdf = reportFillService.fill(jasperReport, Map.of());
+    private static JasperReport compile(String jrxml) throws JRException {
+        return JasperCompileManager.compileReport(
+                new ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private void assertPrintsTotal(int total, JasperReport jasperReport) throws Exception {
+        PdfReader pdf = new PdfReader(reportFillService.fill(jasperReport, Map.of()));
 
         // Jasper writes the built-in font's text as plain strings in the page content.
-        String content =
-                new String(new PdfReader(pdf).getPageContent(1), StandardCharsets.ISO_8859_1);
+        String lastPage =
+                new String(pdf.getPageContent(pdf.getNumberOfPages()), StandardCharsets.ISO_8859_1);
 
-        assertTrue(content.contains("total=" + ReportFillService.MAX_RECORDS + ")"), content);
+        assertTrue(lastPage.contains("total=" + total + ")"), lastPage);
+    }
+
+    @Test
+    void fill_printsEveryRowOfTheMainQueryUpToTheLimit() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        for (int rows : List.of(MAX_RECORDS - 1, MAX_RECORDS)) {
+            assertPrintsTotal(rows, listing(rows));
+        }
+    }
+
+    @Test
+    void fill_countsEveryRowOfASubDatasetUpToTheLimit() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        for (int rows : List.of(MAX_RECORDS - 1, MAX_RECORDS)) {
+            assertPrintsTotal(rows, crosstab(rows));
+        }
+    }
+
+    private void assertRefusedForTooManyRows(JasperReport jasperReport) {
+        ReportException exception =
+                assertThrows(
+                        ReportException.class,
+                        () -> reportFillService.fill(jasperReport, Map.of()));
+
+        assertEquals(ReportFillService.TOO_MANY_ROWS_MESSAGE, exception.getMessage());
+    }
+
+    @Test
+    void fill_refusesAMainQueryOverTheRowLimit() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        assertRefusedForTooManyRows(listing(MAX_RECORDS + 1));
+    }
+
+    @Test
+    void fill_refusesASubDatasetQueryOverTheRowLimit() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        assertRefusedForTooManyRows(crosstab(MAX_RECORDS + 1));
     }
 
     @Test

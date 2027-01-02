@@ -14,8 +14,10 @@ import biblivre.digitalmedia.DigitalMediaDAO;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.sql.Statement;
@@ -29,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.*;
 import net.sf.jasperreports.engine.base.JRBaseFont;
@@ -53,7 +56,7 @@ public class ReportFillService {
     /** Longest a report query may run, in seconds. */
     static final int QUERY_TIMEOUT_SECONDS = 60;
 
-    /** Most rows a report may print. */
+    /** Most rows each query of a report may return. */
     static final int MAX_RECORDS = 10_000;
 
     /** Largest PDF a fill may produce, in bytes. */
@@ -73,6 +76,10 @@ public class ReportFillService {
 
     static final String TOO_LARGE_MESSAGE =
             "O relatório gerado é grande demais. Use filtros que reduzam os dados.";
+
+    static final String TOO_MANY_ROWS_MESSAGE =
+            "O relatório tem uma consulta com mais de 10.000 linhas."
+                    + " Use filtros que reduzam os dados.";
 
     static final String FAILURE_MESSAGE =
             "Erro ao gerar o relatório. Verifique a consulta e os parâmetros do modelo.";
@@ -189,9 +196,9 @@ public class ReportFillService {
      * Fills the report inside a read-only transaction that is always rolled back, so neither the
      * query nor anything it calls can change data, and session settings it makes ({@code SET},
      * {@code set_config}) are undone before the connection returns to the pool. The query is
-     * bounded by a server-side statement timeout, a JDBC timeout and a row limit, the PDF by a size
-     * limit, and the number of fills running at once per library and overall, since each one holds
-     * its whole report in memory.
+     * bounded by a server-side statement timeout, a JDBC timeout and a row limit past which the
+     * fill is refused, the PDF by a size limit, and the number of fills running at once per library
+     * and overall, since each one holds its whole report in memory.
      *
      * <p>Failures carry a message safe to show the user; database and Jasper details are only
      * logged.
@@ -241,9 +248,6 @@ public class ReportFillService {
         context.setProperty(
                 "net.sf.jasperreports.jdbc.query.timeout", String.valueOf(QUERY_TIMEOUT_SECONDS));
 
-        Map<String, Object> fillParameters = new HashMap<>(parameters);
-        fillParameters.put(JRParameter.REPORT_MAX_COUNT, MAX_RECORDS);
-
         try (Connection connection = datasource.getConnection()) {
             boolean autoCommit = connection.getAutoCommit();
 
@@ -258,7 +262,10 @@ public class ReportFillService {
 
                 JasperPrint jasperPrint =
                         JasperFillManager.getInstance(context)
-                                .fill(jasperReport, fillParameters, limitRows(connection));
+                                .fill(
+                                        jasperReport,
+                                        new HashMap<>(parameters),
+                                        limitRows(connection));
 
                 BoundedOutputStream pdf = new BoundedOutputStream(maxPdfBytes);
 
@@ -278,30 +285,80 @@ public class ReportFillService {
     }
 
     /**
-     * Wraps a connection so that every statement it creates returns at most {@link #MAX_RECORDS}
-     * rows. Jasper applies {@code REPORT_MAX_COUNT} to the main query only: it removes it from the
-     * parameters of sub-dataset runs, such as a crosstab's.
+     * Wraps a connection so that reading more than {@link #MAX_RECORDS} rows from a query fails,
+     * instead of leaving rows out of the report and its totals. This covers the main query and
+     * those of sub-datasets, such as a crosstab's. Jasper's {@code REPORT_MAX_COUNT} does neither:
+     * it cuts the rows silently, and only those of the main query.
      */
     static Connection limitRows(Connection connection) {
-        return (Connection)
+        return proxy(
+                Connection.class,
+                (method, arguments) -> {
+                    Object result = method.invoke(connection, arguments);
+
+                    return result instanceof Statement statement
+                            ? limitRows(method.getReturnType(), statement)
+                            : result;
+                });
+    }
+
+    private static Object limitRows(Class<?> type, Statement statement) {
+        return proxy(
+                type,
+                (method, arguments) -> {
+                    if (method.getName().startsWith("execute")) {
+                        // One row past the limit, to tell a full result from a cut one. A lower
+                        // maximum set by the template is kept.
+                        int maxRows = statement.getMaxRows();
+
+                        if (maxRows == 0 || maxRows > MAX_RECORDS) {
+                            statement.setMaxRows(MAX_RECORDS + 1);
+                        }
+                    }
+
+                    Object result = method.invoke(statement, arguments);
+
+                    return result instanceof ResultSet resultSet ? limitRows(resultSet) : result;
+                });
+    }
+
+    private static ResultSet limitRows(ResultSet resultSet) {
+        AtomicInteger rows = new AtomicInteger();
+
+        return proxy(
+                ResultSet.class,
+                (method, arguments) -> {
+                    Object result = method.invoke(resultSet, arguments);
+
+                    if ("next".equals(method.getName())
+                            && Boolean.TRUE.equals(result)
+                            && rows.incrementAndGet() > MAX_RECORDS) {
+                        throw new TooManyRowsException();
+                    }
+
+                    return result;
+                });
+    }
+
+    /** Handles a call to a proxied JDBC object. */
+    @FunctionalInterface
+    private interface JdbcCall {
+        Object handle(Method method, Object[] arguments) throws Throwable;
+    }
+
+    /** Proxies a JDBC object, throwing the driver's own exceptions. */
+    private static <T> T proxy(Class<T> type, JdbcCall call) {
+        return type.cast(
                 Proxy.newProxyInstance(
                         Connection.class.getClassLoader(),
-                        new Class<?>[] {Connection.class},
+                        new Class<?>[] {type},
                         (proxy, method, arguments) -> {
-                            Object result;
-
                             try {
-                                result = method.invoke(connection, arguments);
+                                return call.handle(method, arguments);
                             } catch (InvocationTargetException e) {
                                 throw e.getCause();
                             }
-
-                            if (result instanceof Statement statement) {
-                                statement.setMaxRows(MAX_RECORDS);
-                            }
-
-                            return result;
-                        });
+                        }));
     }
 
     static ReportException failure(Exception e) {
@@ -309,6 +366,12 @@ public class ReportFillService {
             log.warn("Report fill refused: {}", ExceptionUtils.getRootCauseMessage(e));
 
             return new ReportException(TOO_LARGE_MESSAGE, e);
+        }
+
+        if (ExceptionUtils.indexOfType(e, TooManyRowsException.class) >= 0) {
+            log.warn("Report fill refused: {}", ExceptionUtils.getRootCauseMessage(e));
+
+            return new ReportException(TOO_MANY_ROWS_MESSAGE, e);
         }
 
         boolean timedOut =
@@ -468,6 +531,12 @@ public class ReportFillService {
             if ((long) count + length > limit) {
                 throw new PdfTooLargeException(limit);
             }
+        }
+    }
+
+    private static final class TooManyRowsException extends SQLException {
+        TooManyRowsException() {
+            super("A report query returns more than " + MAX_RECORDS + " rows");
         }
     }
 
