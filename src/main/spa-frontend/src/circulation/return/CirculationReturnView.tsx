@@ -95,7 +95,6 @@ const CirculationReturnView: FC<Props> = ({
                   autoFocus
                   fullWidth
                   compressed={false}
-                  disabled={isBusy}
                   inputRef={(node) => {
                     searchInputRef.current = node
                   }}

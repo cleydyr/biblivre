@@ -58,7 +58,12 @@ const useCirculationReturn = () => {
   const { formatMessage } = useIntl()
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  const [query, setQuery] = useState('')
+  const [query, setQueryState] = useState('')
+  // Codes submitted while an operation is running wait here for their turn.
+  const [pendingQueries, setPendingQueries] = useState<string[]>([])
+  const [runningQuery, setRunningQuery] = useState<string | null>(null)
+  // The submitted query still shown in the field, or null once staff edit it.
+  const submittedQueryRef = useRef<string | null>(null)
   const [results, setResults] = useState<HoldingLendingBag[] | null>(null)
   const [slip, setSlip] = useState<ReturnSlipItem[]>([])
 
@@ -68,8 +73,22 @@ const useCirculationReturn = () => {
 
   const focusSearch = useCallback(() => {
     searchInputRef.current?.focus()
-    searchInputRef.current?.select()
+    // Selecting a code still being typed would make its next character erase it.
+    if (submittedQueryRef.current !== null) {
+      searchInputRef.current?.select()
+    }
   }, [])
+
+  const setQuery = (value: string) => {
+    submittedQueryRef.current = null
+    setQueryState(value)
+  }
+
+  const clearSubmittedQuery = (submitted: string) => {
+    if (submittedQueryRef.current === submitted) {
+      setQuery('')
+    }
+  }
 
   useEffect(() => {
     focusSearch()
@@ -87,12 +106,22 @@ const useCirculationReturn = () => {
     },
   })
 
-  const onSearch = async (searchQuery = query) => {
+  const onSearch = (searchQuery = query) => {
     const trimmed = searchQuery.trim()
     if (!trimmed) {
       return
     }
 
+    submittedQueryRef.current = trimmed
+    // The next scan replaces the submitted code instead of appending to it.
+    searchInputRef.current?.select()
+
+    if (trimmed !== runningQuery && !pendingQueries.includes(trimmed)) {
+      setPendingQueries((prev) => [...prev, trimmed])
+    }
+  }
+
+  const searchAndReturn = async (trimmed: string) => {
     const response = await searchMutation.mutateAsync({ query: trimmed })
     if (!response.success) {
       setResults([])
@@ -104,6 +133,7 @@ const useCirculationReturn = () => {
           defaultMessage: 'Nenhum exemplar encontrado',
           id: 'circulation.return.search.empty',
         }),
+        trimmed,
       )
       focusSearch()
       return
@@ -114,13 +144,42 @@ const useCirculationReturn = () => {
 
     const uniqueBag = findUniqueHoldingIdentifierMatch(trimmed, data)
     if (uniqueBag?.lending && uniqueBag.lending.returnDate === undefined) {
-      await onReturn(uniqueBag.lending.id)
+      await returnLending(uniqueBag.lending.id, trimmed)
     } else {
       focusSearch()
     }
   }
 
-  const onReturn = async (lendingId: number) => {
+  const runQuery = async (submitted: string) => {
+    try {
+      await searchAndReturn(submitted)
+    } catch {
+      // The request itself failed (e.g. no network). Say which code it was,
+      // since the next one in line starts right away.
+      showServerMessage(
+        false,
+        undefined,
+        undefined,
+        formatMessage({
+          defaultMessage: 'Falha na devolução',
+          id: 'circulation.return.error.return_failed',
+        }),
+        submitted,
+      )
+      focusSearch()
+    } finally {
+      setRunningQuery(null)
+    }
+  }
+
+  const onReturn = (lendingId: number) => {
+    const shownQuery = query.trim()
+    submittedQueryRef.current = shownQuery
+
+    return returnLending(lendingId, shownQuery)
+  }
+
+  const returnLending = async (lendingId: number, submitted: string) => {
     const response = await returnMutation.mutateAsync(lendingId)
     if (!response.success) {
       showServerMessage(
@@ -131,6 +190,7 @@ const useCirculationReturn = () => {
           defaultMessage: 'Falha na devolução',
           id: 'circulation.return.error.return_failed',
         }),
+        submitted,
       )
       focusSearch()
       return
@@ -160,7 +220,7 @@ const useCirculationReturn = () => {
       ...prev.filter((item) => item.lendingId !== lendingId),
     ])
 
-    setQuery('')
+    clearSubmittedQuery(submitted)
     setResults(null)
     focusSearch()
   }
@@ -199,10 +259,22 @@ const useCirculationReturn = () => {
   }
 
   const isBusy =
+    runningQuery !== null ||
     isLastReturnBusy ||
     searchMutation.isPending ||
     returnMutation.isPending ||
     printReceiptMutation.isPending
+
+  useEffect(() => {
+    if (isBusy || pendingQueries.length === 0) {
+      return
+    }
+
+    const [next, ...rest] = pendingQueries
+    setPendingQueries(rest)
+    setRunningQuery(next)
+    void runQuery(next)
+  })
 
   return {
     query,
