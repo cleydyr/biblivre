@@ -701,14 +701,16 @@ class BackupBOTest {
         assertFalse(file.exists());
     }
 
-    @Test
-    void getDownloadFile_whenTheRowPointsToSomethingElse_fails() throws Exception {
-        BackupDTO row = historyRow(1, "gba");
+    @ParameterizedTest
+    @CsvSource({"true, gba", "true, global", "false, single"})
+    void getDownloadFile_whenTheRowPointsToSomethingElse_fails(
+            boolean multipleSchemas, String schema) throws Exception {
+        BackupDTO row = historyRow(1, schema);
         row.setBackup(Files.writeString(tempDir.resolve("other.txt"), "not a backup").toFile());
-        BackupBO backupBO = backupBOWithHistory(true, row);
+        BackupBO backupBO = backupBOWithHistory(multipleSchemas, row);
 
         SchemaThreadLocal.withSchema(
-                "gba",
+                schema,
                 () -> {
                     assertThrows(IOException.class, () -> backupBO.getDownloadFile(row));
                 });

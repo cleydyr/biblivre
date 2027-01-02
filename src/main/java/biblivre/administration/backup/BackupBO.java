@@ -460,18 +460,24 @@ public class BackupBO extends AbstractBO {
      * schema, so for a library that shares the server with others it is left out of those: the file
      * sent is then a temporary copy, deleted once closed.
      *
-     * <p>For such a library the file's own metadata decides, not the row in the backups table: a
-     * restore replaces that table, so its paths may lead anywhere. A file of another library is
-     * treated as missing.
+     * <p>The file's own metadata decides, not the row in the backups table: a restore replaces that
+     * table, so its paths may lead anywhere. A file of another library is treated as missing.
+     *
+     * @throws IOException if the row points to a file that isn't a backup
      */
     public DiskFile getDownloadFile(BackupDTO dto) throws IOException {
         File backup = dto.getBackup();
 
-        if (backup == null || !backup.exists() || !isRestrictedToOwnBackups()) {
+        if (backup == null || !backup.exists()) {
             return new DiskFile(backup, BACKUP_CONTENT_TYPE);
         }
 
+        // Fails for any file that isn't a backup.
         Set<String> schemas = readSchemas(backup);
+
+        if (!isRestrictedToOwnBackups()) {
+            return new DiskFile(backup, BACKUP_CONTENT_TYPE);
+        }
 
         if (!isAccessible(schemas)) {
             log.warn("backup {} points to a file of another library: {}", dto.getId(), backup);

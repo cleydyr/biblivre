@@ -6,6 +6,8 @@ A backup belongs to a library when that library is the only one in its `backup.m
 
 A library's backup no longer includes the `global` schema when multiple libraries are enabled: it holds the global administration's data, including its logins. Backups taken before this are downloaded by a library without it. Backups taken by the global administration or by a single-library installation still include it.
 
+A backup's content is not trusted either, whoever restores it. Only the statements `pg_dump` writes for a Biblivre schema run, and only on the schema being restored; anything else stops the restore and the previous data stays. Media locations in the backup are discarded, and only media that comes in the backup gets a new one.
+
 ## Considered Options
 
 - **Match `backup.meta` only**: a library could not restore its backup from another installation, where it had another name
@@ -21,3 +23,5 @@ A library's backup no longer includes the `global` schema when multiple librarie
 - A library can't upload a backup of several libraries, since nothing says which one should replace its data; the global administration can restore it
 - A library backup restored into a single-library installation keeps that installation's own global settings
 - Files uploaded before this decision have no owner in their name and follow `backup.meta`
+- An update that adds a new kind of database object must be added to `BackupStatementChecker`, or new backups can't be restored; `RestoreFromPgDumpTest` fails until then
+- Backups of a schema with objects added by hand, such as views, are refused

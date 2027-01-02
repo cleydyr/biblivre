@@ -21,9 +21,13 @@
 
 package biblivre.administration.backup;
 
+import biblivre.administration.backup.BackupStatementChecker.Action;
 import biblivre.administration.backup.exception.RestoreException;
+import biblivre.administration.backup.exception.RestoreStatementRefusedException;
 import biblivre.administration.setup.State;
+import biblivre.core.function.UnsafeRunnable;
 import biblivre.core.utils.CharPool;
+import biblivre.core.utils.Constants;
 import biblivre.database.util.PostgreSQLStatementIterable;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaSchema;
@@ -33,6 +37,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.*;
@@ -54,7 +59,57 @@ public class RestoreService {
 
     private DigitalMediaDAO digitalMediaDAO;
 
-    public void processRestore(File restore) throws RestoreException {
+    /**
+     * Runs a script that ships with the application, with no limits on its content. Files from a
+     * backup go through {@link #processRestore(File, String)}.
+     */
+    public void processTrustedScript(File script) throws RestoreException {
+        runScript(
+                script,
+                statement -> {
+                    if (isFunctionOrTriggerRelated(statement)
+                            || isOwnershipOrPrivilegeRelated(statement)) {
+                        return Action.SKIP;
+                    }
+
+                    return statement.startsWith("COPY ") ? Action.COPY : Action.EXECUTE;
+                });
+    }
+
+    /**
+     * Restores a file of a backup.
+     *
+     * @param schema the schema the file holds, under its name in the backup; the file can't touch
+     *     any other
+     * @throws RestoreStatementRefusedException if the file holds something else than a backup of
+     *     that schema; the statements before it have already run
+     */
+    public void processRestore(File restore, String schema) throws RestoreException {
+        processRestore(restore, new BackupStatementChecker(schema));
+    }
+
+    private void processRestore(File restore, BackupStatementChecker checker)
+            throws RestoreException {
+        runScript(
+                restore,
+                statement -> {
+                    Action action = checker.check(statement);
+
+                    if (action == Action.LARGE_OBJECT) {
+                        throw new RestoreStatementRefusedException(
+                                "Large objects are only allowed in the media file of a backup");
+                    }
+
+                    return action;
+                });
+    }
+
+    @FunctionalInterface
+    private interface StatementPolicy {
+        Action actionFor(String statement) throws RestoreException;
+    }
+
+    private void runScript(File restore, StatementPolicy policy) throws RestoreException {
 
         if (restore == null) {
             log.info("===== Skipping File 'null' =====");
@@ -87,19 +142,15 @@ public class RestoreService {
             for (String statement : postgreSQLStatementIterable) {
                 String executableStatement = stripPsqlMetaCommands(statement);
 
-                if (executableStatement.isBlank()
-                        || isFunctionOrTriggerRelated(executableStatement)
-                        || isOwnershipOrPrivilegeRelated(executableStatement)) {
+                if (executableStatement.isBlank()) {
                     continue;
                 }
 
-                if (executableStatement.startsWith("COPY ")) {
-                    executePostgresCopyCommand(executableStatement, sourceIterator);
-
-                    continue;
+                switch (policy.actionFor(executableStatement)) {
+                    case SKIP -> {}
+                    case COPY -> executePostgresCopyCommand(executableStatement, sourceIterator);
+                    default -> writeLine(executableStatement);
                 }
-
-                writeLine(executableStatement);
             }
         } catch (IOException e) {
             throw new RestoreException(e);
@@ -147,6 +198,8 @@ public class RestoreService {
             CopyManager copyManager = pgConnection.getCopyAPI();
 
             copyManager.copyIn(copyCommand, new PostgresCopyDataReader(sourceIterator));
+
+            connection.commit();
         } catch (SQLException | IOException e) {
             throw new RestoreException(e);
         }
@@ -155,24 +208,81 @@ public class RestoreService {
     private void setPGSearchPath(String schema) throws RestoreException {
         writeLine(
                 """
-                        SET search_path = "%s", pg_catalog
+                        SET search_path = %s, pg_catalog
                         """
-                        .formatted(schema));
+                        .formatted(quoteName(schema)));
     }
 
-    private void writeLine(String newLine) throws RestoreException {
+    /**
+     * Runs the changes {@code work} makes through this service in one transaction: either all of
+     * them take effect or none.
+     */
+    public void inTransaction(UnsafeRunnable work) throws RestoreException {
         try (Connection connection = datasource.getConnection()) {
             connection.setAutoCommit(false);
 
-            Statement statement = connection.createStatement();
+            transaction.set(connection);
 
-            statement.execute(newLine);
+            boolean completed = false;
 
-            connection.commit();
+            try {
+                work.run();
+
+                completed = true;
+            } finally {
+                transaction.remove();
+
+                if (completed) {
+                    connection.commit();
+                } else {
+                    connection.rollback();
+                }
+            }
+        } catch (RestoreException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RestoreException(e);
+        }
+    }
+
+    private void writeLine(String newLine) throws RestoreException {
+        execute(
+                connection -> {
+                    try (Statement statement = connection.createStatement()) {
+                        statement.execute(newLine);
+                    }
+                });
+    }
+
+    /** Uses the transaction of this thread, if there is one, or else commits right away. */
+    private void execute(SqlWork work) throws RestoreException {
+        Connection shared = transaction.get();
+
+        try {
+            if (shared != null) {
+                work.run(shared);
+
+                return;
+            }
+
+            try (Connection connection = datasource.getConnection()) {
+                connection.setAutoCommit(false);
+
+                work.run(connection);
+
+                connection.commit();
+            }
         } catch (SQLException e) {
             throw new RestoreException(e);
         }
     }
+
+    @FunctionalInterface
+    private interface SqlWork {
+        void run(Connection connection) throws SQLException;
+    }
+
+    private final ThreadLocal<Connection> transaction = new ThreadLocal<>();
 
     private record ObservableIterator<T>(Iterator<T> iterator, Consumer<T> inspector)
             implements Iterator<T> {
@@ -214,47 +324,56 @@ public class RestoreService {
     }
 
     public void deleteSchemaFromSchemasTable(String originalSchemaName) throws RestoreException {
-        writeLine(
-                """
-                        DELETE FROM "global".schemas WHERE "schema" = '%s'
-                        """
-                        .formatted(originalSchemaName));
+        executeUpdate("DELETE FROM \"global\".schemas WHERE \"schema\" = ?", originalSchemaName);
     }
 
-    public void addSchemaToSchemaTable(String targetSchemaName, String escapedSchemaTitle)
+    public void addSchemaToSchemaTable(String targetSchemaName, String schemaTitle)
             throws RestoreException {
-        writeLine(buildInsertSchemaQuery(targetSchemaName, escapedSchemaTitle));
+        executeUpdate(
+                "INSERT INTO \"global\".schemas (schema, name) VALUES (?, ?)",
+                targetSchemaName,
+                schemaTitle);
     }
 
-    private static String buildInsertSchemaQuery(String finalSchemaName, String schemaTitle) {
-        return """
-                INSERT INTO "global".schemas (schema, name) VALUES ('%s', E'%s');
-                """
-                .formatted(finalSchemaName, schemaTitle);
+    private void executeUpdate(String sql, String... parameters) throws RestoreException {
+        execute(
+                connection -> {
+                    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                        for (int i = 0; i < parameters.length; i++) {
+                            statement.setString(i + 1, parameters[i]);
+                        }
+
+                        statement.executeUpdate();
+                    }
+                });
+    }
+
+    private static String quoteName(String name) {
+        return '"' + name.replace("\"", "\"\"") + '"';
     }
 
     public void dropSchema(String schemaToBeDeleted) throws RestoreException {
         writeLine(
                 """
-                        DROP SCHEMA "%s" CASCADE
+                        DROP SCHEMA %s CASCADE
                         """
-                        .formatted(schemaToBeDeleted));
+                        .formatted(quoteName(schemaToBeDeleted)));
     }
 
     public void dropSchemaIfExists(String schemaToBeDeleted) throws RestoreException {
         writeLine(
                 """
-                        DROP SCHEMA IF EXISTS "%s" CASCADE
+                        DROP SCHEMA IF EXISTS %s CASCADE
                         """
-                        .formatted(schemaToBeDeleted));
+                        .formatted(quoteName(schemaToBeDeleted)));
     }
 
     public void deleteAllDigitalMedia(String schemaToBeDeleted) throws RestoreException {
         writeLine(
                 """
-                        DELETE FROM "%s".digital_media
+                        DELETE FROM %s.digital_media
                         """
-                        .formatted(schemaToBeDeleted));
+                        .formatted(quoteName(schemaToBeDeleted)));
     }
 
     private static String buildUpdateDigitalMediaQuery(String mediaId, StorageLocation location) {
@@ -272,6 +391,23 @@ public class RestoreService {
         }
     }
 
+    /**
+     * Restored rows still say where the media was when the backup was taken. That place may belong
+     * to another library now, or have been put there on purpose, so only the media that came in the
+     * backup gets a location again.
+     */
+    private void forgetMediaLocations(String schema) throws RestoreException {
+        setPGSearchPath(schema);
+
+        ensureStorageKeyColumn();
+
+        writeLine("UPDATE digital_media SET blob = NULL, storage_key = NULL;");
+
+        writeLine(DigitalMediaSchema.PENDING_UPLOAD_TABLE);
+
+        writeLine("DELETE FROM digital_media_pending_upload;");
+    }
+
     private void processMediaRestoreFolder(File path, String schema, String targetSchema)
             throws RestoreException {
         if (path == null) {
@@ -283,10 +419,6 @@ public class RestoreService {
             log.info("===== Skipping File '{}' =====", path.getName());
             return;
         }
-
-        setPGSearchPath(schema);
-
-        ensureStorageKeyColumn();
 
         for (File file : Objects.requireNonNull(path.listFiles())) {
             Matcher fileMatcher = DIGITAL_MEDIA_FILE_PATTERN.matcher(file.getName());
@@ -318,20 +450,34 @@ public class RestoreService {
             File path, String extension, String schema, String targetSchema)
             throws RestoreException {
 
-        State.writeLog("Processing schema for '" + schema + "'");
-
-        processRestore(new File(path, schema + ".schema." + extension));
-
-        State.writeLog("Processing data for '" + schema + "'");
-
-        processRestore(new File(path, schema + ".data." + extension));
+        BackupStatementChecker checker = processSchemaAndData(path, extension, schema);
 
         State.writeLog("Processing media for '" + schema + "'");
 
-        processMediaRestore(new File(path, schema + ".media." + extension), schema);
+        processMediaRestore(new File(path, schema + ".media." + extension), schema, checker);
 
         processMediaRestoreFolder(
                 new File(path, schema), schema, StringUtils.defaultIfBlank(targetSchema, schema));
+    }
+
+    /** Restores the global schema, which has no media. */
+    public void processGlobalRestore(File path, String extension) throws RestoreException {
+        processSchemaAndData(path, extension, Constants.GLOBAL_SCHEMA);
+    }
+
+    private BackupStatementChecker processSchemaAndData(File path, String extension, String schema)
+            throws RestoreException {
+        BackupStatementChecker checker = new BackupStatementChecker(schema);
+
+        State.writeLog("Processing schema for '" + schema + "'");
+
+        processRestore(new File(path, schema + ".schema." + extension), checker);
+
+        State.writeLog("Processing data for '" + schema + "'");
+
+        processRestore(new File(path, schema + ".data." + extension), checker);
+
+        return checker;
     }
 
     public void processSchemaRenames(Map<String, String> preRenameSchemas) throws RestoreException {
@@ -351,9 +497,9 @@ public class RestoreService {
             throws RestoreException {
         writeLine(
                 """
-                        ALTER SCHEMA "%s" RENAME TO "%s"
+                        ALTER SCHEMA %s RENAME TO %s
                         """
-                        .formatted(originalSchemaName, finalSchemaName));
+                        .formatted(quoteName(originalSchemaName), quoteName(finalSchemaName)));
     }
 
     private void processsOpenOid(String line, Map<Long, Long> oidMap) throws RestoreException {
@@ -370,7 +516,8 @@ public class RestoreService {
         writeLine(newLine);
     }
 
-    private void processMediaRestore(File restore, String schema) throws RestoreException {
+    private void processMediaRestore(File restore, String schema, BackupStatementChecker checker)
+            throws RestoreException {
 
         if (restore == null) {
             log.info("===== Skipping File 'null' =====");
@@ -379,6 +526,10 @@ public class RestoreService {
 
         if (!restore.exists()) {
             log.info("===== Skipping File '{}' =====", restore.getName());
+
+            // The other files of the backup may have brought media rows too.
+            forgetMediaLocations(schema);
+
             return;
         }
 
@@ -406,20 +557,15 @@ public class RestoreService {
                     continue;
                 }
 
-                if (executableStatement.startsWith("COPY ")) {
-                    executePostgresCopyCommand(executableStatement, sourceIterator);
-
-                    continue;
+                switch (checker.check(executableStatement)) {
+                    case SKIP -> {}
+                    case COPY -> executePostgresCopyCommand(executableStatement, sourceIterator);
+                    case LARGE_OBJECT -> processLOLine(executableStatement, oidMap);
+                    case EXECUTE -> writeLine(executableStatement);
                 }
-
-                processLOLine(executableStatement, oidMap, sourceIterator);
             }
 
-            setPGSearchPath(schema);
-
-            if (!oidMap.isEmpty()) {
-                ensureStorageKeyColumn();
-            }
+            forgetMediaLocations(schema);
 
             for (Map.Entry<Long, Long> entry : oidMap.entrySet()) {
                 String query =
@@ -434,23 +580,13 @@ public class RestoreService {
         }
     }
 
-    private void processLOLine(
-            String line, Map<Long, Long> oidMap, Iterator<Character> sourceIterator)
-            throws RestoreException {
+    private void processLOLine(String line, Map<Long, Long> oidMap) throws RestoreException {
 
         if (line.startsWith("SELECT pg_catalog.lo_create")) {
             processNewOid(line, oidMap);
         } else if (line.startsWith("SELECT pg_catalog.lo_open")) {
             processsOpenOid(line, oidMap);
-        } else if (!ignoreLine(line)) {
-            if (line.startsWith("COPY")) {
-                executePostgresCopyCommand(line, sourceIterator);
-
-                log.info(line);
-
-                return;
-            }
-
+        } else {
             writeLine(line);
         }
     }
@@ -467,13 +603,6 @@ public class RestoreService {
 
             oidMap.put(currentOid, newOid);
         }
-    }
-
-    private static boolean ignoreLine(String line) {
-        return line.startsWith("ALTER LARGE OBJECT")
-                || isOwnershipOrPrivilegeRelated(line)
-                || line.startsWith("BEGIN;")
-                || line.startsWith("COMMIT;");
     }
 
     private static final String[] FILTERED_OUT_STATEMENT_PREFIXES =

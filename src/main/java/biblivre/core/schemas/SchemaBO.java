@@ -116,8 +116,15 @@ public class SchemaBO {
         return false;
     }
 
+    /** PostgreSQL cuts longer names, and the shorter name may be another library's. */
+    private static final int MAX_NAME_LENGTH = 63;
+
     public static boolean isInvalidName(String name) {
         if (StringUtils.isBlank(name)) {
+            return true;
+        }
+
+        if (name.length() > MAX_NAME_LENGTH) {
             return true;
         }
 

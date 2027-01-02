@@ -23,10 +23,12 @@ import static biblivre.core.SchemaThreadLocal.withGlobalSchema;
 import static biblivre.core.SchemaThreadLocal.withSchema;
 
 import biblivre.administration.backup.exception.RestoreException;
+import biblivre.administration.backup.exception.RestoreStatementRefusedException;
 import biblivre.administration.setup.State;
 import biblivre.core.SchemaThreadLocal;
 import biblivre.core.Updates;
 import biblivre.core.exceptions.ValidationException;
+import biblivre.core.schemas.SchemaBO;
 import biblivre.core.schemas.SchemaDAO;
 import biblivre.core.schemas.SchemaDTO;
 import biblivre.core.utils.Constants;
@@ -48,6 +50,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -116,6 +119,8 @@ public class RestoreBO {
                     "administration.maintenance.backup.error." + "corrupted_backup_file");
         }
 
+        validateSchemaNames(restoreOperation);
+
         File tempExplodedBackup = null;
 
         try {
@@ -142,6 +147,12 @@ public class RestoreBO {
             tryUpdates();
 
             return restoreBackup;
+        } catch (RestoreStatementRefusedException e) {
+            log.warn("Refused to restore {}", restoreOperation.getBackup(), e);
+            State.writeLog(e.getMessage());
+
+            throw new ValidationException(
+                    "administration.maintenance.backup.error.corrupted_backup_file", e);
         } catch (IOException e) {
             throw new RestoreException(e);
         } finally {
@@ -292,7 +303,9 @@ public class RestoreBO {
 
         State.writeLog("Starting psql");
 
-        boolean dataRestoreCompleted = false;
+        AtomicBoolean committing = new AtomicBoolean();
+
+        boolean replaced = false;
 
         Map<String, String> completedPreRenames = new LinkedHashMap<>();
 
@@ -324,19 +337,28 @@ public class RestoreBO {
                                         restoreSchemas.get(schema)));
             }
 
-            dataRestoreCompleted = true;
+            restoreService.inTransaction(
+                    () -> {
+                        restoreService.processSchemaRenames(context.getPostRenameSchemas());
 
-            restoreService.processSchemaRenames(context.getPostRenameSchemas());
+                        restoreService.processSchemaRenames(context.getRestoreRenamedSchemas());
 
-            restoreService.processSchemaRenames(context.getRestoreRenamedSchemas());
+                        unregister(context.getDeleteSchemas().keySet());
 
+                        postProcessRenames(dto, restoreSchemas, context);
+
+                        restoreService.removeNonExistingPGSchemaFromSchemasTable();
+
+                        committing.set(true);
+                    });
+
+            replaced = true;
+
+            // Only now, as the previous data is what a failure goes back to. Not in the
+            // transaction: dropping many libraries at once can exceed the locks it may hold.
             postProcessDeletes(context.getDeleteSchemas());
-
-            postProcessRenames(dto, restoreSchemas, context);
-
-            restoreService.removeNonExistingPGSchemaFromSchemasTable();
-        } catch (Exception exception) {
-            if (!dataRestoreCompleted) {
+        } catch (Throwable exception) { // NOPMD - also after an Error the libraries must go back
+            if (!replaced && !(committing.get() && mayHaveBeenReplaced(context))) {
                 revertTemporarySchemaNames(context, completedPreRenames, restoreSchemas, exception);
             }
 
@@ -348,11 +370,29 @@ public class RestoreBO {
         return true;
     }
 
+    /**
+     * The transaction can take effect and still fail, when the connection drops while the commit is
+     * being confirmed. Going back would then drop the restored libraries.
+     */
+    private boolean mayHaveBeenReplaced(RestoreContextHelper context) {
+        try {
+            Map<String, String> finalNames = context.getPostRenameSchemas();
+
+            // Without renames the previous libraries are still there either way.
+            return !finalNames.isEmpty()
+                    && backupBO.listDatabaseSchemas().containsAll(finalNames.values());
+        } catch (RuntimeException e) {
+            log.error("Failed to check whether the restored libraries are in use", e);
+
+            return true;
+        }
+    }
+
     private void revertTemporarySchemaNames(
             RestoreContextHelper context,
             Map<String, String> completedPreRenames,
             Map<String, String> restoreSchemas,
-            Exception restoreFailure) {
+            Throwable restoreFailure) {
         try {
             State.writeLog("Restore failed; reverting temporary schema names");
 
@@ -399,7 +439,7 @@ public class RestoreBO {
     private void addUnconfirmedRenames(
             RestoreContextHelper context,
             Map<String, String> completedPreRenames,
-            Exception restoreFailure) {
+            Throwable restoreFailure) {
         if (completedPreRenames.size() == context.getPreRenameSchemas().size()) {
             return;
         }
@@ -421,7 +461,7 @@ public class RestoreBO {
         }
     }
 
-    private static RestoreException toRestoreException(Exception exception) {
+    private static RestoreException toRestoreException(Throwable exception) {
         if (exception instanceof RestoreException restoreException) {
             return restoreException;
         }
@@ -434,17 +474,7 @@ public class RestoreBO {
     }
 
     private void processGlobalSchema(File directory, String extension) throws RestoreException {
-        State.writeLog("Processing schema for 'global'");
-
-        File ddlFile = new File(directory, "global.schema." + extension);
-
-        withGlobalSchema(() -> restoreService.processRestore(ddlFile));
-
-        State.writeLog("Processing data for 'global'");
-
-        File dmlFile = new File(directory, "global.data." + extension);
-
-        withGlobalSchema(() -> restoreService.processRestore(dmlFile));
+        withGlobalSchema(() -> restoreService.processGlobalRestore(directory, extension));
     }
 
     private void postProcessRenames(
@@ -462,7 +492,7 @@ public class RestoreBO {
 
             String sourceSchemaName = entry.getKey();
 
-            String escapedSchemaTitle = getEscapedSchemaTitle(restoreOperation, sourceSchemaName);
+            String schemaTitle = restoreOperation.getSchemas().get(sourceSchemaName).getLeft();
 
             // A library of this server may have the name the backup was taken under. It was only
             // moved aside during the restore, so it stays registered.
@@ -474,16 +504,8 @@ public class RestoreBO {
                 restoreService.deleteSchemaFromSchemasTable(sourceSchemaName);
             }
 
-            restoreService.addSchemaToSchemaTable(targetSchemaName, escapedSchemaTitle);
+            restoreService.addSchemaToSchemaTable(targetSchemaName, schemaTitle);
         }
-    }
-
-    private static String getEscapedSchemaTitle(
-            RestoreOperation restoreOperation, String sourceSchemaName) {
-        String schemaTitle = restoreOperation.getSchemas().get(sourceSchemaName).getLeft();
-
-        // Escape single quotes and backslashes
-        return schemaTitle.replaceAll("'", "''").replaceAll("\\\\", "\\\\");
     }
 
     private void postProcessDeletes(Map<String, String> deleteSchemas) throws RestoreException {
@@ -501,11 +523,45 @@ public class RestoreBO {
             }
 
             restoreService.dropSchema(schemaToBeDeleted);
+        }
+    }
 
-            if (!globalSchema.equals(originalSchemaName)) {
-                restoreService.deleteSchemaFromSchemasTable(originalSchemaName);
+    private void unregister(Set<String> schemas) throws RestoreException {
+        for (String schema : schemas) {
+            if (!Constants.GLOBAL_SCHEMA.equals(schema)) {
+                restoreService.deleteSchemaFromSchemasTable(schema);
             }
         }
+    }
+
+    /**
+     * These names come from the backup's metadata and from the request, and end up in file paths
+     * and SQL. The global schema is only ever restored as itself: a library must not become the
+     * global administration, nor the other way round.
+     */
+    private static void validateSchemaNames(RestoreOperation restoreOperation) {
+        Map<String, String> restoreSchemas = restoreOperation.getRestoreSchemas();
+
+        if (restoreSchemas == null) {
+            return;
+        }
+
+        restoreSchemas.forEach(
+                (source, target) -> {
+                    boolean isGlobal = Constants.GLOBAL_SCHEMA.equals(source);
+
+                    if (!restoreOperation.getSchemas().containsKey(source)
+                            || isGlobal != Constants.GLOBAL_SCHEMA.equals(target)
+                            || isInvalidSchemaName(source)
+                            || isInvalidSchemaName(target)) {
+                        throw new ValidationException(
+                                "administration.maintenance.backup.error.invalid_schema");
+                    }
+                });
+    }
+
+    private static boolean isInvalidSchemaName(String schema) {
+        return SchemaBO.isInvalidName(schema) || "information_schema".equals(schema);
     }
 
     private static void validateRestoreSchemas(Map<String, String> restoreSchemas) {
@@ -538,6 +594,10 @@ public class RestoreBO {
                 RestoreOperation dto = new RestoreOperation(json);
 
                 dto.setBackup(backup);
+
+                if (dto.getSchemas().keySet().stream().anyMatch(RestoreBO::isInvalidSchemaName)) {
+                    dto.setValid(false);
+                }
 
                 return dto;
             }
