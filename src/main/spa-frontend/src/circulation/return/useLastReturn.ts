@@ -156,8 +156,10 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
       return
     }
     const fineId = adjustFineId
-    const value = Number(adjustValue.replace(',', '.'))
-    if (Number.isNaN(value) || value < 0) {
+    const typedValue = adjustValue.trim()
+    const value = Number(typedValue.replace(',', '.'))
+    // Number('') is 0, so a blank field would silently zero the fine.
+    if (typedValue === '' || Number.isNaN(value) || value < 0) {
       showToast({
         id: `circulation-return-invalid-fine-${Date.now()}`,
         title: formatMessage({
