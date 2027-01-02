@@ -158,7 +158,7 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
     const fineId = adjustFineId
     const typedValue = adjustValue.trim()
     const value = Number(typedValue.replace(',', '.'))
-    // Number('') is 0, so a blank field would silently waive the fine.
+    // Number('') is 0, so a blank field would silently zero the fine.
     if (typedValue === '' || Number.isNaN(value) || value < 0) {
       showToast({
         id: `circulation-return-invalid-fine-${Date.now()}`,
