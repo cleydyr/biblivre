@@ -489,7 +489,7 @@
   "circulation.return.success.undone": "Return undone",
   "circulation.return.undo": "Undo",
   "circulation.return.user": "User",
-  "circulation.return.warning.not_identified": "No holding returned: choose one from the list",
+  "circulation.return.warning.not_identified": "No holding returned: search again",
   "circulation.scan.button": "Scan barcode",
   "circulation.scan.error.camera": "The camera could not be accessed. Check the browser permissions.",
   "circulation.scan.modal.close": "Close",

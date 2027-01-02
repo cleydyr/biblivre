@@ -489,7 +489,7 @@
   "circulation.return.success.undone": "Devolución deshecha",
   "circulation.return.undo": "Deshacer",
   "circulation.return.user": "Usuario",
-  "circulation.return.warning.not_identified": "Ningún ejemplar devuelto: elija uno de la lista",
+  "circulation.return.warning.not_identified": "Ningún ejemplar devuelto: busque de nuevo",
   "circulation.scan.button": "Escanear código de barras",
   "circulation.scan.error.camera": "No fue posible acceder a la cámara. Verifique los permisos del navegador.",
   "circulation.scan.modal.close": "Cerrar",

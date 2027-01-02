@@ -203,6 +203,7 @@ describe('CirculationReturnPage', () => {
       expect(api.returnLendingImmediate.mock.calls).toEqual([[110]]),
     )
   })
+
   it('reports a holding that is not on loan when another code is waiting', async () => {
     const search = deferred<LendingHoldingSearchResponse>()
     api.searchHoldingsForReturn.mockReturnValueOnce(search.promise)
@@ -288,5 +289,46 @@ describe('CirculationReturnPage', () => {
     await user.click(button)
 
     expect(field).toHaveFocus()
+  })
+  it('reports the previous outcome when the next code was half typed', async () => {
+    const search = deferred<LendingHoldingSearchResponse>()
+    api.searchHoldingsForReturn.mockReturnValueOnce(search.promise)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.keyboard('T-10{Enter}T-1')
+    await act(async () =>
+      search.resolve(found({ ...openBag(10), lending: undefined })),
+    )
+    await screen.findByText('Exemplar não está emprestado')
+    await user.keyboard('1{Enter}')
+    await screen.findByText('Devolução realizada')
+
+    expect(screen.getByText('Exemplar não está emprestado')).toBeInTheDocument()
+    expect(screen.getByText('T-10')).toBeInTheDocument()
+  })
+
+  it('reports a fine only once when the next request fails', async () => {
+    const first = deferred<LendingReturnImmediateResponse>()
+    api.returnLendingImmediate.mockReturnValueOnce(first.promise)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.keyboard('T-10{Enter}')
+    await waitFor(() => expect(api.returnLendingImmediate).toHaveBeenCalled())
+    api.searchHoldingsForReturn.mockRejectedValueOnce(new Error('offline'))
+    await user.keyboard('T-11{Enter}T-12{Enter}')
+    await act(async () =>
+      first.resolve({
+        success: true,
+        undo_window_seconds: 30,
+        data: { ...withIds(closedBag(), 10), lendingFine: unpaidFine() },
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getAllByText('Devolução realizada')).toHaveLength(2),
+    )
+
+    expect(screen.getAllByText('Multa gerada automaticamente')).toHaveLength(1)
   })
 })

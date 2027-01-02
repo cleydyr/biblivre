@@ -60,7 +60,7 @@ const isHoldingId = (value: string) => /^\d+$/.test(value)
 
 type PendingQuery = {
   query: string
-  /** Submitted while another operation was running. */
+  /** Typed or submitted while another operation was running. */
   waited: boolean
 }
 
@@ -78,6 +78,8 @@ const useCirculationReturn = () => {
   const [runningQuery, setRunningQuery] = useState<string | null>(null)
   // The submitted query still shown in the field, or null once staff edit it.
   const submittedQueryRef = useRef<string | null>(null)
+  const typedWhileBusyRef = useRef(false)
+  const announcedOutcomeRef = useRef<unknown>(null)
   const [results, setResults] = useState<HoldingLendingBag[] | null>(null)
   const [resultsQuery, setResultsQuery] = useState('')
   const [slip, setSlip] = useState<ReturnSlipItem[]>([])
@@ -96,12 +98,14 @@ const useCirculationReturn = () => {
 
   const setQuery = (value: string) => {
     submittedQueryRef.current = null
+    typedWhileBusyRef.current ||= isBusy
     setQueryState(value)
   }
 
   const clearSubmittedQuery = (submitted: string) => {
     if (submittedQueryRef.current === submitted) {
-      setQuery('')
+      submittedQueryRef.current = null
+      setQueryState('')
     }
   }
 
@@ -130,6 +134,8 @@ const useCirculationReturn = () => {
     }
 
     submittedQueryRef.current = trimmed
+    const waited = isBusy || typedWhileBusyRef.current
+    typedWhileBusyRef.current = false
     // The next scan replaces the submitted code instead of appending to it.
     searchInputRef.current?.select()
 
@@ -137,7 +143,7 @@ const useCirculationReturn = () => {
       trimmed !== runningQuery &&
       !pendingQueries.some((pending) => pending.query === trimmed)
     ) {
-      setPendingQueries((prev) => [...prev, { query: trimmed, waited: isBusy }])
+      setPendingQueries((prev) => [...prev, { query: trimmed, waited }])
     }
   }
 
@@ -191,6 +197,13 @@ const useCirculationReturn = () => {
     } finally {
       setRunningQuery(null)
     }
+  }
+
+  const onPayFine = (fineId: number, exempt?: boolean) => {
+    // As in onReturn: the clicked button is about to be disabled.
+    focusSearch()
+
+    return lastReturnState.onPayFine(fineId, exempt)
   }
 
   const onReturn = (lendingId: number) => {
@@ -301,6 +314,12 @@ const useCirculationReturn = () => {
    * whatever still needs their attention is repeated in a toast.
    */
   const announceMissedOutcome = () => {
+    const outcome = results ?? lastReturn
+    if (outcome === announcedOutcomeRef.current) {
+      return
+    }
+    announcedOutcomeRef.current = outcome
+
     const warn = (title: string, text: string) =>
       addToast({
         id: `circulation-return-missed-${title}-${Date.now()}`,
@@ -316,7 +335,7 @@ const useCirculationReturn = () => {
       if (results.length > 0 && !match) {
         warn(
           formatMessage({
-            defaultMessage: 'Nenhum exemplar devolvido: escolha um na lista',
+            defaultMessage: 'Nenhum exemplar devolvido: busque novamente',
             id: 'circulation.return.warning.not_identified',
           }),
           resultsQuery,
@@ -382,6 +401,7 @@ const useCirculationReturn = () => {
     slip,
     lastReturn,
     ...lastReturnState,
+    onPayFine,
     searchInputRef,
     isBusy,
     onSearch,
