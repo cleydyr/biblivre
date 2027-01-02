@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, screen } from '@testing-library/react'
 import { IntlProvider } from 'react-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -113,5 +113,51 @@ describe('useLastReturn, when another return appears before the response', () =>
     })
 
     expect(result.current.lastReturn).toEqual(second)
+  })
+})
+
+describe('useLastReturn, when a fine is adjusted', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.adjustLendingFine.mockResolvedValue({ success: true })
+  })
+
+  const adjustFineTo = async (value: string) => {
+    const { result } = renderHook(() => useLastReturn({ onUndone: vi.fn() }), {
+      wrapper,
+    })
+    act(() => {
+      result.current.setLastReturn(first)
+      result.current.setAdjustFineId(9)
+      result.current.setAdjustValue(value)
+    })
+    await act(() => result.current.onAdjustFine())
+
+    return result
+  }
+
+  it.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+  ])('rejects a value that is %s', async (_, value) => {
+    const result = await adjustFineTo(value)
+
+    expect(screen.getByText('Valor inválido')).toBeInTheDocument()
+    expect(api.adjustLendingFine).not.toHaveBeenCalled()
+    expect(result.current.lastReturn).toEqual(first)
+    expect(result.current.adjustFineId).toBe(9)
+  })
+
+  it('accepts a typed zero', async () => {
+    const result = await adjustFineTo('0')
+
+    expect(api.adjustLendingFine).toHaveBeenCalledOnce()
+    expect(api.adjustLendingFine.mock.calls[0][0]).toEqual({
+      fineId: 9,
+      value: 0,
+    })
+    expect(
+      result.current.lastReturn?.holdingLendingBag.lendingFine?.value,
+    ).toBe(0)
   })
 })
