@@ -11,7 +11,9 @@ import { ToastProvider } from '../../toasts/ToastProvider'
 import {
   closedBag,
   holdingFixture,
+  nextReservationFixture,
   openHoldingLendingBag,
+  unpaidFine,
 } from './testFixtures'
 import CirculationReturnPage from '.'
 
@@ -115,6 +117,9 @@ describe('CirculationReturnPage', () => {
       expect(api.returnLendingImmediate).toHaveBeenCalledWith(100),
     )
 
+    // jsdom keeps the focus on a disabled field; browsers drop it.
+    expect(field).toBeEnabled()
+    expect(field).toHaveFocus()
     await user.keyboard('T-11{Enter}')
     expect(field).toHaveValue('T-11')
     expect(api.searchHoldingsForReturn).toHaveBeenCalledTimes(1)
@@ -184,6 +189,7 @@ describe('CirculationReturnPage', () => {
     expect(screen.getByText('Nada encontrado')).toBeInTheDocument()
     expect(screen.getByText('T-10')).toBeInTheDocument()
   })
+
   it('names the code whose request failed and goes on to the next', async () => {
     api.searchHoldingsForReturn.mockRejectedValueOnce(new Error('offline'))
     const user = userEvent.setup()
@@ -196,5 +202,91 @@ describe('CirculationReturnPage', () => {
     await waitFor(() =>
       expect(api.returnLendingImmediate.mock.calls).toEqual([[110]]),
     )
+  })
+  it('reports a holding that is not on loan when another code is waiting', async () => {
+    const search = deferred<LendingHoldingSearchResponse>()
+    api.searchHoldingsForReturn.mockReturnValueOnce(search.promise)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.keyboard('T-10{Enter}T-11{Enter}')
+    await act(async () =>
+      search.resolve(found({ ...openBag(10), lending: undefined })),
+    )
+    await screen.findByText('Devolução realizada')
+
+    expect(screen.getByText('Exemplar não está emprestado')).toBeInTheDocument()
+    expect(screen.getByText('T-10')).toBeInTheDocument()
+  })
+
+  it('reports a search with no unique match when another code is waiting', async () => {
+    const search = deferred<LendingHoldingSearchResponse>()
+    api.searchHoldingsForReturn.mockReturnValueOnce(search.promise)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.keyboard('Clarice{Enter}T-11{Enter}')
+    await act(async () => search.resolve(found(openBag(10), openBag(12))))
+    await screen.findByText('Devolução realizada')
+
+    expect(screen.getByText(/Nenhum exemplar devolvido/)).toBeInTheDocument()
+    expect(screen.getByText('Clarice')).toBeInTheDocument()
+  })
+
+  it('reports the fine and reservation of a return when another code is waiting', async () => {
+    const first = deferred<LendingReturnImmediateResponse>()
+    api.returnLendingImmediate.mockReturnValueOnce(first.promise)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.keyboard('T-10{Enter}')
+    await waitFor(() => expect(api.returnLendingImmediate).toHaveBeenCalled())
+    await user.keyboard('T-11{Enter}')
+    await act(async () =>
+      first.resolve({
+        success: true,
+        undo_window_seconds: 30,
+        data: { ...withIds(closedBag(), 10), lendingFine: unpaidFine() },
+        next_reservation: nextReservationFixture(),
+      }),
+    )
+    await waitFor(() =>
+      expect(api.returnLendingImmediate).toHaveBeenLastCalledWith(110),
+    )
+    await waitFor(() =>
+      expect(screen.getAllByText('Devolução realizada')).toHaveLength(2),
+    )
+
+    expect(screen.getByText('Multa gerada automaticamente')).toBeInTheDocument()
+    expect(screen.getByText('Título reservado')).toBeInTheDocument()
+  })
+
+  it('does not repeat a result that staff had time to read', async () => {
+    api.searchHoldingsForReturn.mockResolvedValueOnce(
+      found(openBag(10), openBag(12)),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.keyboard('Clarice{Enter}')
+    await screen.findAllByRole('button', { name: /Devolver/ })
+    await user.keyboard('T-11{Enter}')
+    await screen.findByText('Devolução realizada')
+
+    expect(screen.queryByText(/Nenhum exemplar devolvido/)).toBeNull()
+  })
+
+  it('returns the focus to the field when a result is returned by button', async () => {
+    api.searchHoldingsForReturn.mockResolvedValueOnce(
+      found(openBag(10), openBag(12)),
+    )
+    const user = userEvent.setup()
+    const field = renderPage()
+
+    await user.keyboard('Clarice{Enter}')
+    const [button] = await screen.findAllByRole('button', { name: /Devolver/ })
+    await user.click(button)
+
+    expect(field).toHaveFocus()
   })
 })
