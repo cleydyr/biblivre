@@ -1,6 +1,6 @@
 import { EuiProvider } from '@elastic/eui'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IntlProvider } from 'react-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,20 +60,25 @@ const existingRecord = {
   json: { '245': [{ ind1: '1', ind2: '0', a: ['Dom Casmurro'] }] },
 } as unknown as OpenResult
 
+const refusedResponse = {
+  success: false,
+  message_level: 'warning',
+  message: 'Registro não encontrado',
+} as const
+
 function renderFlyout(
   props: { recordId?: number; initialView?: RecordEditorView } = {},
 ) {
   const onSaved = vi.fn()
   const onClose = vi.fn()
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
 
   render(
     <EuiProvider>
       <IntlProvider defaultLocale='pt-BR' locale='pt-BR'>
-        <QueryClientProvider
-          client={
-            new QueryClient({ defaultOptions: { queries: { retry: false } } })
-          }
-        >
+        <QueryClientProvider client={queryClient}>
           <ToastProvider>
             <RecordEditorFlyout
               database='work'
@@ -87,7 +92,15 @@ function renderFlyout(
     </EuiProvider>,
   )
 
-  return { onSaved, onClose }
+  return { onSaved, onClose, queryClient }
+}
+
+/** Query results reach the components in a later task, so wait for it too. */
+function refetchAndRender(queryClient: QueryClient) {
+  return act(async () => {
+    await queryClient.refetchQueries()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
 }
 
 function lastPayload(mock: ReturnType<typeof vi.fn>) {
@@ -285,6 +298,50 @@ describe('RecordEditorFlyout', () => {
 
     expect(await screen.findByDisplayValue('Dom Casmurro')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('shows the error when the server refuses to open the record', async () => {
+    openRecord.mockResolvedValueOnce(refusedResponse)
+    renderFlyout({ recordId: 42 })
+
+    expect(
+      await screen.findByText('Não foi possível carregar o registro'),
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['fails', () => openRecord.mockRejectedValueOnce(new Error('offline'))],
+    [
+      'is refused by the server',
+      () => openRecord.mockResolvedValueOnce(refusedResponse),
+    ],
+  ])('keeps unsaved changes when a refetch %s', async (_, breakRefetch) => {
+    const { queryClient } = renderFlyout({ recordId: 42 })
+
+    await userEvent.type(await screen.findByDisplayValue('Dom Casmurro'), '!')
+
+    breakRefetch()
+    await refetchAndRender(queryClient)
+
+    expect(openRecord).toHaveBeenCalledTimes(2)
+    expect(screen.getByDisplayValue('Dom Casmurro!')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Não foi possível carregar o registro'),
+    ).not.toBeInTheDocument()
+
+    // The next successful refetch must not reset the editor either.
+    await refetchAndRender(queryClient)
+
+    expect(screen.getByDisplayValue('Dom Casmurro!')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(api.saveBibliographicRecord).toHaveBeenCalledTimes(1),
+    )
+    const payload = lastPayload(api.saveBibliographicRecord)
+    expect(payload).toMatchObject({ id: 42, database: 'main' })
+    expect(JSON.parse(payload.data)['245'][0].a).toEqual(['Dom Casmurro!'])
   })
 
   it('does not save a record without a title and points to the field', async () => {
