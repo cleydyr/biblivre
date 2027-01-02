@@ -272,6 +272,226 @@ describe('CirculationLendingPage', () => {
     })
   })
 
+  describe('while a scanned holding is being lent', () => {
+    const bag = availableBag(21, 'T-21')
+
+    const scanWithPendingLending = async (
+      user: ReturnType<typeof userEvent.setup>,
+    ) => {
+      const lending = deferred<Awaited<ReturnType<typeof api.lendHolding>>>()
+      api.searchHoldingsForReturn.mockResolvedValue(
+        paged([bag]) as LendingHoldingSearchResponse,
+      )
+      api.lendHolding.mockReturnValue(lending.promise)
+      renderPage()
+
+      await selectReader(user)
+      await searchHoldings(user, 'T-21')
+      await waitFor(() => {
+        expect(api.lendHolding).toHaveBeenCalled()
+      })
+
+      return async () => {
+        lending.resolve({ success: true, data: lentBag(bag) })
+        expect(
+          await screen.findByText('Empréstimo realizado'),
+        ).toBeInTheDocument()
+      }
+    }
+
+    const holdingField = () =>
+      screen.getByRole('searchbox', { name: 'Buscar exemplar' })
+
+    it('sends a single request when Enter is pressed during the search', async () => {
+      const user = userEvent.setup()
+      const search = deferred<LendingHoldingSearchResponse>()
+      api.searchHoldingsForReturn.mockReturnValue(search.promise)
+      api.lendHolding.mockResolvedValue({ success: true, data: lentBag(bag) })
+      renderPage()
+
+      await selectReader(user)
+      await searchHoldings(user, 'T-21{Enter}')
+      search.resolve(paged([bag]) as LendingHoldingSearchResponse)
+
+      await waitFor(() => {
+        expect(holdingField()).toHaveValue('')
+      })
+      expect(api.searchHoldingsForReturn).toHaveBeenCalledTimes(1)
+      expect(api.lendHolding).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends a single request when the code is scanned again', async () => {
+      const user = userEvent.setup()
+      const finishLending = await scanWithPendingLending(user)
+      await user.keyboard('{Enter}T-21{Enter}')
+      await finishLending()
+
+      expect(api.searchHoldingsForReturn).toHaveBeenCalledTimes(1)
+      expect(api.lendHolding).toHaveBeenCalledTimes(1)
+      expect(holdingField()).toHaveValue('')
+      expect(screen.queryByText(/não foi pesquisado/)).not.toBeInTheDocument()
+    })
+
+    it.each(['T-22', 'T-21'])(
+      'keeps the next code whole when %s is typed so far',
+      async (typed) => {
+        const user = userEvent.setup()
+        const finishLending = await scanWithPendingLending(user)
+        await user.keyboard(typed)
+        await finishLending()
+        await user.keyboard('5')
+
+        expect(holdingField()).toHaveValue(`${typed}5`)
+        expect(holdingField()).toHaveFocus()
+      },
+    )
+
+    it('tells that the next code was not searched and lets Enter do it', async () => {
+      const user = userEvent.setup()
+      const finishLending = await scanWithPendingLending(user)
+      await user.keyboard('T-22{Enter}')
+      await finishLending()
+
+      expect(
+        screen.getAllByText(/^"T-22" não foi pesquisado/).length,
+      ).toBeGreaterThan(0)
+      expect(holdingField()).toHaveValue('T-22')
+      expect(api.searchHoldingsForReturn).toHaveBeenCalledTimes(1)
+
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(api.searchHoldingsForReturn).toHaveBeenLastCalledWith(
+          expect.objectContaining({ query: 'T-22' }),
+        )
+      })
+    })
+
+    it('replaces a code that was not searched with the next scan', async () => {
+      const user = userEvent.setup()
+      const finishLending = await scanWithPendingLending(user)
+      await user.keyboard('T-22{Enter}')
+      await finishLending()
+      await user.keyboard('T-23')
+
+      expect(holdingField()).toHaveValue('T-23')
+    })
+
+    it('replaces it even when the next scan starts before the end', async () => {
+      const user = userEvent.setup()
+      const finishLending = await scanWithPendingLending(user)
+      await user.keyboard('T-22{Enter}T-')
+      await finishLending()
+      await user.keyboard('23')
+
+      expect(holdingField()).toHaveValue('T-23')
+      expect(
+        screen.getAllByText(/^"T-22" não foi pesquisado/).length,
+      ).toBeGreaterThan(0)
+    })
+
+    it('replaces a repeated scan with the next code', async () => {
+      const user = userEvent.setup()
+      const finishLending = await scanWithPendingLending(user)
+      await user.keyboard('T-21{Enter}T-22{Enter}')
+      await finishLending()
+
+      expect(holdingField()).toHaveValue('T-22')
+    })
+
+    it('does not report a repeated scan of a holding that is not lent', async () => {
+      const user = userEvent.setup()
+      const search = deferred<LendingHoldingSearchResponse>()
+      api.searchHoldingsForReturn.mockReturnValue(search.promise)
+      renderPage()
+
+      await searchHoldings(user, 'T-21')
+      await user.keyboard('T-21{Enter}')
+      search.resolve(paged([lentBag(bag)]) as LendingHoldingSearchResponse)
+
+      expect(await screen.findByText('Livro 21')).toBeInTheDocument()
+      expect(screen.queryByText(/não foi pesquisado/)).not.toBeInTheDocument()
+    })
+
+    it('leaves the focus where staff moved it after an ignored scan', async () => {
+      const user = userEvent.setup()
+      const search = deferred<LendingHoldingSearchResponse>()
+      api.searchHoldingsForReturn.mockReturnValue(search.promise)
+      renderPage()
+
+      await searchHoldings(user, 'T-21')
+      await user.keyboard('T-22{Enter}')
+      const readerField = screen.getByRole('searchbox', {
+        name: 'Buscar leitor',
+      })
+      await user.click(readerField)
+      search.resolve(paged([bag]) as LendingHoldingSearchResponse)
+
+      expect(await screen.findByText('Livro 21')).toBeInTheDocument()
+      expect(readerField).toHaveFocus()
+    })
+  })
+
+  it('lets a search that lent nothing be refined', async () => {
+    const user = userEvent.setup()
+    api.searchHoldingsForReturn.mockResolvedValue(
+      paged([availableBag(20)]) as LendingHoldingSearchResponse,
+    )
+    renderPage()
+
+    await searchHoldings(user, 'livro')
+    await screen.findByText('Livro 20')
+    await user.keyboard(' azul')
+
+    expect(
+      screen.getByRole('searchbox', { name: 'Buscar exemplar' }),
+    ).toHaveValue('livro azul')
+  })
+
+  it('does not lend from the old results while a search is running', async () => {
+    const user = userEvent.setup()
+    api.searchHoldingsForReturn
+      .mockResolvedValueOnce(
+        paged([availableBag(20)]) as LendingHoldingSearchResponse,
+      )
+      .mockReturnValueOnce(new Promise(() => undefined))
+    renderPage()
+
+    await selectReader(user)
+    await searchHoldings(user, 'livro')
+    const lend = within(await holdingCard('Livro 20')).getByRole('button', {
+      name: /^Emprestar/,
+    })
+    await searchHoldings(user, 'T-20')
+    await waitFor(() => {
+      expect(lend).toHaveAttribute('aria-disabled', 'true')
+    })
+    lend.focus()
+    await user.keyboard('{Enter}')
+
+    expect(api.lendHolding).not.toHaveBeenCalled()
+  })
+
+  it('searches again after a failed search', async () => {
+    const user = userEvent.setup()
+    api.searchHoldingsForReturn
+      .mockResolvedValueOnce({
+        success: false,
+        message: 'Falha na pesquisa',
+      } as LendingHoldingSearchResponse)
+      .mockResolvedValueOnce(
+        paged([availableBag(20)]) as LendingHoldingSearchResponse,
+      )
+    renderPage()
+
+    await searchHoldings(user, 'livro')
+    expect(
+      (await screen.findAllByText('Falha na pesquisa')).length,
+    ).toBeGreaterThan(0)
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByText('Livro 20')).toBeInTheDocument()
+  })
+
   it('searches readers with a scanned, unpadded user card id', async () => {
     const user = userEvent.setup()
     renderPage()

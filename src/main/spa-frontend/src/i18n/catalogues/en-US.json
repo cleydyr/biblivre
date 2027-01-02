@@ -331,6 +331,7 @@
   "circulation.lending.page.holding.pagination": "Pages of copies",
   "circulation.lending.page.holding.result_count": "{count, plural, one {# copy} other {# copies}}",
   "circulation.lending.page.holding.search_hint": "Scan the barcode or type the accession number: if only one available copy matches, it is lent right away (except when the title is reserved for other readers).",
+  "circulation.lending.page.holding.search_ignored": "\"{query}\" was not searched because another operation was in progress. Search for it again.",
   "circulation.lending.page.holding.search_label": "Search for a copy",
   "circulation.lending.page.holding.search_placeholder": "Accession number, title or author",
   "circulation.lending.page.holding.title": "Copy",

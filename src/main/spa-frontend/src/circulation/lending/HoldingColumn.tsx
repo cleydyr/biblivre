@@ -68,6 +68,7 @@ const HoldingSearch: FC<Props> = ({ holdingSearch, reader, ...cardProps }) => {
   const {
     query,
     setQuery,
+    notice,
     onlyLent,
     setOnlyLent,
     results,
@@ -102,9 +103,15 @@ const HoldingSearch: FC<Props> = ({ holdingSearch, reader, ...cardProps }) => {
         onScan={handleScan}
         onSearch={() => void onSearch(1)}
       />
+      {notice !== undefined && (
+        <EuiText color='warning' size='xs'>
+          {notice}
+        </EuiText>
+      )}
       <EuiSpacer size='s' />
       <EuiSwitch
         compressed
+        aria-disabled={isLoading || undefined}
         checked={onlyLent}
         label={formatMessage({
           defaultMessage: 'Listar apenas exemplares emprestados',

@@ -94,7 +94,8 @@ const CirculationLendingView: FC<Props> = ({
             blockReason={blockReason}
             currencySymbol={currencySymbol}
             holdingSearch={holdingSearch}
-            isMutating={isMutating}
+            // A search may lend on its own and replaces these results.
+            isMutating={isMutating || holdingSearch.isLoading}
             now={now}
             reader={reader}
             onLend={(bag) => void onLend(bag)}
