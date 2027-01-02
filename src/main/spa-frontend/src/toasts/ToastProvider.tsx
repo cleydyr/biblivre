@@ -31,13 +31,18 @@ export const ToastProvider = ({
     setToasts([toast])
   }, [])
 
+  const addToast = useCallback((toast: Toast) => {
+    setToasts((currentToasts) => [...currentToasts, toast])
+  }, [])
+
   const value = useMemo(
     () => ({
       showToast,
       showToasts,
+      addToast,
       removeToast,
     }),
-    [showToast, showToasts, removeToast],
+    [showToast, showToasts, addToast, removeToast],
   )
 
   return (

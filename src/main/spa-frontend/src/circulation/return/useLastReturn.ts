@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
 import {
@@ -32,7 +32,8 @@ type Options = {
  */
 const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
   const { formatMessage } = useIntl()
-  const { showToast } = useToasts()
+  const { addToast, showToast } = useToasts()
+  const messageCount = useRef(0)
 
   const [lastReturn, setLastReturn] = useState<LastReturnState | null>(null)
   const [adjustFineId, setAdjustFineId] = useState<number | null>(null)
@@ -49,10 +50,15 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
     message?: string,
     fallbackSuccess?: string,
     fallbackError?: string,
+    text?: string,
   ) => {
+    // Queued returns finish back to back: a later success must not hide an
+    // earlier failure, so messages stack instead of replacing each other.
+    const id = `circulation-return-${Date.now()}-${messageCount.current++}`
+
     if (success) {
-      showToast({
-        id: `circulation-return-${Date.now()}`,
+      addToast({
+        id,
         title: message ?? fallbackSuccess ?? '',
         color: 'success',
         iconType: 'check',
@@ -61,9 +67,10 @@ const useLastReturn = ({ onUndone, onFineChanged }: Options) => {
       return
     }
 
-    showToast({
-      id: `circulation-return-${Date.now()}`,
+    addToast({
+      id,
       title: message ?? fallbackError ?? '',
+      text,
       color: 'danger',
       iconType: 'warning',
     })
