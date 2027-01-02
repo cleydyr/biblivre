@@ -485,11 +485,27 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         }
     }
 
+    private void assertRefusedForTooManyRows(JasperReport jasperReport) {
+        ReportException exception =
+                assertThrows(
+                        ReportException.class,
+                        () -> reportFillService.fill(jasperReport, Map.of()));
+
+        assertEquals(ReportFillService.TOO_MANY_ROWS_MESSAGE, exception.getMessage());
+    }
+
     @Test
-    void fill_limitsTheRowsOfSubDatasetQueries() throws Exception {
+    void fill_refusesAMainQueryOverTheRowLimit() throws Exception {
         SchemaThreadLocal.setSchema("single");
 
-        assertPrintsTotal(MAX_RECORDS, crosstab(MAX_RECORDS * 2));
+        assertRefusedForTooManyRows(listing(MAX_RECORDS + 1));
+    }
+
+    @Test
+    void fill_refusesASubDatasetQueryOverTheRowLimit() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        assertRefusedForTooManyRows(crosstab(MAX_RECORDS + 1));
     }
 
     @Test
