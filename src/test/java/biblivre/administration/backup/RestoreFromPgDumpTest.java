@@ -21,6 +21,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -143,15 +144,19 @@ class RestoreFromPgDumpTest extends AbstractContainerDatabaseTest {
     void inTransaction_whenAChangeFails_undoesThePreviousOnes() throws Exception {
         execute(target, "CREATE SCHEMA first");
 
+        AtomicBoolean renamed = new AtomicBoolean();
+
         assertThrows(
                 RestoreException.class,
                 () ->
                         restoreService.inTransaction(
                                 () -> {
                                     restoreService.processSchemaRenames(Map.of("first", "second"));
+                                    renamed.set(true);
                                     restoreService.addSchemaToSchemaTable("second", "a\0");
                                 }));
 
+        assertTrue(renamed.get());
         assertEquals(
                 "first", query("SELECT nspname FROM pg_namespace WHERE nspname ~ 'first|sec'"));
     }
