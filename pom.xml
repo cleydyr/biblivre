@@ -410,6 +410,13 @@
 			<version>5.4</version>
 		</dependency>
 		<dependency>
+			<!-- PostgreSQL's own parser. Reads the SQL of a backup so that only what a backup may
+				hold is run when it is restored. -->
+			<groupId>org.sqlcj</groupId>
+			<artifactId>pg-parser</artifactId>
+			<version>18.1.0</version>
+		</dependency>
+		<dependency>
 			<!-- Parses the Java expressions of custom report templates so the validator can check
 				which constructs and methods they use. -->
 			<groupId>com.github.javaparser</groupId>

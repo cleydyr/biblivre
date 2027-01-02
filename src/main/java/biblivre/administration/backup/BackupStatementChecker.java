@@ -1,24 +1,66 @@
 package biblivre.administration.backup;
 
 import biblivre.administration.backup.exception.RestoreStatementRefusedException;
-import java.util.ArrayList;
+import java.lang.reflect.RecordComponent;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
+import org.sqlcj.pgparser.PgParser;
+import org.sqlcj.pgparser.nodes.A_ArrayExpr;
+import org.sqlcj.pgparser.nodes.A_Const;
+import org.sqlcj.pgparser.nodes.A_Expr;
+import org.sqlcj.pgparser.nodes.AlterSeqStmt;
+import org.sqlcj.pgparser.nodes.AlterTableCmd;
+import org.sqlcj.pgparser.nodes.AlterTableStmt;
+import org.sqlcj.pgparser.nodes.BoolExpr;
+import org.sqlcj.pgparser.nodes.BooleanValue;
+import org.sqlcj.pgparser.nodes.CoalesceExpr;
+import org.sqlcj.pgparser.nodes.ColumnDef;
+import org.sqlcj.pgparser.nodes.ColumnRef;
+import org.sqlcj.pgparser.nodes.Constraint;
+import org.sqlcj.pgparser.nodes.CopyStmt;
+import org.sqlcj.pgparser.nodes.CreateSchemaStmt;
+import org.sqlcj.pgparser.nodes.CreateSeqStmt;
+import org.sqlcj.pgparser.nodes.CreateStmt;
+import org.sqlcj.pgparser.nodes.DefElem;
+import org.sqlcj.pgparser.nodes.FloatValue;
+import org.sqlcj.pgparser.nodes.FuncCall;
+import org.sqlcj.pgparser.nodes.IndexElem;
+import org.sqlcj.pgparser.nodes.IndexStmt;
+import org.sqlcj.pgparser.nodes.IntegerValue;
+import org.sqlcj.pgparser.nodes.Node;
+import org.sqlcj.pgparser.nodes.NodeList;
+import org.sqlcj.pgparser.nodes.NullTest;
+import org.sqlcj.pgparser.nodes.RangeVar;
+import org.sqlcj.pgparser.nodes.RawStmt;
+import org.sqlcj.pgparser.nodes.ResTarget;
+import org.sqlcj.pgparser.nodes.SQLValueFunction;
+import org.sqlcj.pgparser.nodes.ScanToken;
+import org.sqlcj.pgparser.nodes.SelectStmt;
+import org.sqlcj.pgparser.nodes.StringValue;
+import org.sqlcj.pgparser.nodes.TypeCast;
+import org.sqlcj.pgparser.nodes.TypeName;
+import org.sqlcj.pgparser.nodes.VariableSetStmt;
 
 /**
  * Decides which statements of a backup file may run. A backup can be uploaded, so its SQL is not
  * trusted: only the statements {@code pg_dump} writes for a Biblivre schema are accepted, and only
  * on objects of the schema the backup belongs to. Anything not recognized is refused.
  *
+ * <p>PostgreSQL's own parser reads the statements, so this class only holds the rules. They name
+ * every field of the parse tree that may be set. Any other field that is set refuses the statement,
+ * including fields a later version of PostgreSQL adds.
+ *
  * <p>Use one instance for all the files of a schema, in order: it remembers what they create.
  */
-final class BackupStatementChecker {
+final class BackupStatementChecker implements AutoCloseable {
     enum Action {
         EXECUTE,
         COPY,
@@ -26,85 +68,177 @@ final class BackupStatementChecker {
         SKIP
     }
 
-    private enum Type {
-        WORD,
-        QUOTED_NAME,
-        STRING,
-        NUMBER,
-        SYMBOL,
-        END
-    }
-
-    private record Token(Type type, String text) {}
-
     private static final int SHOWN_STATEMENT_LENGTH = 200;
-
-    /**
-     * Deliberately knows no comments, dollar quotes or prefixed strings such as {@code E''}, and no
-     * backslashes other than in the hexadecimal data of large objects. PostgreSQL could split such
-     * text differently than this pattern, so a statement with any of them is refused.
-     */
-    private static final Pattern TOKEN =
-            Pattern.compile(
-                    "\\s*+(?:(?<word>[A-Za-z_][A-Za-z0-9_]*+)(?!['\"$&])"
-                            + "|\"(?<quoted>[^\"\\x00]++(?:\"\"[^\"\\x00]*+)*+)\""
-                            + "|'(?<string>\\\\x[0-9a-fA-F]*+"
-                            + "|[^'\\\\\\x00]*+(?:''[^'\\\\\\x00]*+)*+)'"
-                            + "|(?<number>[0-9]++(?:\\.[0-9]++)?)(?![A-Za-z0-9_.])"
-                            + "|(?<symbol>::|<=|>=|<>|!=|[(),;.=<>+\\-\\[\\]]))");
 
     private static final Pattern SKIPPED =
             Pattern.compile("^(?:COMMENT ON\\s|ALTER LARGE OBJECT\\s|BEGIN;|COMMIT;)");
 
-    /** Settings a dump may change, each with the values it may take. */
-    private static final Map<String, Set<String>> SETTINGS =
-            Map.ofEntries(
-                    Map.entry("statement_timeout", Set.of("0")),
-                    Map.entry("lock_timeout", Set.of("0")),
-                    Map.entry("idle_in_transaction_session_timeout", Set.of("0")),
-                    Map.entry("transaction_timeout", Set.of("0")),
-                    Map.entry("client_encoding", Set.of("utf8")),
-                    Map.entry("standard_conforming_strings", Set.of("on")),
-                    Map.entry("check_function_bodies", Set.of("false")),
-                    Map.entry("xmloption", Set.of("content")),
-                    Map.entry("client_min_messages", Set.of("warning")),
-                    Map.entry("row_security", Set.of("off")),
-                    Map.entry("escape_string_warning", Set.of("off")),
-                    Map.entry("default_tablespace", Set.of("")),
-                    Map.entry("default_table_access_method", Set.of("heap")),
-                    Map.entry("default_with_oids", Set.of("false")));
+    /** Not parsed, as it can hold a whole file: it is enough that it has only hexadecimal data. */
+    private static final Pattern LARGE_OBJECT_DATA =
+            Pattern.compile("SELECT pg_catalog\\.lowrite\\([0-9]++, '\\\\x[0-9a-fA-F]*+'\\);\\s*+");
 
-    private static final Set<String> SIMPLE_TYPES =
+    /**
+     * The fields that may be set in each type of node, as {@code field} or, to limit its values,
+     * {@code field=VALUE|VALUE}.
+     */
+    private static final Map<Class<?>, Map<String, Set<String>>> RULES =
+            Map.ofEntries(
+                    allow(CreateSchemaStmt.class, "schemaname"),
+                    allow(CreateStmt.class, "relation", "tableElts", "oncommit=ONCOMMIT_NOOP"),
+                    allow(ColumnDef.class, "colname", "typeName", "isLocal", "constraints"),
+                    allow(
+                            Constraint.class,
+                            "contype=CONSTR_NOTNULL|CONSTR_DEFAULT|CONSTR_CHECK|CONSTR_PRIMARY"
+                                    + "|CONSTR_UNIQUE|CONSTR_FOREIGN",
+                            "conname",
+                            "deferrable",
+                            "initdeferred",
+                            "isEnforced",
+                            "skipValidation",
+                            "initiallyValid",
+                            "rawExpr",
+                            "keys",
+                            "pktable",
+                            "fkAttrs",
+                            "pkAttrs",
+                            "fkMatchtype=s",
+                            "fkUpdAction=a|r|c|n|d",
+                            "fkDelAction=a|r|c|n|d"),
+                    allow(TypeName.class, "names", "typmods", "typemod=-1", "arrayBounds"),
+                    allow(RangeVar.class, "schemaname", "relname", "inh", "relpersistence=p"),
+                    allow(CreateSeqStmt.class, "sequence", "options"),
+                    allow(AlterSeqStmt.class, "sequence", "options"),
+                    allow(DefElem.class, "defname", "arg", "defaction=DEFELEM_UNSPEC"),
+                    allow(CopyStmt.class, "relation", "attlist", "isFrom"),
+                    allow(AlterTableStmt.class, "relation", "cmds", "objtype=OBJECT_TABLE"),
+                    allow(
+                            AlterTableCmd.class,
+                            "subtype=AT_ColumnDefault|AT_AddConstraint|AT_ClusterOn"
+                                    + "|AT_SetStatistics|AT_SetStorage",
+                            "name",
+                            "def",
+                            "behavior=DROP_RESTRICT"),
+                    allow(
+                            IndexStmt.class,
+                            "idxname",
+                            "relation",
+                            "accessMethod=btree|hash|gin|gist|hnsw|ivfflat",
+                            "indexParams",
+                            "options",
+                            "whereClause",
+                            "unique"),
+                    allow(
+                            IndexElem.class,
+                            "name",
+                            "expr",
+                            "opclass",
+                            "ordering=SORTBY_DEFAULT|SORTBY_ASC|SORTBY_DESC",
+                            "nullsOrdering=SORTBY_NULLS_DEFAULT|SORTBY_NULLS_FIRST"
+                                    + "|SORTBY_NULLS_LAST"),
+                    allow(VariableSetStmt.class, "kind=VAR_SET_VALUE", "name", "args"),
+                    allow(
+                            SelectStmt.class,
+                            "targetList",
+                            "limitOption=LIMIT_OPTION_DEFAULT",
+                            "op=SETOP_NONE"),
+                    allow(ResTarget.class, "val"),
+                    allow(FuncCall.class, "funcname", "args", "funcformat=COERCE_EXPLICIT_CALL"),
+                    allow(SQLValueFunction.class, "op=SVFOP_CURRENT_TIMESTAMP", "typmod=-1"),
+                    allow(
+                            A_Expr.class,
+                            "kind=AEXPR_OP|AEXPR_OP_ANY|AEXPR_IN",
+                            "name",
+                            "lexpr",
+                            "rexpr"),
+                    allow(BoolExpr.class, "boolop=AND_EXPR|OR_EXPR|NOT_EXPR", "args"),
+                    allow(NullTest.class, "arg", "nulltesttype=IS_NULL|IS_NOT_NULL"),
+                    allow(CoalesceExpr.class, "args"),
+                    allow(A_ArrayExpr.class, "elements"),
+                    allow(ColumnRef.class, "fields"),
+                    allow(TypeCast.class, "arg", "typeName"),
+                    allow(NodeList.class, "items"),
+                    allow(A_Const.class, "val", "isnull"),
+                    allow(StringValue.class, "sval"),
+                    allow(IntegerValue.class, "ival"),
+                    allow(FloatValue.class, "fval"),
+                    allow(BooleanValue.class, "boolval"));
+
+    /** Where a node is in the text, which says nothing about what it does. */
+    private static final Set<String> POSITIONS =
             Set.of(
-                    "bigint",
-                    "boolean",
+                    "location",
+                    "argLocation",
+                    "listStart",
+                    "listEnd",
+                    "rexprListStart",
+                    "rexprListEnd");
+
+    /** Settings a dump may change, each with the value it may take. */
+    private static final Map<String, String> SETTINGS =
+            Map.ofEntries(
+                    Map.entry("statement_timeout", "0"),
+                    Map.entry("lock_timeout", "0"),
+                    Map.entry("idle_in_transaction_session_timeout", "0"),
+                    Map.entry("transaction_timeout", "0"),
+                    Map.entry("client_encoding", "utf8"),
+                    Map.entry("standard_conforming_strings", "on"),
+                    Map.entry("check_function_bodies", "false"),
+                    Map.entry("xmloption", "content"),
+                    Map.entry("client_min_messages", "warning"),
+                    Map.entry("row_security", "off"),
+                    Map.entry("escape_string_warning", "off"),
+                    Map.entry("default_tablespace", ""),
+                    Map.entry("default_table_access_method", "heap"),
+                    Map.entry("default_with_oids", "false"));
+
+    private static final Set<String> TYPES =
+            Set.of(
+                    "bool",
                     "bpchar",
                     "bytea",
                     "date",
-                    "integer",
+                    "float4",
+                    "float8",
+                    "int2",
+                    "int4",
+                    "int8",
                     "json",
                     "jsonb",
                     "numeric",
                     "oid",
-                    "real",
-                    "smallint",
                     "text",
+                    "time",
+                    "timestamp",
+                    "timestamptz",
+                    "timetz",
                     "tsvector",
-                    "uuid");
+                    "uuid",
+                    "varchar");
 
-    private static final Set<String> INDEX_METHODS =
-            Set.of("btree", "hash", "gin", "gist", "hnsw", "ivfflat");
+    /** The only functions a default, index or constraint may call, besides {@code nextval}. */
+    private static final Set<String> FUNCTIONS = Set.of("now", "lower", "upper", "length", "btrim");
 
-    /** The only functions an expression may call. */
-    private static final Set<String> EXPRESSION_FUNCTIONS =
-            Set.of("now", "lower", "upper", "length", "btrim", "coalesce");
+    private static final Set<String> OPERATORS = Set.of("=", "<>", "<", ">", "<=", ">=", "+", "-");
 
-    /** Words that can come before a parenthesis without being a function call. */
-    private static final Set<String> EXPRESSION_KEYWORDS =
-            Set.of("and", "or", "not", "is", "null", "any", "array", "in", "varying", "character");
+    /** Options of sequences and of indexes. */
+    private static final Set<String> OPTIONS =
+            Set.of(
+                    "as",
+                    "start",
+                    "increment",
+                    "minvalue",
+                    "maxvalue",
+                    "cache",
+                    "cycle",
+                    "fillfactor",
+                    "deduplicate_items",
+                    "fastupdate",
+                    "buffering",
+                    "m",
+                    "ef_construction",
+                    "lists");
 
-    private static final Set<String> FORBIDDEN_IN_EXPRESSIONS =
-            Set.of("select", "from", "with", "table", "values", "operator", "collate", "over");
+    private final PgParser parser = new PgParser();
 
     private final String schema;
 
@@ -120,6 +254,11 @@ final class BackupStatementChecker {
         this.schema = schema;
     }
 
+    @Override
+    public void close() {
+        parser.close();
+    }
+
     /**
      * @throws RestoreStatementRefusedException if the statement is not one a backup may hold
      */
@@ -130,15 +269,14 @@ final class BackupStatementChecker {
             return Action.SKIP;
         }
 
+        if (LARGE_OBJECT_DATA.matcher(statement).matches()) {
+            return Action.LARGE_OBJECT;
+        }
+
         try {
-            Action action = new Parser(tokenize(statement)).statement();
-
-            // The restore finds the object ids in these by their text, so it must be the usual.
-            require(action != Action.LARGE_OBJECT || statement.startsWith("SELECT pg_catalog.lo"));
-
-            return action;
-        } catch (UnexpectedTokenException | StackOverflowError e) {
-            // Nesting deep enough to overflow is never in a real backup.
+            return checkParsed(statement);
+        } catch (RuntimeException | StackOverflowError e) {
+            // Whatever the parser fails with, a statement it can't read is not run.
             throw new RestoreStatementRefusedException(
                     "Statement not allowed in the backup of '%s': %s"
                             .formatted(
@@ -147,697 +285,367 @@ final class BackupStatementChecker {
         }
     }
 
-    private static void require(boolean condition) {
-        if (!condition) {
-            throw new UnexpectedTokenException();
+    private Action checkParsed(String statement) {
+        require(statement.stripTrailing().endsWith(";"));
+        requirePlainText(statement);
+
+        List<RawStmt> statements = parser.parse(statement).stmts();
+
+        require(statements.size() == 1);
+
+        Node node = statements.getFirst().stmt();
+
+        return switch (node) {
+            case VariableSetStmt setting -> {
+                checkSetting(setting);
+                yield Action.EXECUTE;
+            }
+            case SelectStmt select -> checkSelect(select, statement);
+            case CreateSchemaStmt create -> {
+                checkTree(create);
+                require(create.schemaname().equals(schema));
+                schemaCreated = true;
+                yield Action.EXECUTE;
+            }
+            case CreateStmt create -> checkCreation(create, create.relation());
+            case CreateSeqStmt create -> checkCreation(create, create.sequence());
+            case AlterTableStmt alter -> checkTree(alter);
+            case AlterSeqStmt alter -> checkTree(alter);
+            case IndexStmt index -> checkTree(index);
+            case CopyStmt copy -> {
+                // Without a file or program, which the rules refuse, the rows come from the backup.
+                require(copy.isFrom());
+                checkTree(copy);
+                yield Action.COPY;
+            }
+            default -> throw new RefusedException();
+        };
+    }
+
+    /**
+     * The JDBC driver also reads the statement, to find where it ends. So that both always agree, a
+     * statement with comments, backslashes, dollar quotes or prefixed strings such as {@code E''}
+     * is refused.
+     */
+    private void requirePlainText(String statement) {
+        require(statement.indexOf('\\') < 0);
+
+        // The positions of tokens are in bytes.
+        byte[] text = statement.getBytes(StandardCharsets.UTF_8);
+
+        for (ScanToken token : parser.scan(statement).tokens()) {
+            switch (token.token()) {
+                case SQL_COMMENT, C_COMMENT, USCONST, UIDENT, BCONST, XCONST, PARAM ->
+                        throw new RefusedException();
+                case SCONST -> require(text[token.start()] == '\'');
+                default -> {}
+            }
         }
     }
 
-    private static List<Token> tokenize(String statement) {
-        List<Token> tokens = new ArrayList<>();
-        String text = statement.stripTrailing();
-        Matcher matcher = TOKEN.matcher(text);
-        int position = 0;
+    /** Without its schema created first, an unqualified object would end up in {@code public}. */
+    private Action checkCreation(Record statement, RangeVar created) {
+        require(schemaCreated || !created.schemaname().isEmpty());
 
-        while (position < text.length()) {
-            if (!matcher.region(position, text.length()).lookingAt()) {
-                throw new UnexpectedTokenException();
-            }
+        createdObjects.add(created.relname());
 
-            tokens.add(token(matcher));
-
-            position = matcher.end();
-        }
-
-        tokens.add(new Token(Type.END, ""));
-
-        return tokens;
+        return checkTree(statement);
     }
 
-    private static Token token(Matcher matcher) {
-        if (matcher.group("word") != null) {
-            // PostgreSQL folds unquoted names to lower case.
-            return new Token(Type.WORD, matcher.group("word").toLowerCase(Locale.ROOT));
-        }
+    private Action checkTree(Record node) {
+        checkNode(node);
 
-        if (matcher.group("quoted") != null) {
-            return new Token(Type.QUOTED_NAME, matcher.group("quoted").replace("\"\"", "\""));
-        }
-
-        if (matcher.group("string") != null) {
-            return new Token(Type.STRING, matcher.group("string").replace("''", "'"));
-        }
-
-        if (matcher.group("number") != null) {
-            return new Token(Type.NUMBER, matcher.group("number"));
-        }
-
-        return new Token(Type.SYMBOL, matcher.group("symbol"));
+        return Action.EXECUTE;
     }
 
-    private static final class UnexpectedTokenException extends RuntimeException {
-        UnexpectedTokenException() {
-            super(null, null, false, false);
-        }
-    }
+    private void checkNode(Object value) {
+        if (value instanceof List<?> list) {
+            list.forEach(this::checkNode);
 
-    private final class Parser {
-        private final List<Token> tokens;
-        private int position;
-
-        Parser(List<Token> tokens) {
-            this.tokens = tokens;
+            return;
         }
 
-        Action statement() {
-            Action action = Action.EXECUTE;
-
-            if (accept("set")) {
-                setting();
-            } else if (accept("select")) {
-                action = select();
-            } else if (accept("copy")) {
-                copy();
-                action = Action.COPY;
-            } else if (accept("create")) {
-                create();
-            } else {
-                expect("alter");
-                alter();
-            }
-
-            expect(";");
-
-            if (peek().type() != Type.END) {
-                throw new UnexpectedTokenException();
-            }
-
-            return action;
+        if (!(value instanceof Record node)) {
+            return;
         }
 
-        private void setting() {
-            String name = name();
+        checkFields(node);
 
-            if (!accept("=")) {
-                expect("to");
-            }
-
-            if (name.equals("search_path")) {
-                ownSchema();
-
-                if (accept(",")) {
-                    expect("pg_catalog");
+        switch (node) {
+            case RangeVar object -> checkOwnObject(object);
+            case TypeName type -> checkType(type);
+            case FuncCall call -> {
+                if (!isOwnNextval(call)) {
+                    require(FUNCTIONS.contains(singleName(call.funcname())));
                 }
-
-                return;
             }
+            case A_Expr expression -> require(OPERATORS.contains(singleName(expression.name())));
+            case ColumnRef column -> singleName(column.fields());
+            case IndexElem element -> checkOperatorClass(names(element.opclass()));
+            case DefElem option -> checkOption(option);
+            default -> {}
+        }
+
+        // The argument of nextval was checked above, and its type is allowed nowhere else.
+        if (node instanceof FuncCall call && isOwnNextval(call)) {
+            return;
+        }
+
+        for (RecordComponent field : node.getClass().getRecordComponents()) {
+            checkNode(valueOf(field, node));
+        }
+    }
+
+    private static void checkFields(Record node) {
+        Map<String, Set<String>> allowedFields = RULES.get(node.getClass());
+
+        require(allowedFields != null);
+
+        for (RecordComponent field : node.getClass().getRecordComponents()) {
+            Object value = valueOf(field, node);
+
+            if (POSITIONS.contains(field.getName()) || isUnset(value)) {
+                continue;
+            }
+
+            Set<String> allowedValues = allowedFields.get(field.getName());
 
             require(
-                    SETTINGS.getOrDefault(name, Set.of())
-                            .contains(next().text().toLowerCase(Locale.ROOT)));
+                    allowedValues != null
+                            && (allowedValues.isEmpty()
+                                    || allowedValues.contains(String.valueOf(value))));
+        }
+    }
+
+    /** An enum always has a meaning, so it is never unset. */
+    private static boolean isUnset(Object value) {
+        return switch (value) {
+            case null -> true;
+            case String text -> text.isEmpty();
+            case Boolean flag -> !flag;
+            case Number number -> number.longValue() == 0;
+            case List<?> list -> list.isEmpty();
+            default -> false;
+        };
+    }
+
+    /**
+     * A table or sequence of the schema. Older dumps leave the schema out. Then it must be one the
+     * backup created, as any other name could be found in {@code public} or {@code pg_catalog},
+     * which are in the search path too.
+     */
+    private void checkOwnObject(RangeVar object) {
+        require(
+                object.schemaname().isEmpty()
+                        ? createdObjects.contains(object.relname())
+                        : object.schemaname().equals(schema));
+    }
+
+    /** The same, for a name inside a string, as in {@code nextval('library.users_id_seq')}. */
+    private void checkOwnObject(String name) {
+        requirePlainText(name);
+        require(StringUtils.containsNone(name, "(;"));
+
+        // The parser reads only whole statements.
+        List<RawStmt> statements = parser.parse("COPY " + name + " FROM stdin").stmts();
+
+        require(statements.size() == 1 && statements.getFirst().stmt() instanceof CopyStmt);
+
+        checkTree((CopyStmt) statements.getFirst().stmt());
+    }
+
+    private static void checkType(TypeName type) {
+        List<String> names = names(type.names());
+
+        // The parser gives types with a standard name, such as integer, as pg_catalog.int4.
+        // public.vector is from pgvector, the only extension Biblivre installs.
+        require(
+                names.equals(List.of("public", "vector"))
+                        || TYPES.contains(names.getLast())
+                                && (names.size() == 1
+                                        || names.size() == 2
+                                                && names.getFirst().equals("pg_catalog")));
+    }
+
+    private boolean isOwnNextval(FuncCall call) {
+        if (!names(call.funcname()).equals(List.of("nextval"))) {
+            return false;
         }
 
-        private Action select() {
-            expect("pg_catalog");
-            expect(".");
+        require(call.args().size() == 1 && call.args().getFirst() instanceof TypeCast);
 
-            String function = name();
+        TypeCast cast = (TypeCast) call.args().getFirst();
 
-            expect("(");
+        checkFields(cast);
+        checkFields(cast.typeName());
+        require(singleName(cast.typeName().names()).equals("regclass"));
+        checkOwnObject(constant(cast.arg()));
 
-            Action action = Action.EXECUTE;
+        return true;
+    }
 
-            switch (function) {
-                case "set_config" -> {
-                    require(string().equals("search_path"));
-                    expect(",");
-                    require(string().isEmpty());
-                    expect(",");
-                    expect("false");
-                }
-                case "setval" -> {
-                    ownObject(string());
-                    expect(",");
-                    integer();
-                    expect(",");
-                    require(acceptBoolean());
-                }
-                case "lo_create", "lo_open", "lowrite", "lo_close" -> {
-                    largeObject(function);
-                    action = Action.LARGE_OBJECT;
-                }
-                default -> throw new UnexpectedTokenException();
+    private static void checkOperatorClass(List<String> names) {
+        require(
+                names.isEmpty()
+                        || names.size() == 1 && names.getFirst().endsWith("_ops")
+                        || names.size() == 2
+                                && names.getFirst().equals("public")
+                                && names.getLast().startsWith("vector_"));
+    }
+
+    private void checkOption(DefElem option) {
+        if (!option.defname().equals("owned_by")) {
+            require(OPTIONS.contains(option.defname()));
+
+            return;
+        }
+
+        require(option.arg() instanceof NodeList);
+
+        List<String> column = names(((NodeList) option.arg()).items());
+
+        require(
+                column.size() == 2 && createdObjects.contains(column.getFirst())
+                        || column.size() == 3 && column.getFirst().equals(schema));
+    }
+
+    private void checkSetting(VariableSetStmt setting) {
+        checkFields(setting);
+
+        List<String> values =
+                setting.args().stream().map(BackupStatementChecker::constant).toList();
+
+        if (setting.name().equals("search_path")) {
+            require(values.equals(List.of(schema)) || values.equals(List.of(schema, "pg_catalog")));
+
+            return;
+        }
+
+        require(
+                values.size() == 1
+                        && values.getFirst()
+                                .toLowerCase(Locale.ROOT)
+                                .equals(SETTINGS.get(setting.name())));
+    }
+
+    private Action checkSelect(SelectStmt select, String statement) {
+        checkFields(select);
+        require(
+                select.targetList().size() == 1
+                        && select.targetList().getFirst() instanceof ResTarget);
+
+        ResTarget target = (ResTarget) select.targetList().getFirst();
+
+        checkFields(target);
+        require(target.val() instanceof FuncCall);
+
+        FuncCall call = (FuncCall) target.val();
+
+        checkFields(call);
+
+        List<String> function = names(call.funcname());
+
+        require(function.size() == 2 && function.getFirst().equals("pg_catalog"));
+
+        List<String> arguments =
+                call.args().stream().map(BackupStatementChecker::constant).toList();
+
+        switch (function.getLast()) {
+            case "set_config" -> require(arguments.equals(List.of("search_path", "", "false")));
+            case "setval" -> {
+                require(arguments.size() == 3);
+                checkOwnObject(arguments.getFirst());
             }
+            case "lo_create", "lo_open", "lo_close" -> {
+                require(arguments.stream().allMatch(StringUtils::isNumeric));
 
-            expect(")");
+                // The restore finds the object ids in these by their text, so it must be the usual.
+                require(statement.startsWith("SELECT pg_catalog.lo_"));
 
-            return action;
-        }
-
-        private void largeObject(String function) {
-            switch (function) {
-                case "lo_create" -> require(string().matches("\\d+"));
-                case "lo_open" -> {
-                    require(string().matches("\\d+"));
-                    expect(",");
-                    integer();
-                }
-                case "lowrite" -> {
-                    integer();
-                    expect(",");
-                    require(string().matches("\\\\x[0-9a-fA-F]*"));
-                }
-                default -> integer();
+                return Action.LARGE_OBJECT;
             }
+            default -> throw new RefusedException();
         }
 
-        private void copy() {
-            ownObject();
+        return Action.EXECUTE;
+    }
 
-            if (peek("(")) {
-                names();
-            }
+    private static String constant(Node node) {
+        require(node instanceof A_Const);
 
-            expect("from");
-            expect("stdin");
+        return switch (((A_Const) node).val()) {
+            case StringValue value -> value.sval();
+            case IntegerValue value -> String.valueOf(value.ival());
+            case FloatValue value -> value.fval();
+            case BooleanValue value -> String.valueOf(value.boolval());
+            case null, default -> throw new RefusedException();
+        };
+    }
+
+    /** A name with no schema or table before it. */
+    private static String singleName(List<Node> nodes) {
+        List<String> names = names(nodes);
+
+        require(names.size() == 1);
+
+        return names.getFirst();
+    }
+
+    private static List<String> names(List<Node> nodes) {
+        return nodes.stream()
+                .map(
+                        node -> {
+                            require(node instanceof StringValue);
+
+                            return ((StringValue) node).sval();
+                        })
+                .toList();
+    }
+
+    private static Object valueOf(RecordComponent field, Record node) {
+        try {
+            return field.getAccessor().invoke(node);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Map.Entry<Class<?>, Map<String, Set<String>>> allow(
+            Class<? extends Record> node, String... fields) {
+        Set<String> existing = new HashSet<>();
+
+        for (RecordComponent field : node.getRecordComponents()) {
+            existing.add(field.getName());
         }
 
-        private void create() {
-            if (accept("schema")) {
-                ownSchema();
-                schemaCreated = true;
-            } else if (accept("table")) {
-                newObject();
-                table();
-            } else if (accept("sequence")) {
-                newObject();
-                sequenceOptions();
-            } else {
-                accept("unique");
-                expect("index");
-                name();
-                expect("on");
-                accept("only");
-                ownObject();
-                index();
-            }
+        Map<String, Set<String>> allowed = new HashMap<>();
+
+        Arrays.stream(fields)
+                .map(field -> field.split("=", 2))
+                .forEach(
+                        field -> {
+                            if (!existing.contains(field[0])) {
+                                throw new IllegalArgumentException(
+                                        node.getSimpleName() + " has no " + field[0]);
+                            }
+
+                            allowed.put(
+                                    field[0],
+                                    field.length == 1 ? Set.of() : Set.of(field[1].split("\\|")));
+                        });
+
+        return Map.entry(node, allowed);
+    }
+
+    private static void require(boolean condition) {
+        if (!condition) {
+            throw new RefusedException();
         }
-
-        private void table() {
-            expect("(");
-
-            if (accept(")")) {
-                return;
-            }
-
-            do {
-                if (accept("constraint")) {
-                    name();
-                    tableConstraint();
-                } else {
-                    name();
-                    type();
-                    columnOptions();
-                }
-            } while (accept(","));
-
-            expect(")");
-        }
-
-        private void columnOptions() {
-            while (!peek(",") && !peek(")")) {
-                if (accept("default")) {
-                    defaultValue();
-                    continue;
-                }
-
-                if (accept("constraint")) {
-                    name();
-                }
-
-                expect("not");
-                expect("null");
-            }
-        }
-
-        private void type() {
-            String type = word();
-
-            switch (type) {
-                case "character" -> {
-                    accept("varying");
-                    size();
-                }
-                case "numeric" -> size();
-                case "double" -> expect("precision");
-                case "time", "timestamp" -> {
-                    size();
-
-                    if (!accept("with")) {
-                        expect("without");
-                    }
-
-                    expect("time");
-                    expect("zone");
-                }
-                case "public" -> {
-                    // The pgvector extension, the only one Biblivre installs.
-                    expect(".");
-                    expect("vector");
-                    size();
-                }
-                default -> require(SIMPLE_TYPES.contains(type));
-            }
-
-            while (accept("[")) {
-                expect("]");
-            }
-        }
-
-        private void size() {
-            if (accept("(")) {
-                integer();
-
-                if (accept(",")) {
-                    integer();
-                }
-
-                expect(")");
-            }
-        }
-
-        /** Runs for each restored row, so it takes no function other than these. */
-        private void defaultValue() {
-            if (accept("nextval")) {
-                expect("(");
-
-                ownObject(string());
-                expect("::");
-
-                expect("regclass");
-                expect(")");
-
-                return;
-            }
-
-            if (accept("now")) {
-                expect("(");
-                expect(")");
-
-                return;
-            }
-
-            if (accept("current_timestamp") || accept("null") || acceptBoolean()) {
-                castToType();
-
-                return;
-            }
-
-            if (accept("(")) {
-                defaultValue();
-                expect(")");
-            } else if (peek().type() == Type.STRING) {
-                string();
-            } else {
-                number();
-            }
-
-            castToType();
-        }
-
-        private void castToType() {
-            while (accept("::")) {
-                type();
-            }
-        }
-
-        private void sequenceOptions() {
-            while (!peek(";")) {
-                if (accept("as")) {
-                    type();
-                } else if (accept("start")) {
-                    accept("with");
-                    integer();
-                } else if (accept("increment")) {
-                    accept("by");
-                    integer();
-                } else if (accept("no")) {
-                    require(accept("minvalue") || accept("maxvalue") || accept("cycle"));
-                } else if (accept("minvalue") || accept("maxvalue") || accept("cache")) {
-                    integer();
-                } else {
-                    expect("cycle");
-                }
-            }
-        }
-
-        private void index() {
-            expect("using");
-            require(INDEX_METHODS.contains(word()));
-            expect("(");
-
-            do {
-                indexElement();
-            } while (accept(","));
-
-            expect(")");
-
-            if (accept("with")) {
-                expect("(");
-
-                do {
-                    word();
-                    expect("=");
-                    require(next().text().matches("\\w+"));
-                } while (accept(","));
-
-                expect(")");
-            }
-
-            if (accept("where")) {
-                expression();
-            }
-        }
-
-        private void indexElement() {
-            if (peek("(")) {
-                expression();
-            } else if (EXPRESSION_FUNCTIONS.contains(peek().text())
-                    && tokens.get(position + 1).text().equals("(")) {
-                word();
-                expression();
-            } else {
-                name();
-            }
-
-            // Operator class and order.
-            while (peek().type() == Type.WORD) {
-                if (accept("public")) {
-                    expect(".");
-                    require(word().startsWith("vector_"));
-                } else {
-                    require(word().matches("\\w+_ops|asc|desc|nulls|first|last"));
-                }
-            }
-        }
-
-        /**
-         * A condition or computed index value, in parentheses. It can combine columns, constants
-         * and operators, but call only a few harmless functions.
-         */
-        private void expression() {
-            expect("(");
-
-            int depth = 1;
-            Token previous = null;
-
-            while (depth > 0) {
-                Token token = next();
-
-                if (token.type() == Type.END || is(token, ";") || is(token, ".")) {
-                    throw new UnexpectedTokenException();
-                }
-
-                if (token.type() == Type.WORD) {
-                    require(!FORBIDDEN_IN_EXPRESSIONS.contains(token.text()));
-                }
-
-                if (previous != null && is(previous, "::")) {
-                    position--;
-                    type();
-                    previous = null;
-                    continue;
-                }
-
-                if (is(token, "(")) {
-                    require(!isFunctionCall(previous));
-                    depth++;
-                } else if (is(token, ")")) {
-                    depth--;
-                }
-
-                previous = token;
-            }
-        }
-
-        private boolean isFunctionCall(Token beforeParenthesis) {
-            if (beforeParenthesis == null || beforeParenthesis.type() == Type.SYMBOL) {
-                return false;
-            }
-
-            return beforeParenthesis.type() != Type.WORD
-                    || !(EXPRESSION_FUNCTIONS.contains(beforeParenthesis.text())
-                            || EXPRESSION_KEYWORDS.contains(beforeParenthesis.text()));
-        }
-
-        private void alter() {
-            if (accept("sequence")) {
-                ownObject();
-                expect("owned");
-                expect("by");
-                ownColumn();
-
-                return;
-            }
-
-            expect("table");
-            accept("only");
-            ownObject();
-
-            if (accept("add")) {
-                expect("constraint");
-                name();
-                tableConstraint();
-
-                return;
-            }
-
-            if (accept("cluster")) {
-                expect("on");
-                name();
-
-                return;
-            }
-
-            expect("alter");
-            expect("column");
-            name();
-            expect("set");
-
-            if (accept("statistics")) {
-                integer();
-            } else if (accept("storage")) {
-                require(Set.of("plain", "external", "extended", "main").contains(word()));
-            } else {
-                expect("default");
-                defaultValue();
-            }
-        }
-
-        private void tableConstraint() {
-            if (accept("check")) {
-                expression();
-
-                if (accept("not")) {
-                    expect("valid");
-                }
-
-                return;
-            }
-
-            if (accept("foreign")) {
-                expect("key");
-                names();
-                expect("references");
-                ownObject();
-                names();
-                foreignKeyOptions();
-
-                return;
-            }
-
-            if (accept("primary")) {
-                expect("key");
-            } else {
-                expect("unique");
-            }
-
-            names();
-            deferrable();
-        }
-
-        private void foreignKeyOptions() {
-            while (accept("on")) {
-                require(accept("update") || accept("delete"));
-
-                if (accept("set")) {
-                    require(accept("null") || accept("default"));
-                } else if (accept("no")) {
-                    expect("action");
-                } else {
-                    require(accept("cascade") || accept("restrict"));
-                }
-            }
-
-            deferrable();
-
-            if (accept("not")) {
-                expect("valid");
-            }
-        }
-
-        private void deferrable() {
-            if (accept("deferrable") && accept("initially")) {
-                expect("deferred");
-            }
-        }
-
-        private void names() {
-            expect("(");
-
-            do {
-                name();
-            } while (accept(","));
-
-            expect(")");
-        }
-
-        private void ownSchema() {
-            require(name().equals(schema));
-        }
-
-        /**
-         * A table or sequence of the schema. Older dumps leave the schema out. Then it must be one
-         * the backup created, as any other name could be found in {@code public} or {@code
-         * pg_catalog}, which are in the search path too.
-         */
-        private void ownObject() {
-            String name = name();
-
-            if (accept(".")) {
-                require(name.equals(schema));
-                name();
-            } else {
-                require(createdObjects.contains(name));
-            }
-        }
-
-        /**
-         * Without its schema created first, an unqualified object would end up in {@code public}.
-         */
-        private void newObject() {
-            String name = name();
-
-            if (accept(".")) {
-                require(name.equals(schema));
-                name = name();
-            } else {
-                require(schemaCreated);
-            }
-
-            createdObjects.add(name);
-        }
-
-        private void ownColumn() {
-            String first = name();
-            expect(".");
-            name();
-
-            if (accept(".")) {
-                require(first.equals(schema));
-                name();
-            } else {
-                require(createdObjects.contains(first));
-            }
-        }
-
-        /** The same, for a name inside a string, as in {@code nextval('library.users_id_seq')}. */
-        private void ownObject(String text) {
-            Parser parser = new Parser(tokenize(text));
-
-            parser.ownObject();
-
-            require(parser.peek().type() == Type.END);
-        }
-
-        private String name() {
-            Token token = next();
-
-            require(token.type() == Type.WORD || token.type() == Type.QUOTED_NAME);
-
-            return token.text();
-        }
-
-        private String word() {
-            Token token = next();
-
-            require(token.type() == Type.WORD);
-
-            return token.text();
-        }
-
-        private String string() {
-            Token token = next();
-
-            require(token.type() == Type.STRING);
-
-            return token.text();
-        }
-
-        private void number() {
-            accept("-");
-
-            require(next().type() == Type.NUMBER);
-        }
-
-        private void integer() {
-            accept("-");
-
-            Token token = next();
-
-            require(token.type() == Type.NUMBER && StringUtils.isNumeric(token.text()));
-        }
-
-        private boolean acceptBoolean() {
-            return accept("true") || accept("false");
-        }
-
-        private Token peek() {
-            return tokens.get(position);
-        }
-
-        private boolean peek(String text) {
-            return is(peek(), text);
-        }
-
-        private Token next() {
-            Token token = peek();
-
-            if (token.type() != Type.END) {
-                position++;
-            }
-
-            return token;
-        }
-
-        private boolean accept(String text) {
-            if (!peek(text)) {
-                return false;
-            }
-
-            position++;
-
-            return true;
-        }
-
-        private void expect(String text) {
-            require(accept(text));
-        }
-
-        /** Whether the token is this keyword or symbol. A quoted name or string never is. */
-        private static boolean is(Token token, String text) {
-            return (token.type() == Type.WORD || token.type() == Type.SYMBOL)
-                    && token.text().equals(text);
+    }
+
+    private static final class RefusedException extends RuntimeException {
+        RefusedException() {
+            super(null, null, false, false);
         }
     }
 }

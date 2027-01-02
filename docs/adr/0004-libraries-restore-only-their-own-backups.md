@@ -15,6 +15,12 @@ A backup's content is not trusted either, whoever restores it. Only the statemen
 - **A backup folder per library**: moves existing backups, and custom `general.backup_path` values would still be shared
 - **Metadata, overridden by the uploader** (chosen): whoever uploads a backup already has that file, so its name inside doesn't need to match
 
+For reading the backup's statements:
+
+- **Our own tokenizer and grammar**: one more SQL parser to maintain, and where it reads a statement differently from PostgreSQL, a check can be bypassed
+- **JSqlParser**, already used for reports: does not read `COPY ... FROM stdin`, and returns some expressions as plain text
+- **pg-parser** (chosen): PostgreSQL's own parser, compiled to WebAssembly and run inside the JVM, so nothing native to install
+
 ## Consequences
 
 - To restore a backup taken under another library name, a library uploads it, or the global administration restores it into that library
@@ -24,4 +30,5 @@ A backup's content is not trusted either, whoever restores it. Only the statemen
 - A library backup restored into a single-library installation keeps that installation's own global settings
 - Files uploaded before this decision have no owner in their name and follow `backup.meta`
 - An update that adds a new kind of database object must be added to `BackupStatementChecker`, or new backups can't be restored; `RestoreFromPgDumpTest` fails until then
+- `BackupStatementChecker` names the fields of the parse tree that may be set; an update of pg-parser that renames one fails its tests
 - Backups of a schema with objects added by hand, such as views, are refused

@@ -85,7 +85,9 @@ public class RestoreService {
      *     that schema; the statements before it have already run
      */
     public void processRestore(File restore, String schema) throws RestoreException {
-        processRestore(restore, new BackupStatementChecker(schema));
+        try (BackupStatementChecker checker = new BackupStatementChecker(schema)) {
+            processRestore(restore, checker);
+        }
     }
 
     private void processRestore(File restore, BackupStatementChecker checker)
@@ -450,11 +452,13 @@ public class RestoreService {
             File path, String extension, String schema, String targetSchema)
             throws RestoreException {
 
-        BackupStatementChecker checker = processSchemaAndData(path, extension, schema);
+        try (BackupStatementChecker checker = new BackupStatementChecker(schema)) {
+            processSchemaAndData(path, extension, schema, checker);
 
-        State.writeLog("Processing media for '" + schema + "'");
+            State.writeLog("Processing media for '" + schema + "'");
 
-        processMediaRestore(new File(path, schema + ".media." + extension), schema, checker);
+            processMediaRestore(new File(path, schema + ".media." + extension), schema, checker);
+        }
 
         processMediaRestoreFolder(
                 new File(path, schema), schema, StringUtils.defaultIfBlank(targetSchema, schema));
@@ -462,13 +466,14 @@ public class RestoreService {
 
     /** Restores the global schema, which has no media. */
     public void processGlobalRestore(File path, String extension) throws RestoreException {
-        processSchemaAndData(path, extension, Constants.GLOBAL_SCHEMA);
+        try (BackupStatementChecker checker = new BackupStatementChecker(Constants.GLOBAL_SCHEMA)) {
+            processSchemaAndData(path, extension, Constants.GLOBAL_SCHEMA, checker);
+        }
     }
 
-    private BackupStatementChecker processSchemaAndData(File path, String extension, String schema)
+    private void processSchemaAndData(
+            File path, String extension, String schema, BackupStatementChecker checker)
             throws RestoreException {
-        BackupStatementChecker checker = new BackupStatementChecker(schema);
-
         State.writeLog("Processing schema for '" + schema + "'");
 
         processRestore(new File(path, schema + ".schema." + extension), checker);
@@ -476,8 +481,6 @@ public class RestoreService {
         State.writeLog("Processing data for '" + schema + "'");
 
         processRestore(new File(path, schema + ".data." + extension), checker);
-
-        return checker;
     }
 
     public void processSchemaRenames(Map<String, String> preRenameSchemas) throws RestoreException {
