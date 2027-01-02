@@ -331,7 +331,7 @@
   "circulation.lending.page.holding.pagination": "Páginas de ejemplares",
   "circulation.lending.page.holding.result_count": "{count, plural, one {# ejemplar} other {# ejemplares}}",
   "circulation.lending.page.holding.search_hint": "Lea el código de barras o escriba el sello patrimonial: si solo coincide un ejemplar disponible, el préstamo se realiza en el momento (excepto cuando el título está reservado para otros lectores).",
-  "circulation.lending.page.holding.search_ignored": "\"{query}\" no se buscó porque había otra operación en curso. Pulse Enter para buscarlo.",
+  "circulation.lending.page.holding.search_ignored": "\"{query}\" no se buscó porque había otra operación en curso. Búsquelo de nuevo.",
   "circulation.lending.page.holding.search_label": "Buscar ejemplar",
   "circulation.lending.page.holding.search_placeholder": "Sello patrimonial, título o autor",
   "circulation.lending.page.holding.title": "Ejemplar",

@@ -104,6 +104,7 @@ const useCirculationLending = () => {
     'submitted',
   )
   const latestHoldingQueryRef = useRef('')
+  const submittedHoldingQueryRef = useRef('')
   const lastReturnTitleRef = useRef<HTMLHeadingElement>(null)
 
   const [operations, setOperations] = useState<SessionOperation[]>([])
@@ -332,6 +333,7 @@ const useCirculationLending = () => {
 
   const clearHoldingSearch = () => {
     changeHoldingQuery('')
+    setHoldingNotice(undefined)
     setHoldingResults(null)
     setHoldingPaging(null)
     focusHoldingSearch()
@@ -393,28 +395,45 @@ const useCirculationLending = () => {
     holdingInputStateRef.current = 'edited'
     latestHoldingQueryRef.current = query
     setHoldingQuery(query)
-    setHoldingNotice(undefined)
+  }
+
+  const selectFocusedHoldingInput = () => {
+    const input = holdingInputRef.current
+
+    if (input && input === document.activeElement) {
+      input.select()
+    }
+  }
+
+  // Shown until the next search. Not a toast, which the one with the lending's
+  // outcome would replace.
+  const reportIgnoredSearch = () => {
+    const query = latestHoldingQueryRef.current.trim()
+
+    if (query === '' || query === submittedHoldingQueryRef.current) {
+      return
+    }
+
+    const notice = formatMessage(
+      {
+        defaultMessage:
+          '"{query}" não foi pesquisado porque havia outra operação em andamento. Pesquise novamente.',
+        id: 'circulation.lending.page.holding.search_ignored',
+      },
+      { query },
+    )
+    setHoldingNotice(notice)
+    setAnnouncement(notice)
+    // Scanning again replaces the code; Enter searches it.
+    selectFocusedHoldingInput()
   }
 
   const settleHoldingInput = () => {
     const input = holdingInputRef.current
-    const query = latestHoldingQueryRef.current.trim()
 
-    if (holdingInputStateRef.current === 'ignored' && query !== '') {
-      // Not a toast, which would replace the one with the lending's outcome.
-      const notice = formatMessage(
-        {
-          defaultMessage:
-            '"{query}" não foi pesquisado porque havia outra operação em andamento. Pressione Enter para pesquisar.',
-          id: 'circulation.lending.page.holding.search_ignored',
-        },
-        { query },
-      )
-      setHoldingNotice(notice)
-      setAnnouncement(notice)
-      // Scanning again replaces the code; Enter searches it.
-      input?.focus()
-      input?.select()
+    if (holdingInputStateRef.current === 'ignored') {
+      // The finished operation may have announced its own result meanwhile.
+      reportIgnoredSearch()
     } else if (
       holdingInputStateRef.current === 'submitted' &&
       input &&
@@ -541,26 +560,22 @@ const useCirculationLending = () => {
     if (isHoldingBusyRef.current) {
       if (holdingInputStateRef.current === 'edited') {
         holdingInputStateRef.current = 'ignored'
+        reportIgnoredSearch()
       }
 
       return Promise.resolve()
     }
 
     return runHoldingTask(() => {
+      const query = (queryOverride ?? holdingQuery).trim()
+
       holdingInputStateRef.current = 'submitted'
+      submittedHoldingQueryRef.current = query
       setHoldingNotice(undefined)
-      const input = holdingInputRef.current
-
       // The next code read replaces this one instead of being appended to it.
-      if (input && input === document.activeElement) {
-        input.select()
-      }
+      selectFocusedHoldingInput()
 
-      return loadHoldings(
-        page,
-        includeLentOnly,
-        (queryOverride ?? holdingQuery).trim(),
-      )
+      return loadHoldings(page, includeLentOnly, query)
     })
   }
 
