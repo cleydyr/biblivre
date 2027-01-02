@@ -94,6 +94,9 @@ const useCirculationLending = () => {
   const readerInputRef = useRef<HTMLInputElement | null>(null)
   // Identifies the reader search whose response is still wanted.
   const readerRequestRef = useRef(0)
+  // True from a holding search until the lending it may start has finished. A
+  // ref, because a second Enter can arrive before the next render.
+  const isHoldingBusyRef = useRef(false)
   const lastReturnTitleRef = useRef<HTMLHeadingElement>(null)
 
   const [operations, setOperations] = useState<SessionOperation[]>([])
@@ -379,6 +382,21 @@ const useCirculationLending = () => {
     }
   }
 
+  // Drops the task, instead of queueing it, while another one is running.
+  const runHoldingTask = async (task: () => Promise<void>) => {
+    if (isHoldingBusyRef.current) {
+      return
+    }
+
+    isHoldingBusyRef.current = true
+
+    try {
+      await task()
+    } finally {
+      isHoldingBusyRef.current = false
+    }
+  }
+
   const lend = async (bag: HoldingLendingBag) => {
     if (!reader) {
       return
@@ -410,12 +428,11 @@ const useCirculationLending = () => {
     }
   }
 
-  const searchHoldings = async (
-    page = 1,
-    includeLentOnly = onlyLent,
-    queryOverride?: string,
+  const loadHoldings = async (
+    page: number,
+    includeLentOnly: boolean,
+    query: string,
   ) => {
-    const query = (queryOverride ?? holdingQuery).trim()
     const response = await holdingSearchMutation.mutateAsync({
       query,
       holding_list_lendings: includeLentOnly,
@@ -460,11 +477,37 @@ const useCirculationLending = () => {
       !isReservedForOtherReaders(match, reader)
     ) {
       await lend(match)
-      setHoldingQuery('')
+      // Staff may already be typing the next code.
+      setHoldingQuery((current) => (current.trim() === query ? '' : current))
     }
   }
 
+  const searchHoldings = (
+    page = 1,
+    includeLentOnly = onlyLent,
+    queryOverride?: string,
+  ) =>
+    runHoldingTask(() => {
+      const input = holdingInputRef.current
+
+      // The next code read replaces this one instead of being appended to it.
+      if (input && input === document.activeElement) {
+        input.select()
+      }
+
+      return loadHoldings(
+        page,
+        includeLentOnly,
+        (queryOverride ?? holdingQuery).trim(),
+      )
+    })
+
   const changeOnlyLent = (value: boolean) => {
+    // The results on their way would not match the new filter.
+    if (isHoldingBusyRef.current) {
+      return
+    }
+
     setOnlyLent(value)
 
     if (holdingResults !== null) {
@@ -649,7 +692,7 @@ const useCirculationLending = () => {
       results: holdingResults,
       paging: holdingPaging,
       emptyMessage: holdingEmptyMessage,
-      isLoading: holdingSearchMutation.isPending,
+      isLoading: holdingSearchMutation.isPending || lendMutation.isPending,
       inputRef: setHoldingInput,
       onSearch: searchHoldings,
       onClear: clearHoldingSearch,
@@ -662,7 +705,7 @@ const useCirculationLending = () => {
     isMutating,
     onSelectReader: selectReader,
     onClearReader: clearReader,
-    onLend: lend,
+    onLend: (bag: HoldingLendingBag) => runHoldingTask(() => lend(bag)),
     onRenew: renew,
     onReturn: giveBack,
     onPrintReceipt: printReceipt,
