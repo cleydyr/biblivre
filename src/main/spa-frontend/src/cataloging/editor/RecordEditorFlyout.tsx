@@ -120,8 +120,21 @@ const RecordEditorFlyout: FC<Props> = ({
   })
   const formFields = useCataloguingFormFields()
 
+  // The editor holds the unsaved edits, so once a record is loaded it must stay
+  // mounted. A failed refetch keeps the query's data, but a refetch answered
+  // with `success: false` replaces it, so the last loaded record is kept here.
+  const fetched = record.data?.success ? record.data.data : undefined
+  const [lastLoaded, setLastLoaded] = useState(fetched)
+
+  if (fetched && fetched !== lastLoaded) {
+    setLastLoaded(fetched)
+  }
+
+  const loaded =
+    fetched ?? (lastLoaded?.id === recordId ? lastLoaded : undefined)
+
   const renderBody = () => {
-    if (record.isError || (record.isSuccess && !record.data.success)) {
+    if (!isNew && !loaded && !record.isPending) {
       return (
         <EuiEmptyPrompt
           actions={[
@@ -166,11 +179,9 @@ const RecordEditorFlyout: FC<Props> = ({
       )
     }
 
-    if (!formFields.isSuccess || (!isNew && !record.data?.success)) {
+    if (!formFields.isSuccess || (!isNew && !loaded)) {
       return <LoadingState />
     }
-
-    const loaded = record.data?.success ? record.data.data : undefined
 
     return (
       <RecordEditor
