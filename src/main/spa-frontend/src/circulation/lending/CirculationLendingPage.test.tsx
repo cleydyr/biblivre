@@ -389,6 +389,15 @@ describe('CirculationLendingPage', () => {
       ).toBeGreaterThan(0)
     })
 
+    it('replaces a repeated scan with the next code', async () => {
+      const user = userEvent.setup()
+      const finishLending = await scanWithPendingLending(user)
+      await user.keyboard('T-21{Enter}T-22{Enter}')
+      await finishLending()
+
+      expect(holdingField()).toHaveValue('T-22')
+    })
+
     it('does not report a repeated scan of a holding that is not lent', async () => {
       const user = userEvent.setup()
       const search = deferred<LendingHoldingSearchResponse>()

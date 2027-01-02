@@ -408,6 +408,9 @@ const useCirculationLending = () => {
   // Shown until the next search. Not a toast, which the one with the lending's
   // outcome would replace.
   const reportIgnoredSearch = () => {
+    // Scanning again replaces the code; Enter searches it.
+    selectFocusedHoldingInput()
+
     const query = latestHoldingQueryRef.current.trim()
 
     if (query === '' || query === submittedHoldingQueryRef.current) {
@@ -424,8 +427,6 @@ const useCirculationLending = () => {
     )
     setHoldingNotice(notice)
     setAnnouncement(notice)
-    // Scanning again replaces the code; Enter searches it.
-    selectFocusedHoldingInput()
   }
 
   const settleHoldingInput = () => {
