@@ -18,7 +18,10 @@ Custom report templates are now tied to their library and checked more strictly.
   libraries. Dollar quoting (`$$`), backslashes, `E''`/`U&''` strings and nested
   comments are refused.
 - **Report generation is bounded.** Each SQL query of a report may run for at most
-  60 seconds and return at most 10,000 rows, and the PDF may not exceed 20 MiB.
+  60 seconds and return at most 10,000 rows, and the PDF may not exceed 20 MiB. A
+  report over any of these limits is refused with a message that says which one; rows
+  are never left out. To total more than 10,000 rows, such as in a crosstab, aggregate
+  them in the query (`GROUP BY`).
   Compiling and rendering the PDF have no time limit of their own. At most 2 reports
   are generated at once per library (4 across the server); further requests ask the
   user to try again shortly.
