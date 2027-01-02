@@ -4,8 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +23,7 @@ import biblivre.core.SchemaThreadLocal;
 import biblivre.core.Updates;
 import biblivre.core.configurations.ConfigurationBO;
 import biblivre.core.exceptions.ValidationException;
+import biblivre.core.function.UnsafeRunnable;
 import biblivre.core.schemas.SchemaDAO;
 import biblivre.core.utils.Constants;
 import biblivre.login.InitialAdminPassword;
@@ -149,6 +156,17 @@ class RestoreBOTest {
     }
 
     private static class NoOpRestoreService extends RestoreService {
+        @Override
+        public void inTransaction(UnsafeRunnable work) throws RestoreException {
+            try {
+                work.run();
+            } catch (RestoreException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new RestoreException(e);
+            }
+        }
+
         @Override
         public void processSchemaRenames(Map<String, String> renames) throws RestoreException {}
 
@@ -566,6 +584,56 @@ class RestoreBOTest {
         assertEquals(Set.of("global", "single"), database);
     }
 
+    /** The previous data is only dropped once the restored library is registered. */
+    @Test
+    void restore_whenTheLibraryCannotBeRegistered_putsThePreviousDataBack() throws Exception {
+        assertPreviousDataIsBackAfter(
+                new NoOpRestoreService() {
+                    @Override
+                    public void addSchemaToSchemaTable(String schema, String title) {
+                        throw new IllegalStateException("bad title");
+                    }
+                });
+    }
+
+    @Test
+    void restore_afterAnError_putsThePreviousDataBack() throws Exception {
+        assertPreviousDataIsBackAfter(
+                new NoOpRestoreService() {
+                    @Override
+                    public void processSchemaRestores(
+                            File path, String extension, String schema, String targetSchema) {
+                        throw new StackOverflowError();
+                    }
+                });
+    }
+
+    private void assertPreviousDataIsBackAfter(RestoreService failing) throws Exception {
+        RestoreOperation restoreOperation = new RestoreOperation();
+        restoreOperation.setValid(true);
+        restoreOperation.setBackup(createMinimalBackupZip());
+        restoreOperation.setSchemas(Map.of("single", Pair.of("Library", "Subtitle")));
+        restoreOperation.setRestoreSchemas(Map.of("single", "single"));
+
+        RestoreService restoreService = spy(failing);
+        doNothing().when(restoreService).dropSchemaIfExists(anyString());
+
+        RestoreBO restoreBO = new RestoreBO();
+        restoreBO.setBackupBO(new StubBackupBO());
+        restoreBO.setSchemaDAO(mock(SchemaDAO.class));
+        restoreBO.setRestoreService(restoreService);
+
+        State.start();
+
+        assertThrows(RestoreException.class, () -> restoreBO.restore(restoreOperation, null));
+
+        verify(restoreService, never()).dropSchema(anyString());
+        verify(restoreService).dropSchemaIfExists("single");
+        verify(restoreService, atLeastOnce())
+                .processSchemaRenames(
+                        argThat(RestoreBOTest::renamesTemporarySchemasBackToOriginal));
+    }
+
     @Test
     void list_ordersByDateWithUndatedBackupsLast() throws Exception {
         writeDatedBackup("b.b5bz", null);
@@ -608,7 +676,9 @@ class RestoreBOTest {
         "single, pg_catalog",
         "single, public",
         "global, gba",
-        "single, global"
+        "single, global",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, gba",
+        "single, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     })
     void restore_refusesUnsafeSchemaNames(String source, String target) throws Exception {
         RestoreOperation restoreOperation = new RestoreOperation();

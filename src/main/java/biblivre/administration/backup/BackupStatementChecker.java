@@ -2,6 +2,7 @@ package biblivre.administration.backup;
 
 import biblivre.administration.backup.exception.RestoreStatementRefusedException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,7 +14,9 @@ import org.apache.commons.lang3.StringUtils;
 /**
  * Decides which statements of a backup file may run. A backup can be uploaded, so its SQL is not
  * trusted: only the statements {@code pg_dump} writes for a Biblivre schema are accepted, and only
- * on objects of the schema the file belongs to. Anything not recognized is refused.
+ * on objects of the schema the backup belongs to. Anything not recognized is refused.
+ *
+ * <p>Use one instance for all the files of a schema, in order: it remembers what they create.
  */
 final class BackupStatementChecker {
     enum Action {
@@ -105,10 +108,13 @@ final class BackupStatementChecker {
 
     private final String schema;
 
+    /** Tables and sequences the backup created, the only ones it may name without the schema. */
+    private final Set<String> createdObjects = new HashSet<>();
+
     private boolean schemaCreated;
 
     /**
-     * @param schema the schema the file holds, under its name in the backup
+     * @param schema the schema the backup holds, under its name in the backup
      */
     BackupStatementChecker(String schema) {
         this.schema = schema;
@@ -125,8 +131,14 @@ final class BackupStatementChecker {
         }
 
         try {
-            return new Parser(tokenize(statement)).statement();
-        } catch (UnexpectedTokenException e) {
+            Action action = new Parser(tokenize(statement)).statement();
+
+            // The restore finds the object ids in these by their text, so it must be the usual.
+            require(action != Action.LARGE_OBJECT || statement.startsWith("SELECT pg_catalog.lo"));
+
+            return action;
+        } catch (UnexpectedTokenException | StackOverflowError e) {
+            // Nesting deep enough to overflow is never in a real backup.
             throw new RestoreStatementRefusedException(
                     "Statement not allowed in the backup of '%s': %s"
                             .formatted(
@@ -135,14 +147,20 @@ final class BackupStatementChecker {
         }
     }
 
+    private static void require(boolean condition) {
+        if (!condition) {
+            throw new UnexpectedTokenException();
+        }
+    }
+
     private static List<Token> tokenize(String statement) {
         List<Token> tokens = new ArrayList<>();
-        Matcher matcher = TOKEN.matcher(statement);
         String text = statement.stripTrailing();
+        Matcher matcher = TOKEN.matcher(text);
         int position = 0;
 
         while (position < text.length()) {
-            if (!matcher.find(position) || matcher.start() != position) {
+            if (!matcher.region(position, text.length()).lookingAt()) {
                 throw new UnexpectedTokenException();
             }
 
@@ -413,16 +431,8 @@ final class BackupStatementChecker {
             if (accept("nextval")) {
                 expect("(");
 
-                boolean castTwice = accept("(");
-
                 ownObject(string());
                 expect("::");
-
-                if (castTwice) {
-                    expect("text");
-                    expect(")");
-                    expect("::");
-                }
 
                 expect("regclass");
                 expect(")");
@@ -697,8 +707,9 @@ final class BackupStatementChecker {
         }
 
         /**
-         * A table, sequence or index of the schema. Older dumps leave the schema out; the search
-         * path during the restore then starts at this schema.
+         * A table or sequence of the schema. Older dumps leave the schema out. Then it must be one
+         * the backup created, as any other name could be found in {@code public} or {@code
+         * pg_catalog}, which are in the search path too.
          */
         private void ownObject() {
             String name = name();
@@ -706,6 +717,8 @@ final class BackupStatementChecker {
             if (accept(".")) {
                 require(name.equals(schema));
                 name();
+            } else {
+                require(createdObjects.contains(name));
             }
         }
 
@@ -713,11 +726,16 @@ final class BackupStatementChecker {
          * Without its schema created first, an unqualified object would end up in {@code public}.
          */
         private void newObject() {
-            int start = position;
+            String name = name();
 
-            ownObject();
+            if (accept(".")) {
+                require(name.equals(schema));
+                name = name();
+            } else {
+                require(schemaCreated);
+            }
 
-            require(schemaCreated || is(tokens.get(start + 1), "."));
+            createdObjects.add(name);
         }
 
         private void ownColumn() {
@@ -728,6 +746,8 @@ final class BackupStatementChecker {
             if (accept(".")) {
                 require(first.equals(schema));
                 name();
+            } else {
+                require(createdObjects.contains(first));
             }
         }
 
@@ -818,12 +838,6 @@ final class BackupStatementChecker {
         private static boolean is(Token token, String text) {
             return (token.type() == Type.WORD || token.type() == Type.SYMBOL)
                     && token.text().equals(text);
-        }
-
-        private static void require(boolean condition) {
-            if (!condition) {
-                throw new UnexpectedTokenException();
-            }
         }
     }
 }

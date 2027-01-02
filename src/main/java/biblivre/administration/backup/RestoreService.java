@@ -25,7 +25,9 @@ import biblivre.administration.backup.BackupStatementChecker.Action;
 import biblivre.administration.backup.exception.RestoreException;
 import biblivre.administration.backup.exception.RestoreStatementRefusedException;
 import biblivre.administration.setup.State;
+import biblivre.core.function.UnsafeRunnable;
 import biblivre.core.utils.CharPool;
+import biblivre.core.utils.Constants;
 import biblivre.database.util.PostgreSQLStatementIterable;
 import biblivre.digitalmedia.DigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaSchema;
@@ -83,8 +85,11 @@ public class RestoreService {
      *     that schema; the statements before it have already run
      */
     public void processRestore(File restore, String schema) throws RestoreException {
-        BackupStatementChecker checker = new BackupStatementChecker(schema);
+        processRestore(restore, new BackupStatementChecker(schema));
+    }
 
+    private void processRestore(File restore, BackupStatementChecker checker)
+            throws RestoreException {
         runScript(
                 restore,
                 statement -> {
@@ -208,19 +213,76 @@ public class RestoreService {
                         .formatted(quoteName(schema)));
     }
 
-    private void writeLine(String newLine) throws RestoreException {
+    /**
+     * Runs the changes {@code work} makes through this service in one transaction: either all of
+     * them take effect or none.
+     */
+    public void inTransaction(UnsafeRunnable work) throws RestoreException {
         try (Connection connection = datasource.getConnection()) {
             connection.setAutoCommit(false);
 
-            Statement statement = connection.createStatement();
+            transaction.set(connection);
 
-            statement.execute(newLine);
+            boolean completed = false;
 
-            connection.commit();
+            try {
+                work.run();
+
+                completed = true;
+            } finally {
+                transaction.remove();
+
+                if (completed) {
+                    connection.commit();
+                } else {
+                    connection.rollback();
+                }
+            }
+        } catch (RestoreException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RestoreException(e);
+        }
+    }
+
+    private void writeLine(String newLine) throws RestoreException {
+        execute(
+                connection -> {
+                    try (Statement statement = connection.createStatement()) {
+                        statement.execute(newLine);
+                    }
+                });
+    }
+
+    /** Uses the transaction of this thread, if there is one, or else commits right away. */
+    private void execute(SqlWork work) throws RestoreException {
+        Connection shared = transaction.get();
+
+        try {
+            if (shared != null) {
+                work.run(shared);
+
+                return;
+            }
+
+            try (Connection connection = datasource.getConnection()) {
+                connection.setAutoCommit(false);
+
+                work.run(connection);
+
+                connection.commit();
+            }
         } catch (SQLException e) {
             throw new RestoreException(e);
         }
     }
+
+    @FunctionalInterface
+    private interface SqlWork {
+        void run(Connection connection) throws SQLException;
+    }
+
+    private final ThreadLocal<Connection> transaction = new ThreadLocal<>();
 
     private record ObservableIterator<T>(Iterator<T> iterator, Consumer<T> inspector)
             implements Iterator<T> {
@@ -274,20 +336,16 @@ public class RestoreService {
     }
 
     private void executeUpdate(String sql, String... parameters) throws RestoreException {
-        try (Connection connection = datasource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            connection.setAutoCommit(false);
+        execute(
+                connection -> {
+                    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                        for (int i = 0; i < parameters.length; i++) {
+                            statement.setString(i + 1, parameters[i]);
+                        }
 
-            for (int i = 0; i < parameters.length; i++) {
-                statement.setString(i + 1, parameters[i]);
-            }
-
-            statement.executeUpdate();
-
-            connection.commit();
-        } catch (SQLException e) {
-            throw new RestoreException(e);
-        }
+                        statement.executeUpdate();
+                    }
+                });
     }
 
     private static String quoteName(String name) {
@@ -392,20 +450,34 @@ public class RestoreService {
             File path, String extension, String schema, String targetSchema)
             throws RestoreException {
 
-        State.writeLog("Processing schema for '" + schema + "'");
-
-        processRestore(new File(path, schema + ".schema." + extension), schema);
-
-        State.writeLog("Processing data for '" + schema + "'");
-
-        processRestore(new File(path, schema + ".data." + extension), schema);
+        BackupStatementChecker checker = processSchemaAndData(path, extension, schema);
 
         State.writeLog("Processing media for '" + schema + "'");
 
-        processMediaRestore(new File(path, schema + ".media." + extension), schema);
+        processMediaRestore(new File(path, schema + ".media." + extension), schema, checker);
 
         processMediaRestoreFolder(
                 new File(path, schema), schema, StringUtils.defaultIfBlank(targetSchema, schema));
+    }
+
+    /** Restores the global schema, which has no media. */
+    public void processGlobalRestore(File path, String extension) throws RestoreException {
+        processSchemaAndData(path, extension, Constants.GLOBAL_SCHEMA);
+    }
+
+    private BackupStatementChecker processSchemaAndData(File path, String extension, String schema)
+            throws RestoreException {
+        BackupStatementChecker checker = new BackupStatementChecker(schema);
+
+        State.writeLog("Processing schema for '" + schema + "'");
+
+        processRestore(new File(path, schema + ".schema." + extension), checker);
+
+        State.writeLog("Processing data for '" + schema + "'");
+
+        processRestore(new File(path, schema + ".data." + extension), checker);
+
+        return checker;
     }
 
     public void processSchemaRenames(Map<String, String> preRenameSchemas) throws RestoreException {
@@ -444,7 +516,8 @@ public class RestoreService {
         writeLine(newLine);
     }
 
-    private void processMediaRestore(File restore, String schema) throws RestoreException {
+    private void processMediaRestore(File restore, String schema, BackupStatementChecker checker)
+            throws RestoreException {
 
         if (restore == null) {
             log.info("===== Skipping File 'null' =====");
@@ -476,8 +549,6 @@ public class RestoreService {
                     new PostgreSQLStatementIterable(sourceIterator);
 
             Map<Long, Long> oidMap = new HashMap<>();
-
-            BackupStatementChecker checker = new BackupStatementChecker(schema);
 
             for (String statement : postgreSQLStatementIterable) {
                 String executableStatement = stripPsqlMetaCommands(statement);

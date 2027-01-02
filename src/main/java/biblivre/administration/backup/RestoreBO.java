@@ -50,6 +50,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -302,7 +303,9 @@ public class RestoreBO {
 
         State.writeLog("Starting psql");
 
-        boolean dataRestoreCompleted = false;
+        AtomicBoolean committing = new AtomicBoolean();
+
+        boolean replaced = false;
 
         Map<String, String> completedPreRenames = new LinkedHashMap<>();
 
@@ -334,19 +337,28 @@ public class RestoreBO {
                                         restoreSchemas.get(schema)));
             }
 
-            dataRestoreCompleted = true;
+            restoreService.inTransaction(
+                    () -> {
+                        restoreService.processSchemaRenames(context.getPostRenameSchemas());
 
-            restoreService.processSchemaRenames(context.getPostRenameSchemas());
+                        restoreService.processSchemaRenames(context.getRestoreRenamedSchemas());
 
-            restoreService.processSchemaRenames(context.getRestoreRenamedSchemas());
+                        unregister(context.getDeleteSchemas().keySet());
 
+                        postProcessRenames(dto, restoreSchemas, context);
+
+                        restoreService.removeNonExistingPGSchemaFromSchemasTable();
+
+                        committing.set(true);
+                    });
+
+            replaced = true;
+
+            // Only now, as the previous data is what a failure goes back to. Not in the
+            // transaction: dropping many libraries at once can exceed the locks it may hold.
             postProcessDeletes(context.getDeleteSchemas());
-
-            postProcessRenames(dto, restoreSchemas, context);
-
-            restoreService.removeNonExistingPGSchemaFromSchemasTable();
-        } catch (Exception exception) {
-            if (!dataRestoreCompleted) {
+        } catch (Throwable exception) { // NOPMD - also after an Error the libraries must go back
+            if (!replaced && !(committing.get() && mayHaveBeenReplaced(context))) {
                 revertTemporarySchemaNames(context, completedPreRenames, restoreSchemas, exception);
             }
 
@@ -358,11 +370,29 @@ public class RestoreBO {
         return true;
     }
 
+    /**
+     * The transaction can take effect and still fail, when the connection drops while the commit is
+     * being confirmed. Going back would then drop the restored libraries.
+     */
+    private boolean mayHaveBeenReplaced(RestoreContextHelper context) {
+        try {
+            Map<String, String> finalNames = context.getPostRenameSchemas();
+
+            // Without renames the previous libraries are still there either way.
+            return !finalNames.isEmpty()
+                    && backupBO.listDatabaseSchemas().containsAll(finalNames.values());
+        } catch (RuntimeException e) {
+            log.error("Failed to check whether the restored libraries are in use", e);
+
+            return true;
+        }
+    }
+
     private void revertTemporarySchemaNames(
             RestoreContextHelper context,
             Map<String, String> completedPreRenames,
             Map<String, String> restoreSchemas,
-            Exception restoreFailure) {
+            Throwable restoreFailure) {
         try {
             State.writeLog("Restore failed; reverting temporary schema names");
 
@@ -409,7 +439,7 @@ public class RestoreBO {
     private void addUnconfirmedRenames(
             RestoreContextHelper context,
             Map<String, String> completedPreRenames,
-            Exception restoreFailure) {
+            Throwable restoreFailure) {
         if (completedPreRenames.size() == context.getPreRenameSchemas().size()) {
             return;
         }
@@ -431,7 +461,7 @@ public class RestoreBO {
         }
     }
 
-    private static RestoreException toRestoreException(Exception exception) {
+    private static RestoreException toRestoreException(Throwable exception) {
         if (exception instanceof RestoreException restoreException) {
             return restoreException;
         }
@@ -444,17 +474,7 @@ public class RestoreBO {
     }
 
     private void processGlobalSchema(File directory, String extension) throws RestoreException {
-        State.writeLog("Processing schema for 'global'");
-
-        File ddlFile = new File(directory, "global.schema." + extension);
-
-        withGlobalSchema(() -> restoreService.processRestore(ddlFile, Constants.GLOBAL_SCHEMA));
-
-        State.writeLog("Processing data for 'global'");
-
-        File dmlFile = new File(directory, "global.data." + extension);
-
-        withGlobalSchema(() -> restoreService.processRestore(dmlFile, Constants.GLOBAL_SCHEMA));
+        withGlobalSchema(() -> restoreService.processGlobalRestore(directory, extension));
     }
 
     private void postProcessRenames(
@@ -503,9 +523,13 @@ public class RestoreBO {
             }
 
             restoreService.dropSchema(schemaToBeDeleted);
+        }
+    }
 
-            if (!globalSchema.equals(originalSchemaName)) {
-                restoreService.deleteSchemaFromSchemasTable(originalSchemaName);
+    private void unregister(Set<String> schemas) throws RestoreException {
+        for (String schema : schemas) {
+            if (!Constants.GLOBAL_SCHEMA.equals(schema)) {
+                restoreService.deleteSchemaFromSchemasTable(schema);
             }
         }
     }

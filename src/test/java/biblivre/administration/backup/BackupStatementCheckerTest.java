@@ -2,9 +2,11 @@ package biblivre.administration.backup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import biblivre.administration.backup.BackupStatementChecker.Action;
 import biblivre.administration.backup.exception.RestoreStatementRefusedException;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,7 +23,6 @@ class BackupStatementCheckerTest {
                 "SET search_path = gba, pg_catalog;",
                 "SELECT pg_catalog.set_config('search_path', '', false);",
                 "SELECT pg_catalog.setval('gba.users_id_seq', 12, true);",
-                "SELECT pg_catalog.setval('users_id_seq', 1, false);",
                 "CREATE SCHEMA gba;",
                 "CREATE SCHEMA \"gba\";",
                 "CREATE TABLE gba.users ( id integer NOT NULL, name character varying(80) DEFAULT"
@@ -57,12 +58,24 @@ class BackupStatementCheckerTest {
                 "CREATE TABLE bckv.users ( id integer );",
                 "CREATE TABLE \"GBA\".users ( id integer );",
                 "COPY global.logins (id) FROM stdin;",
+                // Without a schema, these may be in public or pg_catalog
+                "COPY pg_authid (rolname) FROM stdin;",
+                "SELECT pg_catalog.setval('users_id_seq', 1, false);",
+                "ALTER TABLE ONLY pg_class ALTER COLUMN relname SET DEFAULT 'x';",
+                "CREATE INDEX i ON spatial USING btree (a);",
+                "ALTER SEQUENCE gba.s OWNED BY t.id;",
+                "ALTER TABLE ONLY gba.t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES t(a);",
+                "ALTER TABLE ONLY gba.t ALTER COLUMN id SET DEFAULT nextval('s'::regclass);",
                 "SET search_path = bckv, pg_catalog;",
                 "SET search_path = gba, bckv;",
                 "SELECT pg_catalog.setval('bckv.users_id_seq', 1, true);",
                 "ALTER TABLE ONLY gba.t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES bckv.t(a);",
                 "ALTER SEQUENCE gba.s OWNED BY bckv.t.id;",
                 "ALTER TABLE ONLY gba.t ALTER COLUMN id SET DEFAULT nextval('bckv.s'::regclass);",
+                "ALTER TABLE ONLY gba.t ALTER COLUMN id SET DEFAULT"
+                        + " nextval(('gba.s'::text)::regclass);",
+                "select pg_catalog.lo_create('4242');",
+                "SELECT  pg_catalog . lo_create('4242');",
                 // Other statements
                 "DROP SCHEMA bckv CASCADE;",
                 "DELETE FROM gba.users;",
@@ -149,5 +162,29 @@ class BackupStatementCheckerTest {
         checker.check("CREATE SCHEMA gba;");
 
         assertEquals(Action.EXECUTE, checker.check(statement));
+        assertEquals(Action.COPY, checker.check("COPY users (id) FROM stdin;"));
+        assertThrows(
+                RestoreStatementRefusedException.class,
+                () -> checker.check("COPY other (id) FROM stdin;"));
+    }
+
+    @Test
+    void check_refusesMalformedTextQuickly() {
+        String spaces = " ".repeat(1_000_000);
+        String parentheses = "(".repeat(200_000);
+        String quotes = "''".repeat(200_000);
+
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> {
+                    for (String value :
+                            new String[] {"'" + spaces + "@", parentheses, "'" + quotes + "@"}) {
+                        String statement = "CREATE TABLE gba.t ( a text DEFAULT " + value + " );";
+
+                        assertThrows(
+                                RestoreStatementRefusedException.class,
+                                () -> checker.check(statement));
+                    }
+                });
     }
 }

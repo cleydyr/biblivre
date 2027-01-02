@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import biblivre.AbstractContainerDatabaseTest;
 import biblivre.SchemaAwareDatasourceDecorator;
 import biblivre.TestDatasourceConfiguration;
+import biblivre.administration.backup.exception.RestoreException;
 import biblivre.administration.backup.exception.RestoreStatementRefusedException;
 import biblivre.administration.setup.State;
 import biblivre.core.SchemaThreadLocal;
@@ -111,6 +112,69 @@ class RestoreFromPgDumpTest extends AbstractContainerDatabaseTest {
         assertTrue(contents(target, "other").containsKey("table logins"));
     }
 
+    /** Before version 10.3, {@code pg_dump} left the schema out of the names. */
+    @Test
+    void processGlobalRestore_ofAnOldDump_findsTheTablesOfTheSchemaFile() throws Exception {
+        Files.writeString(
+                tempDir.resolve("global.schema.b5b"),
+                """
+                CREATE SCHEMA global;
+                SET search_path = global, pg_catalog;
+                CREATE TABLE versions (
+                    installed_versions character varying NOT NULL
+                );
+                """);
+        Files.writeString(
+                tempDir.resolve("global.data.b5b"),
+                """
+                SET search_path = global, pg_catalog;
+                COPY versions (installed_versions) FROM stdin;
+                4.0.0
+                \\.
+                """);
+
+        SchemaThreadLocal.setSchema("global");
+        restoreService.processGlobalRestore(tempDir.toFile(), "b5b");
+
+        assertEquals("4.0.0", query("SELECT installed_versions FROM global.versions"));
+    }
+
+    @Test
+    void inTransaction_whenAChangeFails_undoesThePreviousOnes() throws Exception {
+        execute(target, "CREATE SCHEMA first");
+
+        assertThrows(
+                RestoreException.class,
+                () ->
+                        restoreService.inTransaction(
+                                () -> {
+                                    restoreService.processSchemaRenames(Map.of("first", "second"));
+                                    restoreService.addSchemaToSchemaTable("second", "a\0");
+                                }));
+
+        assertEquals(
+                "first", query("SELECT nspname FROM pg_namespace WHERE nspname ~ 'first|sec'"));
+    }
+
+    /** Without a schema, the name of a system table means the system table. */
+    @Test
+    void processRestore_ofDataForASystemTable_isRefused() throws Exception {
+        Path dump = dump("single", "--schema-only");
+        Files.writeString(
+                dump,
+                Files.readString(dump)
+                        + "\nCOPY pg_authid (oid, rolname, rolsuper, rolinherit, rolcreaterole,"
+                        + " rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolconnlimit)"
+                        + " FROM stdin;\n99999\tintruder\tt\tt\tt\tt\tt\tt\tt\t-1\n\\.\n");
+
+        try {
+            assertThrows(RestoreStatementRefusedException.class, () -> restore(dump, "single"));
+            assertEquals("0", query("SELECT count(*) FROM pg_roles WHERE rolname = 'intruder'"));
+        } finally {
+            execute(target, "DELETE FROM pg_authid WHERE rolname = 'intruder'");
+        }
+    }
+
     private void restore(Path dump, String schema) throws Exception {
         SchemaThreadLocal.setSchema(schema);
 
@@ -166,8 +230,10 @@ class RestoreFromPgDumpTest extends AbstractContainerDatabaseTest {
                                 + " pg_get_constraintdef(oid) FROM pg_constraint"
                                 + " WHERE conrelid <> 0 AND connamespace::regnamespace::text"
                                 + inSchema,
-                        "SELECT 'sequence ' || sequencename, last_value::text FROM pg_sequences"
-                                + " WHERE schemaname"
+                        "SELECT 'sequence ' || sequencename, (xpath('/row/v/text()', query_to_xml("
+                                + "format('SELECT last_value || '' '' || is_called AS v FROM %I.%I',"
+                                + " schemaname, sequencename), false, true, '')))[1]::text"
+                                + " FROM pg_sequences WHERE schemaname"
                                 + inSchema
                     }) {
                 try (ResultSet rs = statement.executeQuery(sql)) {
