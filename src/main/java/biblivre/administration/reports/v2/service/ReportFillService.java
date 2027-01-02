@@ -34,6 +34,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.*;
+import net.sf.jasperreports.engine.base.JRBaseFont;
 import net.sf.jasperreports.engine.util.JRTextAttribute;
 import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
@@ -411,11 +412,17 @@ public class ReportFillService {
                     "Times-Italic",
                     "ZapfDingbats");
 
+    /** The font of text that names no other, in the variant without bold or italic. */
+    private static final String DEFAULT_PDF_FONT = "Helvetica";
+
     /**
      * Exports to PDF using only the built-in PDF fonts. The PDF font name of a text run can come
      * from the data, through {@code <style pdfFontName="...">} in a field shown as styled text, and
      * the PDF library opens any file or URL it names. Other names are dropped, so the default font
      * is used.
+     *
+     * <p>Jasper prints bold and italic only with a font registered as an extension, and Biblivre
+     * registers none, so text in the default font gets its bold or italic variant here.
      */
     private static final class BuiltInFontsPdfExporter extends JRPdfExporter {
         BuiltInFontsPdfExporter(JasperReportsContext context) {
@@ -430,14 +437,26 @@ public class ReportFillService {
                 FontRecipient recipient) {
             Object pdfFontName = attributes.get(JRTextAttribute.PDF_FONT_NAME);
 
-            if (pdfFontName != null && !BUILT_IN_PDF_FONTS.contains(pdfFontName)) {
+            // Jasper fills in the default font's name when the template and the data give none.
+            if (pdfFontName == null
+                    || DEFAULT_PDF_FONT.equals(pdfFontName)
+                    || !BUILT_IN_PDF_FONTS.contains(pdfFontName)) {
                 Map<Attribute, Object> builtIn = new HashMap<>(attributes);
-                builtIn.remove(JRTextAttribute.PDF_FONT_NAME);
+                builtIn.put(
+                        JRTextAttribute.PDF_FONT_NAME, defaultPdfFont(new JRBaseFont(attributes)));
 
                 super.setFont(builtIn, locale, setFontLines, recipient);
             } else {
                 super.setFont(attributes, locale, setFontLines, recipient);
             }
+        }
+
+        private static String defaultPdfFont(JRFont font) {
+            if (font.isBold()) {
+                return DEFAULT_PDF_FONT + (font.isItalic() ? "-BoldOblique" : "-Bold");
+            }
+
+            return DEFAULT_PDF_FONT + (font.isItalic() ? "-Oblique" : "");
         }
     }
 

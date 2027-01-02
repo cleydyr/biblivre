@@ -30,6 +30,7 @@ import biblivre.core.AbstractHandler;
 import biblivre.core.ExtendedRequest;
 import biblivre.core.ExtendedResponse;
 import biblivre.core.enums.ActionResult;
+import biblivre.core.exceptions.ValidationException;
 import biblivre.core.file.MemoryFile;
 import biblivre.core.utils.Constants;
 import biblivre.marc.HumanReadableMarcReader;
@@ -45,12 +46,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.marc4j.marc.Record;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 public class Handler extends AbstractHandler {
     private Map<RecordType, PaginableRecordBO> paginableRecordBOs;
     private IndexingBO indexingBO;
@@ -153,6 +156,9 @@ public class Handler extends AbstractHandler {
         int end =
                 request.getInteger(
                         "end", configurationBO.getInt(Constants.CONFIG_SEARCH_RESULTS_PER_PAGE));
+
+        authorizeImport(request, start, end);
+
         Set<Integer> successIds = new HashSet<>();
         Set<Integer> failedIds = new HashSet<>();
 
@@ -165,6 +171,11 @@ public class Handler extends AbstractHandler {
             }
 
             PaginableRecordBO bo = paginableRecordBOs.get(recordType);
+
+            if (bo == null) {
+                failedIds.add(i);
+                continue;
+            }
 
             RecordDTO dto =
                     switch (recordType) {
@@ -193,9 +204,8 @@ public class Handler extends AbstractHandler {
             dto.setRecord(record);
             dto.setMaterialType(MaterialType.fromRecord(record));
             dto.setRecordDatabase(RecordDatabase.WORK);
-            dto.setCreatedBy(request.getLoggedUserId());
 
-            if (bo.save(dto)) {
+            if (saveImported(dto, bo, request)) {
                 successIds.add(i);
             } else {
                 failedIds.add(i);
@@ -217,6 +227,30 @@ public class Handler extends AbstractHandler {
             }
         } catch (Exception e) {
             this.setMessage(ActionResult.WARNING, ERROR_INVALID_JSON);
+        }
+    }
+
+    /** Before saving anything, so that a refused import is not left half done. */
+    private void authorizeImport(ExtendedRequest request, int start, int end) {
+        for (int i = start; i <= end; i++) {
+            RecordType recordType = request.getEnum(RecordType.class, "record_type_" + i);
+            PaginableRecordBO bo = paginableRecordBOs.get(recordType);
+
+            if (bo != null) {
+                bo.authorizeSaving(request.getAuthorizationPoints());
+            }
+        }
+    }
+
+    /** A record whose leader is of another catalog than the chosen one is not saved. */
+    private boolean saveImported(RecordDTO dto, PaginableRecordBO bo, ExtendedRequest request) {
+        try {
+            return bo.saveOrUpdate(
+                    dto, request.getLoggedUserId(), request.getAuthorizationPoints());
+        } catch (ValidationException e) {
+            log.warn("Imported record refused: {}", e.getMessage());
+
+            return false;
         }
     }
 

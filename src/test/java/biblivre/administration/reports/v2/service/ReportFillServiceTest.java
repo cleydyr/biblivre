@@ -21,6 +21,8 @@ import biblivre.digitalmedia.BaseDigitalMediaDAO;
 import biblivre.digitalmedia.DigitalMediaBO;
 import biblivre.digitalmedia.DigitalMediaEncodingUtil;
 import biblivre.digitalmedia.DirectMediaStore;
+import com.lowagie.text.pdf.PdfDictionary;
+import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfReader;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
@@ -39,6 +41,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
@@ -385,6 +389,95 @@ class ReportFillServiceTest extends AbstractContainerDatabaseTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void fill_printsBoldAndItalicTextWithTheBuiltInVariants() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        String[] styles = {"", "bold=\"true\"", "italic=\"true\"", "bold=\"true\" italic=\"true\""};
+        String[] texts = {"normal", "negrito", "italico", "ambos"};
+        StringBuilder elements = new StringBuilder();
+
+        for (int i = 0; i < styles.length; i++) {
+            elements.append(
+                    """
+                    <element kind="staticText" x="0" y="%d" width="200" height="20" %s>
+                        <text><![CDATA[%s]]></text>
+                    </element>
+                    """
+                            .formatted(i * 20, styles[i], texts[i]));
+        }
+
+        String jrxml =
+                template("SELECT 'a' AS valor")
+                        .replace(
+                                "<detail>",
+                                "<title height=\"80\">" + elements + "</title>\n    <detail>");
+
+        Map<String, String> fonts = fontsByText(fillUnchecked(jrxml));
+
+        assertEquals("Helvetica", fonts.get("normal"));
+        assertEquals("Helvetica-Bold", fonts.get("negrito"));
+        assertEquals("Helvetica-Oblique", fonts.get("italico"));
+        assertEquals("Helvetica-BoldOblique", fonts.get("ambos"));
+    }
+
+    @Test
+    void fill_printsBoldRunsOfStyledText() throws Exception {
+        SchemaThreadLocal.setSchema("single");
+
+        String jrxml =
+                template(
+                                "SELECT 'normal<b>negrito</b>"
+                                        + "<style pdfFontName=\"Times-Roman\" isBold=\"true\">"
+                                        + "escolhida</style>"
+                                        + "<style pdfFontName=\"/tmp/none.ttf\" isBold=\"true\">"
+                                        + "recusada</style>' AS valor")
+                        .replace(
+                                "<element kind=\"textField\"",
+                                "<element kind=\"textField\" markup=\"styled\"");
+
+        Map<String, String> fonts = fontsByText(fillUnchecked(jrxml));
+
+        assertEquals("Helvetica", fonts.get("normal"));
+        assertEquals("Helvetica-Bold", fonts.get("negrito"));
+        // A built-in font chosen by name is kept; any other is replaced by the default one.
+        assertEquals("Times-Roman", fonts.get("escolhida"));
+        assertEquals("Helvetica-Bold", fonts.get("recusada"));
+    }
+
+    private byte[] fillUnchecked(String jrxml) throws Exception {
+        return reportFillService.fill(
+                JasperCompileManager.compileReport(
+                        new ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8))),
+                Map.of());
+    }
+
+    /** The PDF font of each text shown on the first page. */
+    private static Map<String, String> fontsByText(byte[] pdf) throws Exception {
+        PdfReader reader = new PdfReader(pdf);
+        PdfDictionary fonts =
+                reader.getPageN(1).getAsDict(PdfName.RESOURCES).getAsDict(PdfName.FONT);
+        String content = new String(reader.getPageContent(1), StandardCharsets.ISO_8859_1);
+        Matcher matcher =
+                Pattern.compile("/(\\S+) [\\d.]+ Tf|\\(([^)]*)\\)\\s*Tj").matcher(content);
+        Map<String, String> fontsByText = new HashMap<>();
+        String font = null;
+
+        while (matcher.find()) {
+            if (matcher.group(1) != null) {
+                font =
+                        PdfName.decodeName(
+                                fonts.getAsDict(new PdfName(matcher.group(1)))
+                                        .getAsName(PdfName.BASEFONT)
+                                        .toString());
+            } else {
+                fontsByText.put(matcher.group(2), font);
+            }
+        }
+
+        return fontsByText;
     }
 
     /** A report that prints every row of its main query and then the number of rows. */

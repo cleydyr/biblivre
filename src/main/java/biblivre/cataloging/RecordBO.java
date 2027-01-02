@@ -308,6 +308,11 @@ public abstract class RecordBO extends AbstractBO {
         }
     }
 
+    /** For actions shared by the catalogs, which are open to who may save in any of them. */
+    public void authorizeSaving(AuthorizationPoints authorizationPoints) {
+        authorize(getAuthorizationModule(), "save", authorizationPoints);
+    }
+
     private String getAuthorizationModule() {
         return switch (getRecordType()) {
             case AUTHORITIES -> "cataloging.authorities";
